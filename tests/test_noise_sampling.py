@@ -108,6 +108,26 @@ class TestRobustSigma0:
         assert est == np.inf
 
 
+def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
+    """`Noise.sample_sigma0` uses `corr_noise.sigma0_decimation`, as C3's HFI routine does (2).
+
+    The TOD is white noise of unit rms averaged over neighbouring pairs of samples, which removes
+    the power at the Nyquist frequency. The pairwise estimate on the samples gives 1/sqrt(2). On
+    blocks of 2 it gives sqrt(5/4): consecutive block averages differ by (x0 + 2 x1 - 2 x3 - x4) /
+    (2 sqrt(2)), with variance 10/8, which the estimator halves and scales by the factor 2.
+    """
+    white = np.random.default_rng(5).normal(0.0, 1.0, 40001)
+    tod = (white[1:] + white[:-1])/np.sqrt(2)
+    mask = np.ones(tod.size, dtype=bool)
+    noise = make_step(Noise, settings={"corr_noise": {"sigma0_decimation": 2}})
+    noise.noise_params = np.zeros((1, 1, 1))
+    view = SimpleNamespace(iscan=0, idet=0, fsamp=1.0, get_tod=lambda: tod,
+                           get_mask=lambda proc_mask_type: mask)
+    noise.sample_sigma0(view)
+    assert calc_sigma0_robust(tod, mask) == pytest.approx(np.sqrt(0.5), rel=0.03)
+    assert noise.noise_params[0, 0, 0] == pytest.approx(np.sqrt(1.25), rel=0.03)
+
+
 class TestBinnedPSDSigma0:
     def test_floor_is_unbiased_at_realistic_scan_lengths(self):
         """The estimator must be unbiased, not 6-19% low as C3's minimum-bin version was.

@@ -249,8 +249,10 @@ tod_processing:
                               # even when n_corr is not drawn.
     sigma0_method: pairwise   # 'pairwise'   robust first-difference estimator
                               # 'binned_psd' the bottom of the binned power spectrum
-    sigma0_decimation: 1      # Block-average the TOD by this factor before estimating
-                              # sigma0. >1 trades precision for speed on long scans.
+    sigma0_decimation: 1      # Block-average the TOD by this factor before the pairwise
+                              # sigma0 estimate, which then measures the noise near
+                              # fsamp/(2*factor) instead of fsamp/2. C3 uses 2 for HFI
+                              # (45 Hz instead of 90 Hz).
     nomono: False             # Project the per-scan monopole out of n_corr (C3 "nomono").
     onlymono: False           # Model the correlated noise as nothing but a per-scan
                               # offset. A debugging mode, not a physical model.

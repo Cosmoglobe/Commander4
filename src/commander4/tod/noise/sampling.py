@@ -39,7 +39,8 @@ class Noise(TODStep):
 
     Attributes:
         cfg: The `tod_processing.corr_noise` settings. `enabled` and `from_iter` decide when the
-            correlated noise is sampled; `sample_sigma0` also applies without it. The rest are
+            correlated noise is sampled; `sample_sigma0`, `sigma0_method` and `sigma0_decimation`
+            also apply without it. The rest are
             passed on to `sample_correlated_noise`, and `cg` holds its CG controls (max_iter=0
             selects the stationary fallback). `psd_fit_nu_min`/`psd_fit_nu_max` are applied to the
             noise model by `NoisePSD.apply_param_file`.
@@ -170,7 +171,7 @@ class Noise(TODStep):
         if self.cfg.sigma0_method == "binned_psd":
             sigma0 = calc_sigma0_binned_psd(residual, mask, view.fsamp)
         else:
-            sigma0 = calc_sigma0_robust(residual, mask)
+            sigma0 = calc_sigma0_robust(residual, mask, down_factor=self.cfg.sigma0_decimation)
         self.noise_params[view.iscan, view.idet, 0] = sigma0
 
 

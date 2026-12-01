@@ -231,6 +231,55 @@ def test_masked_blocks_do_not_pull_the_absolute_gain_toward_its_old_value(
     assert gains.abs_gain == pytest.approx(g_true, abs=0.05)
 
 
+def _scan_with_gain(idet: int, g_true: float, g_now: float) -> _FakeScan:
+    """A detector-scan of detector `idet` whose sky has the gain `g_true`, with `get_tod` removing
+    the sky at the gain `g_now`."""
+    rng = np.random.default_rng(idet)
+    s_cal = 3*np.sin(2*np.pi*np.arange(5000)/60)
+    scan = _FakeScan(0, (g_true - g_now)*s_cal + rng.normal(0.0, 1.0, s_cal.size), s_sky=s_cal)
+    scan.idet = idet
+    return scan
+
+
+@pytest.mark.parametrize("g_true, warns", [(1.0, False), (-1.0, True)])
+def test_a_non_positive_absolute_gain_is_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, g_true: float, warns: bool,
+) -> None:
+    """For HFI, a negative gain means the modulation phase is wrong."""
+    import commander4.tod.gain as gain
+
+    scan = _scan_with_gain(0, g_true, 1.0)
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter([scan])))
+    gains = _gain_step({"abs_gain": {"downsample_time": 0.0, "calibrate_against": "sky"}})
+    gains.abs_gain = 1.0
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=_band(1), chain=1)
+    with caplog.at_level("WARNING", logger="commander4.tod.gain"):
+        gains.sample_absolute(samples, None, 1, np.random.default_rng(0))
+    assert ("absolute gain" in caplog.text) == warns
+
+
+def test_a_non_positive_detector_gain_is_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The detector gain is absolute + relative. Here the true detector gains are 1.5 and -0.5,
+    so with the absolute gain 0.5 the relative gains are drawn near +1 and -1."""
+    import commander4.tod.gain as gain
+
+    scans = [_scan_with_gain(0, 1.5, 0.5), _scan_with_gain(1, -0.5, 0.5)]
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter(scans)))
+    gains = _gain_step({"rel_gain": {"downsample_time": 0.0}})
+    gains.abs_gain, gains.rel_gain = 0.5, np.zeros(2)
+    band = DetectorGroupTOD([ScanTOD([], 0.0, 1)], "EXP", "BAND", 1, 100.0, 0.0, 1.0, 2, "I",
+                            _band(1).noise_model)
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=band, chain=1)
+    with caplog.at_level("WARNING", logger="commander4.tod.gain"):
+        gains.sample_relative(samples, None, 1, np.random.default_rng(0))
+    np.testing.assert_allclose(gains.rel_gain, [1.0, -1.0], atol=0.05)
+    assert "detectors [1] have a gain" in caplog.text
+
+
 def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) -> None:
     """Shuffling a rank's scans gives every scan the same gain, since the solve sorts by scan ID.
 

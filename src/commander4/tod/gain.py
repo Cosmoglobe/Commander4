@@ -425,6 +425,9 @@ class Gain(TODStep):
                     logger.info(f"Chain {tod_samples.chain} iter{iteration} "
                                 f"{experiment_data.band_name} g0: {self.abs_gain:.4e} -> "
                                 f"{g_sampled:.4e} (+/- {g_std:.4e}).")
+                    if g_sampled <= 0:
+                        logger.warning(f"Band {experiment_data.band_name}: the absolute gain "
+                                       f"{g_sampled:.4e} is not positive.")
 
         with benchmark("abs-gain-barrier"):   # reported across ranks by bench_summary
             band_comm.Barrier()
@@ -503,6 +506,11 @@ class Gain(TODStep):
                         f"max={np.max(delta_g_samples):.3e}.")
             logger.debug(f"Rel gains for band {experiment_data.band_name}: {delta_g_samples}\n"\
                          f"Average change = {np.mean(np.abs(prev_rel_gain - delta_g_samples))}")
+            non_positive = np.flatnonzero(self.abs_gain + self.rel_gain <= 0)
+            if non_positive.size > 0:
+                logger.warning(f"Band {experiment_data.band_name}: detectors "
+                               f"{non_positive.tolist()} have a gain (absolute + relative) that "
+                               "is not positive.")
 
 
     @benchmark("temp-gain")
