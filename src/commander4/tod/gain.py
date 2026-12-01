@@ -20,7 +20,7 @@ from scipy.fft import rfftfreq
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark, log_memory
-from commander4.math_utils.fft import forward_rfft, backward_rfft
+from commander4.math_utils.fft import forward_dct, backward_dct
 from commander4.parameters.schema import read_settings
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
@@ -79,44 +79,91 @@ def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel
     return out
 
 
-def _draw_temporal_gain(A_diag: NDArray, b: NDArray, sigma0: float, fknee: float, alpha: float,
-                        rng: np.random.Generator) -> tuple[NDArray, float]:
+def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
+                        scan_duration: float, band_unit_factor: float,
+                        rng: np.random.Generator) -> tuple[NDArray, float, float]:
     """Draw one detector's temporal gain for all its scans, in time order (BP7 Sec. 3.5).
 
     The posterior has inverse covariance ``A + S^-1``. ``A`` is diagonal, holding each scan's
-    calibration weight ``s^T N^-1 s`` (`A_diag`), and ``S`` is the Wiener prior, the power spectrum
-    ``sigma0^2 (f/fknee)^alpha`` over the scan index (eq. 31). The draw solves
-    ``(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2`` (eq. 30) by CG, and has its mean removed.
+    calibration weight ``s^T N^-1 s`` (`A_diag`), and ``S`` is the Wiener prior on the power
+    spectrum of the gain over the scans, each taken to last `scan_duration` seconds. As in C3,
+
+        S^-1(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12/D^2),
+
+    with f and `fknee` in Hz, D the `band_unit_factor`, and sigma0 the smallest gain uncertainty of
+    a scan, estimated from `A_diag`. The series is mirrored at its ends, so the
+    prior does not tie the last scan to the first. The draw solves
+    ``(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2`` (eq. 30) by preconditioned CG. Its mean over
+    the scans with data is removed, and at least one scan must have a weight above zero.
 
     Returns:
-        The draw, (nscans,), and the CG's final error (target 1e-10, at most 200 steps).
+        The draw, (nscans,); sigma0; and the CG's final residual, as a sum of absolute values
+        relative to that of the right-hand side (target 1e-6, at most 200 steps).
     """
     n = len(A_diag)
-    freqs = rfftfreq(n, d=1.0)
-    # The prior leaves the mean (f = 0) free.
-    prior_ps = np.zeros_like(freqs)
-    prior_ps[1:] = sigma0**2 * (freqs[1:]/fknee)**alpha
+    # C3's constants below (3e-4 and 1e12) are in band_unit. The gains here are in
+    # [detector units]/uK_RJ, which is band_unit_factor times the gain in band_unit.
+    # sigma0: one over the square root of the largest mean weight of the scans with data in a
+    # window of 201 scans. With 500 scans with data or fewer, C3's default of 3e-4 in band_unit.
+    # [C3: comm_tod_gain_smod.f90::compute_minimum_sigma0, with the window sum of the hfi branch]
+    has_data = (A_diag > 0).astype(np.float64)
+    if np.sum(has_data) > 500:
+        window_weight = np.convolve(A_diag, np.ones(201), mode="valid")
+        window_count = np.convolve(has_data, np.ones(201), mode="valid")
+        sigma0 = 1/np.sqrt(np.max(window_weight[window_count > 0]/window_count[window_count > 0]))
+    else:
+        sigma0 = 3e-4*band_unit_factor
+
+    # Mirroring the series at its ends, [g, g reversed], makes the prior a filter of the DCT of
+    # length n, at the frequencies k/(2 n scan_duration), k < n (see `math_utils.fft.forward_dct`).
+    # C3 instead mirrors the data and the weights and solves twice the length. That gives the same
+    # mean, but counts the data of the first and last scans twice, so the spread of the draw there
+    # comes out a factor sqrt(2) too small.
+    freqs = rfftfreq(2*n, d=scan_duration)[:n]
+    # The prior leaves the mean (f = 0) free. The factor (1 + f/1e-6 Hz)^5 is near 1 only for
+    # periods well beyond 1e6 s (12 days) and grows as f^5 above, so the prior strongly damps gain
+    # changes faster than a few days. The cap keeps the system's range finite.
+    # [C3: comm_tod_gain_smod.f90::calculate_invcov]
     prior_ps_inv = np.zeros_like(freqs)
-    prior_ps_inv[prior_ps > 0] = 1.0/prior_ps[prior_ps > 0]
+    prior_ps_inv[1:] = np.minimum((1 + freqs[1:]/1e-6)**5
+                                  / (sigma0**2*(1 + (freqs[1:]/fknee)**alpha)),
+                                  1e12/band_unit_factor**2)
 
     def apply_lhs(v: NDArray) -> NDArray:
         """(A + S^-1) v."""
-        return backward_rfft(forward_rfft(v)*prior_ps_inv, n).real + A_diag*v
+        return backward_dct(forward_dct(v)*prior_ps_inv) + A_diag*v
+
+    # The preconditioner is the inverse of (A + S^-1) with every scan's weight raised to the
+    # largest one. Then A is a constant, so the inverse is a division in DCT space. The prior
+    # spans many orders of magnitude over frequency, and this takes most of that out of the
+    # system. [C3: comm_tod_gain_smod.f90::wiener_filtered_gain]
+    precond = 1.0/(prior_ps_inv + np.max(A_diag))
+
+    def apply_precond(v: NDArray) -> NDArray:
+        """(max(A) + S^-1)^-1 v."""
+        return backward_dct(forward_dct(v)*precond)
 
     # The data term plus one random fluctuation each from A and from S^-1.
     eta1 = rng.standard_normal(n)
     eta2 = rng.standard_normal(n)
     rhs = (b + np.sqrt(np.maximum(A_diag, 0))*eta1
-           + backward_rfft(forward_rfft(eta2)*np.sqrt(prior_ps_inv), n).real)
-    # The CG starts from the solution without the prior.
-    solver = pixell.utils.CG(apply_lhs, rhs, x0=b/(A_diag + 1e-12))
+           + backward_dct(forward_dct(eta2)*np.sqrt(prior_ps_inv)))
+    # As in C3, the CG starts from zero and stops when the summed absolute residual is below 1e-6
+    # of that of the right-hand side. The rule needs the zero start: from b/A, the residual left
+    # after one step can already pass it while the solution is still far off, because the prior's
+    # large high-frequency fluctuations, which the preconditioner removes at once, dominate the
+    # right-hand side. [C3: solve_cg_gain]
+    solver = pixell.utils.CG(apply_lhs, rhs, M=apply_precond)
+    rhs_size = np.sum(np.abs(rhs))
     for _ in range(200):
         solver.step()
-        if solver.err < 1e-10:
+        if np.sum(np.abs(solver.r)) < 1e-6*rhs_size:
             break
     draw = solver.x
-    draw -= np.mean(draw)
-    return draw, solver.err
+    # The scans without data take their gain from their neighbours, and take no part in the mean.
+    # [C3: sample_smooth_gain]
+    draw -= np.mean(draw[A_diag > 0])
+    return draw, sigma0, np.sum(np.abs(solver.r))/rhs_size
 
 
 class Gain(TODStep):
@@ -136,6 +183,8 @@ class Gain(TODStep):
             ``cfg.temporal_gain``: whether and from which iteration the term is sampled, the
             calibrator it is sampled against, and the TOD it is sampled from (the averaging time
             in seconds, and the fraction of an averaged block that must be good).
+            ``cfg.temporal_gain`` also holds the slope and knee of its Wiener prior
+            (`prior_alpha`, `prior_fknee`).
             The calibrator (`calibrate_against`, see `_calibration_sums`) is one of:
               * ``orbital_dipole``: the CMB dipole from the observer's motion, alone. It is known
                 from the spacecraft velocity and the CMB monopole temperature, without the sky
@@ -147,9 +196,9 @@ class Gain(TODStep):
               * ``sky_no_dipole``: the static sky model from component separation, without the
                 dipole.
         gain_prior: (ndet, 3) The temporal-gain Wiener prior each detector was sampled under, as
-            (sigma0, fknee, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. Commander3
-            samples this prior, while C4 hard-codes it in `sample_temporal`. Written to the chain,
-            never read back.
+            (sigma0, fknee in Hz, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. sigma0
+            is estimated from the data as in Commander3; fknee and alpha are settings. Written to
+            the chain, never read back.
         nu: Band centre frequency in GHz, for the unit conversion in `read_chain`.
         band_unit_factor: D, the value of 1 uK_RJ in the band's `band_unit`. The chain file quotes
             the gains in band_unit, and the gain has brightness in its denominator, so it is
@@ -169,17 +218,19 @@ class Gain(TODStep):
         self.cfg = Bunch()
         for term, default_calibrator in (("abs_gain", "orbital_dipole"), ("rel_gain", "sky"),
                                          ("temporal_gain", "sky")):
+            defaults = {"enabled": False, "from_iter": 1, "calibrate_against": default_calibrator,
+                        "downsample_time": 1.0, "mask_threshold": 0.5, "white_noise_weights": False}
+            if term == "temporal_gain":
+                # The slope and knee frequency [Hz] of the Wiener prior.
+                defaults.update(prior_alpha=-1.0, prior_fknee=None)  # None = 1/[scan-length] Hz
             cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}", "tod_processing"),
-                                {"enabled": False, "from_iter": 1,
-                                 "calibrate_against": default_calibrator,
-                                 "downsample_time": 1.0, "mask_threshold": 0.5,
-                                 "white_noise_weights": False})
+                                defaults)
             if cfg.calibrate_against not in CALIBRATORS:
                 raise ValueError(f"{term}.calibrate_against must be one of {CALIBRATORS}, not "
                                  f"{cfg.calibrate_against!r}.")
             if (cfg.enabled and cfg.calibrate_against == "orbital_dipole"
                     and experiment_data.nu > ORBITAL_DIPOLE_MAX_FREQ_GHZ
-                    and band_comm.Get_rank() == 0 and chain == 1):
+                    and band_comm.Get_rank() == 0):
                 logger.warning(f"{term} for band {band} ({experiment_data.nu} GHz) is calibrated "
                                "against the orbital dipole, but above "
                                f"{ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the dipole is faint "
@@ -477,6 +528,15 @@ class Gain(TODStep):
         # gain from their neighbours.
         s_N_inv_s, s_N_inv_r = self._calibration_sums(tod_samples, det_compsep_map,
                                                       "temporal_gain", rng)
+        # The prior is in Hz. Figure out what mean scan length is.
+        scan_lengths = [scan.detectors[0].ntod for scan in experiment_data.scans if scan.detectors]
+        scan_duration = (band_comm.allreduce(sum(scan_lengths))
+                         / band_comm.allreduce(len(scan_lengths)) / experiment_data.fsamp)
+        # The prior's slope and knee. sigma0 is estimated from the data.
+        alpha_gain = self.cfg.temporal_gain.prior_alpha
+        fknee_gain = self.cfg.temporal_gain.prior_fknee
+        if fknee_gain is None:
+            fknee_gain = 1.0/scan_duration  # Default fknee to [1/scan-length] Hz.
         # (sigma0, fknee, alpha) of the Wiener prior, filled below by whichever rank solves a
         # detector and summed across the band afterwards, so the chain records the prior used.
         gain_prior_local = np.zeros((ndet, 3), dtype=np.float64)
@@ -505,25 +565,19 @@ class Gain(TODStep):
                 b = np.concatenate(all_b_q)[time_order]
 
                 n_scans_total = len(A_diag)
-                if n_scans_total > 1:
-                    # The Wiener prior, BP7 eq. 31.
-                    alpha_gain = -2.5
-                    fknee_gain = 1.0  # Hour (which equals 1 scan)
-
-                    # However, I found the BP prior too weak, and this gives me more sensible
-                    # results.
-                    sigma0_gain = 1e-4*(self.abs_gain + self.rel_gain[idet])
+                # A detector without accepted data has nothing to fit.
+                if n_scans_total > 1 and np.max(A_diag) > 0:
+                    delta_g_sample, sigma0_gain, cg_residual = _draw_temporal_gain(
+                        A_diag, b, alpha_gain, fknee_gain, scan_duration, self.band_unit_factor,
+                        rng)
                     # Record the prior this detector was actually sampled under, for the chain
                     # file. Only the solving rank knows it, hence the Allreduce after the detector
                     # loop.
                     gain_prior_local[idet] = (sigma0_gain, fknee_gain, alpha_gain)
-
-                    delta_g_sample, cg_err = _draw_temporal_gain(A_diag, b, sigma0_gain,
-                                                                 fknee_gain, alpha_gain, rng)
-                    if cg_err >= 1e-10:
+                    if cg_residual >= 1e-6:
                         logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
-                                       f"temporal-gain CG stopped after 200 steps with error "
-                                       f"{cg_err:.1e}, above its target of 1e-10.")
+                                       f"temporal-gain CG stopped after 200 steps with relative "
+                                       f"residual {cg_residual:.1e}, above its target of 1e-6.")
                 else:
                     delta_g_sample = np.zeros(n_scans_total)
 

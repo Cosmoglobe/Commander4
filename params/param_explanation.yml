@@ -226,6 +226,15 @@ tod_processing:
     from_iter: 2
     calibrate_against: sky
     downsample_time: 1.0
+    # The Wiener prior on the gain's power spectrum, as C3 (calculate_invcov):
+    #   1/P(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12 per band_unit gain^2)
+    # Each scan counts as lasting the band's mean scan length. The factor (1 + f/1e-6 Hz)^5
+    # strongly damps gain changes faster than a few days. sigma0 is estimated from the data,
+    # as the smallest gain uncertainty of a scan (C3 compute_minimum_sigma0; 3e-4 in band_unit
+    # when 500 scans or fewer have data).
+    prior_alpha: -1.0         # Slope of the prior (C3 gain_alpha).
+    prior_fknee: null         # [Hz] Knee of the prior (C3 gain_fknee). null: one cycle per
+                              # scan, i.e. 1/(mean scan length), as C3.
 
   # --- Correlated noise, sigma0, and the noise PSD -------------------------------------
   # This step runs inside the mapmaker's scan loop. It draws a correlated-noise

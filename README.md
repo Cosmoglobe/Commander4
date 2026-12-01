@@ -86,7 +86,7 @@ orbital_velocity   (NSC,ND,3)  # spacecraft velocity [m/s], what anchors the abs
 abs_gain           scalar      # absolute gain, one per band
 detrel_gain        (ND,)       # relative gain offset, one per detector (zero-sum)
 temporal_gain      (NSC,ND)    # per-scan gain variation about abs+rel
-gain_prior         (ND,3)      # (sigma0, fknee, alpha) of the temporal-gain Wiener prior
+gain_prior         (ND,3)      # (sigma0, fknee [Hz], alpha) of the temporal-gain Wiener prior
 noise_params       (NSC,ND,NPAR)  # noise PSD parameters, sigma0 first (sigma0,fknee,alpha for normal oof model).
 modulation_phase   (NSC,ND)    # (HFI only) +1/-1 sign of the first stored sample parity
 baselines          (NSC,ND,2)  # (HFI only) sampled first/second-parity modulation baselines

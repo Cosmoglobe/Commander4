@@ -251,7 +251,8 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
         """Temporal gain of each scan, with the rank holding its scans in the given order of their
         places in time. The scan IDs increase with time, but are not the places themselves."""
         scan_ids = 100 + 10*time_order
-        scans = [ScanTOD([], 0.0, int(scan_id)) for scan_id in scan_ids]
+        # The scans' length sets the prior's frequency scale; the fake views hold the data.
+        scans = [ScanTOD([SimpleNamespace(ntod=36000)], 0.0, int(scan_id)) for scan_id in scan_ids]
         experiment = DetectorGroupTOD(scans, "EXP", "BAND", 1, 100.0, 0.0, 10.0, 1, "I", model)
         # The temporal gain starts at 0, so `get_tod` is the residual itself.
         views = [_FakeScan(iscan, calibs[t].tod, s_sky=calibs[t].s_cal, fsamp=10.0)
@@ -265,6 +266,9 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
                                   scan_ids=scan_ids)
         # The same fluctuation draws, which the solve makes in time order.
         gains.sample_temporal(samples, None, 1, np.random.default_rng(7))
+        # The prior's defaults: C3's sigma0 for few scans, a knee of one cycle per scan (36000
+        # samples at 10 Hz is an hour), C3's slope.
+        np.testing.assert_allclose(gains.gain_prior[0], [3e-4, 1/3600, -1.0])
         return gains.temporal_gain[:, 0]
 
     in_time_order = solve(np.arange(nscans))
@@ -274,18 +278,80 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
     np.testing.assert_array_equal(shuffled, in_time_order[shuffled_order])
 
 
-def test_temporal_draw_without_fluctuations_or_prior_is_the_per_scan_fit_minus_its_mean() -> None:
+def test_temporal_draw_solves_the_system_with_a_noisy_gain_and_rejected_scans() -> None:
+    """The G3 case: a 3 % gain uncertainty per scan, 2 % rejected scans and a gap of 300 scans.
+    sigma0 is C3's estimate, the draw matches a dense solve on the series mirrored at its ends,
+    and has zero mean over the scans with data."""
     from commander4.tod.gain import _draw_temporal_gain
 
-    rng = np.random.default_rng(0)
-    weights = rng.uniform(1.0, 2.0, 500)
-    per_scan_fit = rng.normal(size=500)
+    nscans, alpha, fknee, scan_duration = 2000, -1.0, 1/3600, 3600.0
+    rng = np.random.default_rng(1)
+    weights = 1.0/(0.03*rng.uniform(0.7, 1.3, nscans))**2
+    weights[rng.random(nscans) < 0.02] = 0.0
+    weights[600:900] = 0.0
+    b = weights*0.01*np.sin(np.arange(nscans)/300) + np.sqrt(weights)*rng.normal(size=nscans)
+    # The draw is linear in b, and two draws with the same seed have the same fluctuations, so
+    # their difference is the solution for b alone.
+    prior = (alpha, fknee, scan_duration, 1.0)
+    draw, sigma0, cg_residual = _draw_temporal_gain(weights, b, *prior, np.random.default_rng(7))
+    draw_of_zero, _, _ = _draw_temporal_gain(weights, 0*b, *prior, np.random.default_rng(7))
+    assert cg_residual < 1e-6
+    assert abs(np.mean(draw[weights > 0])) < 1e-12
+
+    # C3's sigma0: one over the square root of the largest mean weight of the scans with data, over
+    # the full windows of 201 scans.
+    window_means = [np.mean(weights[k - 100:k + 101][weights[k - 100:k + 101] > 0])
+                    for k in range(100, nscans - 100) if np.any(weights[k - 100:k + 101] > 0)]
+    assert sigma0 == pytest.approx(1/np.sqrt(max(window_means)), rel=1e-12)
+
+    # The dense system: the weights plus C3's prior inverse on the series mirrored at its ends,
+    # i.e. mirror, filter on twice the length, and keep the first half.
+    freqs = np.fft.rfftfreq(2*nscans, d=scan_duration)
+    prior_ps_inv = np.zeros_like(freqs)
+    prior_ps_inv[1:] = np.minimum((1 + freqs[1:]/1e-6)**5
+                                  / (sigma0**2*(1 + (freqs[1:]/fknee)**alpha)), 1e12)
+    mirrored = np.concatenate([np.eye(nscans), np.eye(nscans)[::-1]])
+    lhs = np.fft.irfft(np.fft.rfft(mirrored, axis=0)*prior_ps_inv[:, None], 2*nscans,
+                       axis=0)[:nscans]
+    lhs += np.diag(weights)
+    exact = np.linalg.solve(lhs, b)
+    posterior_std = np.sqrt(np.diag(np.linalg.inv(lhs)))
+    error = (draw - draw_of_zero) - (exact - np.mean(exact[weights > 0]))
+    assert np.max(np.abs(error)/posterior_std) < 0.01
+
+
+def test_temporal_gain_follows_a_drift_to_both_ends_of_the_series() -> None:
+    """The series is mirrored at its ends, so the prior does not pull the first and last scans
+    towards each other. A prior that wraps around (a plain FFT over the scans) misses this drift
+    at both ends by its whole half-range."""
+    from commander4.tod.gain import _draw_temporal_gain
+
+    nscans = 3000
+    weights = 1.0/(0.03*np.random.default_rng(1).uniform(0.7, 1.3, nscans))**2
+    drift = 0.01*np.linspace(-1.0, 1.0, nscans)
     no_fluctuations = SimpleNamespace(standard_normal=lambda n: np.zeros(n))
-    # sigma0 = 1e6 makes the prior's inverse power at most 1e-12.
-    draw, cg_err = _draw_temporal_gain(weights, weights*per_scan_fit, 1e6, 1.0, -2.5,
-                                       no_fluctuations)
-    assert cg_err < 1e-10
-    np.testing.assert_allclose(draw, per_scan_fit - per_scan_fit.mean(), atol=1e-10)
+    draw, _, _ = _draw_temporal_gain(weights, weights*drift, -1.0, 1/3600, 3600.0, 1.0,
+                                     no_fluctuations)
+    assert np.max(np.abs(draw - drift)[[0, -1]]) < 0.05*0.01
+
+
+def test_temporal_prior_sigma0_is_c3s_default_with_500_scans_or_fewer() -> None:
+    """C3 estimates sigma0 only with more than 500 scans with data, else uses 3e-4 in band_unit."""
+    from commander4.tod.gain import _draw_temporal_gain
+
+    _, sigma0, _ = _draw_temporal_gain(np.ones(500), np.zeros(500), -1.0, 1/3600, 3600.0, 2.5,
+                                       np.random.default_rng(0))
+    assert sigma0 == pytest.approx(3e-4*2.5)
+
+
+def test_the_temporal_prior_settings_default_to_c3_and_belong_to_the_temporal_term() -> None:
+    cfg = _gain_step().cfg.temporal_gain
+    assert (cfg.prior_alpha, cfg.prior_fknee) == (-1.0, None)
+    cfg = _gain_step({"temporal_gain": {"prior_alpha": -2.5,
+                                        "prior_fknee": 1e-4}}).cfg.temporal_gain
+    assert (cfg.prior_alpha, cfg.prior_fknee) == (-2.5, 1e-4)
+    with pytest.raises(ValueError, match="Unknown setting"):
+        _gain_step({"abs_gain": {"prior_alpha": -2.5}})
 
 
 # --------------------------------------------------------------------------------------
