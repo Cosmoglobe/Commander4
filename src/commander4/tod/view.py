@@ -177,6 +177,16 @@ class TODView:
         return self.experiment_data.scans[self._iscan].scan_id
 
     @property
+    def scan_start_time(self) -> int:
+        self._require_focus()
+        return self.experiment_data.scans[self._iscan].start_time
+
+    @property
+    def scan_stop_time(self) -> int:
+        self._require_focus()
+        return self.experiment_data.scans[self._iscan].stop_time
+
+    @property
     def idet(self) -> int:
         """Full-band detector index (``det_idx_fullband``): the column in per-detector arrays."""
         self._require_focus()
