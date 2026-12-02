@@ -121,6 +121,14 @@ class DetectorTOD:
             )
         else:
             self.orbital_velocity_m_per_s = None
+        if satpos_xyz_helioc_au is not None:
+            if satpos_xyz_helioc_au.size != 3:
+                raise ValueError("satpos_xyz_helioc_au must be a vector of size 3.")
+            self.satpos_xyz_helioc_au = satpos_xyz_helioc_au.astype(
+                np.float32, copy=False,
+            )
+        else:
+            self.satpos_xyz_helioc_au = None
         # Band-level processing-mask HEALPix maps (shared references across the band's detectors;
         # TODView projects them onto this detector's pointing on demand). The default mask is used
         # unless a sampling step requests a name present in specific_proc_masks.
