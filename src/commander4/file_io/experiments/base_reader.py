@@ -157,7 +157,7 @@ class TODReader:
                     if det is not None and self.keep_detector(det):
                         detectors.append(det)
             if len(detectors) > 0:
-                scans.append(ScanTOD(detectors, header.start_time, scan_id))
+                scans.append(ScanTOD(detectors, header.start_time, header.stop_time, scan_id))
             if self.band_comm.Get_rank() == 0 and iscan % max(1, len(scan_list)//5) == 0:
                 logger.debug(f"Reading scans from disk, progress on master rank of band "
                              f"{self.band._name}: {iscan}/{len(scan_list)}")
@@ -205,7 +205,7 @@ class TODReader:
                        huffman_tree=scan_common["hufftree"][()].astype(np.int64, copy=False),
                        huffman_symbols=scan_common["huffsymb"][()],
                        huffman_tree2=None, huffman_symbols2=None, data_nside=None, npsi=None,
-                       vsun=np.zeros(3), start_time=0.0,
+                       vsun=np.zeros(3), satpos=np.zeros(3), start_time=0.0, stop_time=0.0,
                        polang=np.full(ndet, np.nan),  # NaN: the file gives no angle
                        response_I_P=np.ones((ndet, 2)))
         # A second tree decodes Huffman-compressed TODs.
@@ -218,8 +218,12 @@ class TODReader:
             header.npsi = int(common["npsi"][()].item())
         if "vsun" in scan_common:
             header.vsun = scan_common["vsun"][()]
+        if "satpos" in scan_common:
+            header.satpos = scan_common["satpos"][()]
         if "time" in scan_common:
             header.start_time = float(scan_common["time"][0])  # MJD
+        if "time_end" in scan_common:
+            header.stop_time = float(scan_common["time_end"][0])  # MJD
         if "det" in common:
             # The file lists its detectors in its own order, which need not be the band's.
             # `file_idx[idet]` is band detector idet's position in the file (-1: not in the file).
@@ -240,7 +244,7 @@ class TODReader:
             # One boresight path for the whole scan, rotated per detector by its focal-plane
             # offset and polarization angle (both listed in the file's detector order).
             header.scan_pointing = ScanBoresightPointing(
-                header.start_time, float(scan_common["time_end"][0]), ntod, common["site"][()],
+                header.start_time, header.end_time, ntod, common["site"][()],
                 scan_common["bore"][()], common["detoff"][()], common["polang"][()],
                 self.band.eval_nside, header.ntod_fft)
         return header
@@ -300,6 +304,7 @@ class TODReader:
             pointing=self.read_pointing(f, header, idet, det_name),
             sampling_rate_hz=header.fsamp,
             orbital_velocity_m_per_s=header.vsun,
+            satpos_xyz_helioc_au=header.satpos,
             default_proc_mask=self.default_mask,
             specific_proc_masks=self.specific_masks,
             flag=HuffmanCompressedArray(group["flag"][()], header.huffman_tree,

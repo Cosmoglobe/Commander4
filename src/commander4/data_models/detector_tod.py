@@ -37,6 +37,7 @@ class DetectorTOD:
         pointing: PixelPointing | DetectorBoresightPointing,
         sampling_rate_hz: float,
         orbital_velocity_m_per_s: NDArray[np.floating] | None,
+        satpos_xyz_helioc_au: NDArray[np.floating] | None,
         default_proc_mask: NDArray[np.bool_] | None,
         specific_proc_masks: dict,
         flag: NDArray[np.integer] | HuffmanCompressedArray | None = None,
@@ -54,6 +55,8 @@ class DetectorTOD:
             pointing: Pointing representation for this detector. Must be a
                 ``PixelPointing`` or ``DetectorBoresightPointing`` instance.
             sampling_rate_hz: Sampling frequency in Hz.
+            satpos_xyz_helioc_au: Spacecraft position in heliocentric ref system, 
+                given as xyz vector in AU.
             orbital_velocity_m_per_s: Spacecraft orbital velocity in metres per second, or None.
             default_proc_mask: Default processing-mask HEALPix map (boolean), or None if the band
                 defines none. Used unless a sampling step requests a name in specific_proc_masks.

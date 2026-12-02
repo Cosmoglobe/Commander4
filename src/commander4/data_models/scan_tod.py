@@ -6,10 +6,12 @@ class ScanTOD:
 
     Attributes:
         detectors (list[DetectorTOD]): Per-detector TOD data for this scan.
-        start_time (float): Start time of the scan (mission elapsed time).
+        start_time (float): Start time of the scan (MJD).
+        stop_time (float): End time of the scan (MJD).
         scanID (int): Unique integer identifier for this scan.
     """
-    def __init__ (self, detlist: list[DetectorTOD], start_time: float, scan_id: int):
+    def __init__ (self, detlist: list[DetectorTOD], start_time: float, stop_time: float, scan_id: int):
         self.detectors = detlist
         self.start_time = start_time
+        self.stop_time = stop_time
         self.scan_id = scan_id
