@@ -9,7 +9,7 @@ from scipy.fft import rfftfreq
 
 from commander4.tod.noise.sigma0 import (calc_sigma0_simple, calc_sigma0_robust,
                                               calc_sigma0_binned_psd)
-from commander4.tod.noise.psd import NoisePSD2Oof, NoisePSDOof
+from commander4.tod.noise.psd import NoisePSD2Oof, NoisePSDOof, NoisePSDWhite
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.noise.sample_ncorr import (sample_correlated_noise,
                                                     corr_noise_realization_with_gaps)
@@ -106,6 +106,19 @@ class TestRobustSigma0:
         # With < 100 valid pairs, should return inf
         est = calc_sigma0_robust(tod, mask)
         assert est == np.inf
+
+
+def test_the_white_model_starts_from_the_file_sigma0_and_refuses_correlated_noise():
+    """The files hold (gain, sigma0, fknee, alpha); the white model keeps sigma0 only. Without a
+    correlated-noise spectrum, nothing would constrain n_corr."""
+    det = SimpleNamespace(det_idx_fullband=0, init_scalars=np.array([2.0, 3.0, 0.1, -1.5]))
+    band = SimpleNamespace(nscans=1, ndet=1, band_name="BAND", noise_model=NoisePSDWhite(),
+                           iter_detector_scans=lambda: iter([(0, det)]))
+    noise = Noise(band, Bunch(tod_processing=Bunch()), Bunch(), MPI.COMM_SELF, 1)
+    np.testing.assert_array_equal(noise.noise_params, [[[3.0]]])
+    with pytest.raises(ValueError, match="corr_noise.enabled"):
+        Noise(band, Bunch(tod_processing=Bunch(corr_noise=Bunch(enabled=True))), Bunch(),
+              MPI.COMM_SELF, 1)
 
 
 def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
@@ -778,14 +791,24 @@ class TestApplyNInv:
         assert abs(np.mean(out)) < 1e-6 * np.max(np.abs(out))
 
     def test_white_fast_path(self):
-        class _White(NoisePSDOof):
-            is_white = True
         tod = np.random.default_rng(1).normal(0.0, 2.0, 4096) + 3.0
         sigma0 = 2.0
-        out = _White().apply_N_inv(tod, np.array([sigma0, 0.5, -2.0]), 10.0)
+        out = NoisePSDWhite().apply_N_inv(tod, np.array([sigma0]), 10.0)
         expected = tod / sigma0**2
         expected -= np.mean(expected)
         assert np.allclose(out, expected)
+
+    def test_the_white_model_has_a_flat_spectrum_and_no_correlated_part(self):
+        """Its N^-1 by the FFT path (the base class's, with is_white off) is the fast path's."""
+        model, params = NoisePSDWhite(), np.array([2.0])
+        freqs = np.array([0.0, 0.1, 5.0])
+        np.testing.assert_array_equal(model.eval_full(freqs, params), [4.0, 4.0, 4.0])
+        np.testing.assert_array_equal(model.eval_corr(freqs, params), [0.0, 0.0, 0.0])
+        tod = np.random.default_rng(2).normal(size=997) + 1.0
+        fast = model.apply_N_inv(tod, params, 10.0, 10, power=0.5)
+        model.is_white = False
+        np.testing.assert_allclose(model.apply_N_inv(tod, params, 10.0, 10, power=0.5), fast,
+                                   rtol=1e-10, atol=1e-12)
 
 
 # ===================================================================

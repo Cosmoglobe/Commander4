@@ -576,7 +576,21 @@ class NoisePSDSpline(NoisePSD):
 
 
 class NoisePSDWhite(NoisePSD):
-    # TODO: Implement.
-    """P(f) = sigma0^2."""
+    """P(f) = sigma0^2: white noise only, C3's ``white`` model.
+
+    A reader selects it with ``noise_model=NoisePSDWhite()``. It has no correlated noise, so
+    `Noise` refuses ``corr_noise.enabled: true`` with it, and sigma0 is its only parameter.
+    """
 
     param_names = ('sigma0',)
+    is_white = True
+
+    def __init__(self):
+        super().__init__(P_active_mean=[np.nan], P_active_rms=[np.nan], P_uni=[[np.nan, np.nan]],
+                         nu_fit=[[np.nan, np.nan]], P_lognorm=[False])
+
+    def eval_full(self, freqs: NDArray, noise_params: NDArray) -> NDArray:
+        return np.full(len(freqs), float(noise_params[0])**2)
+
+    def eval_corr(self, freqs: NDArray, noise_params: NDArray) -> NDArray:
+        return np.zeros(len(freqs))

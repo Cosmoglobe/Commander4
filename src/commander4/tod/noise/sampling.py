@@ -79,6 +79,10 @@ class Noise(TODStep):
 
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         self.noise_model = experiment_data.noise_model
+        # A white model has no correlated-noise spectrum, so nothing would constrain n_corr.
+        if self.cfg.enabled and self.noise_model.is_white:
+            raise ValueError(f"Band {experiment_data.band_name}: corr_noise.enabled needs a "
+                             f"correlated-noise model, not {type(self.noise_model).__name__}.")
         self.noise_params = np.full((nscans, ndet, self.noise_model.npar), np.nan)
         self.ncorr_cg_residual = np.full((nscans, ndet), np.nan)
         self.ncorr_cg_niter = np.full((nscans, ndet), -1, dtype=np.int32)
@@ -95,9 +99,11 @@ class Noise(TODStep):
                 self.noise_params[:] = np.array(my_band.initial_noise_params)
             elif rep_det.init_scalars is not None:
                 # Option 2: There were entries in the read-in files. Index by the detector's
-                # full-band column; absent detector-scans stay NaN.
+                # full-band column; absent detector-scans stay NaN. The files hold (gain, sigma0,
+                # fknee, alpha); a model with fewer parameters, like the white one, takes the first.
+                npar = self.noise_model.npar
                 for iscan, det in experiment_data.iter_detector_scans():
-                    self.noise_params[iscan, det.det_idx_fullband] = det.init_scalars[1:]
+                    self.noise_params[iscan, det.det_idx_fullband] = det.init_scalars[1:1 + npar]
             else:
                 # Option 3: Fall back to the noise model's default parameters (ensuring a finite
                 # sigma0, which the model leaves as NaN to be estimated from the data). Warned

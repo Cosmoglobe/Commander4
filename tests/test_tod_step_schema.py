@@ -59,7 +59,8 @@ def _params(**steps) -> Bunch:
 EXPERIMENT = SimpleNamespace(
     experiment_name="EXP", band_name="BAND", fsamp=20.0, nu=100.0, nside=64, nscans=0, ndet=1,
     pols="I", hfi_demodulation=False, instrument_filepath=None, band_unit_factor=1.0,
-    noise_model=SimpleNamespace(npar=1), iter_detector_scans=lambda accept=None: iter(()),
+    noise_model=SimpleNamespace(npar=1, is_white=False),
+    iter_detector_scans=lambda accept=None: iter(()),
 )
 
 # The steps that have settings, by their name in `TODSamples`.
