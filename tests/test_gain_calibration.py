@@ -25,7 +25,7 @@ from tod_step_fakes import make_step
 
 
 def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = None,
-               nu: float = 100.0, rank: int = 0, chain: int = 1) -> Gain:
+               nu: float = 100.0, rank: int = 0) -> Gain:
     """A `Gain` for band BAND of experiment EXP, on a band rank without scans.
 
     `global_blocks` and `band_blocks` are the gain blocks of `tod_processing` and of the band's own
@@ -36,7 +36,7 @@ def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = Non
     params = Bunch(tod_processing=Bunch(**(global_blocks or {})),
                    experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(**(band_blocks or {}))))))
     return Gain(experiment, params, params.experiments.EXP.bands.BAND,
-                SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), chain)
+                SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), 1)
 
 
 class _FakeScan:
@@ -129,21 +129,20 @@ def test_gain_samplers_convert_seconds_to_native_samples(
     assert view.call_args.kwargs["downsample_factor"] == expected
 
 
-@pytest.mark.parametrize("nu, target, rank, chain, warns", [
-    (545.0, "orbital_dipole", 0, 1, True),
-    (353.0, "orbital_dipole", 0, 1, False),
-    (857.0, "sky", 0, 1, False),
-    (545.0, "orbital_dipole", 1, 1, False),
-    (545.0, "orbital_dipole", 0, 2, False),
+@pytest.mark.parametrize("nu, target, rank, warns", [
+    (545.0, "orbital_dipole", 0, True),
+    (353.0, "orbital_dipole", 0, False),
+    (857.0, "sky", 0, False),
+    (545.0, "orbital_dipole", 1, False),
 ])
-def test_dipole_calibration_warning_only_above_400_ghz_once_per_band(
-    caplog: pytest.LogCaptureFixture, nu: float, target: str, rank: int, chain: int, warns: bool,
+def test_dipole_calibration_warning_only_above_400_ghz_by_the_band_master(
+    caplog: pytest.LogCaptureFixture, nu: float, target: str, rank: int, warns: bool,
 ) -> None:
     """Above 400 GHz the dipole is faint next to dust, so calibrating on it deserves a warning,
-    given once per band: by the band master, for chain 1."""
+    given by the band master."""
     with caplog.at_level("WARNING", logger="commander4.tod.gain"):
         _gain_step({"abs_gain": {"enabled": True, "calibrate_against": target}}, nu=nu,
-                   rank=rank, chain=chain)
+                   rank=rank)
     assert ("orbital dipole" in caplog.text) == warns
 
 

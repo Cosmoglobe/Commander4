@@ -9,6 +9,7 @@ import numpy as np
 from pixell import utils
 from pixell.bunch import Bunch
 from scipy.fft import rfftfreq
+from scipy.integrate import cumulative_trapezoid
 from numpy.typing import ArrayLike, NDArray
 from commander4.math_utils.fft import forward_rfft, forward_rfft_mirrored, backward_rfft_mirrored
 from commander4.parameters.schema import resolve_param
@@ -61,19 +62,22 @@ def _oof_loglike_grid(frequency_factor: NDArray, grid_factor: NDArray,
 
 def _inversion_sampler_1d(lnL: NDArray, grid_points: NDArray, rng: np.random.Generator) -> float:
     """ Performs 1D inversion sampling on a grid. This involves calculating the cumulative
-        log-likelihood, normalizing this to be contained in [0,1], drawing a random number in [0,1],
+        distribution, normalizing this to be contained in [0,1], drawing a random number in [0,1],
         and matching that to a (interpolated) grid point.
     Args:
-        lnL (np.ndarray): Array of log-likelihood values at each grid point.
-        grid_points (np.ndarray): The corresponding parameter values for each grid point.
+        lnL (np.ndarray): Log of the probability density in x at each grid point (unnormalized).
+        grid_points (np.ndarray): The corresponding parameter values x, increasing, with any
+            spacing.
         rng: Random generator for the uniform draw.
     Returns:
         sample (float): A single random sample drawn from the provided distribution.
     """
     lnL -= np.max(lnL)
-    L = np.exp(lnL)  # Calculate the linear likelihood.
-    cdf = np.cumsum(L) - 0.5*L  # Cumulative likelihood, at cell centres.
-    cdf -= cdf[0]
+    L = np.exp(lnL)  # Calculate the linear density.
+    # Integrate the density over x, so that a point of a logarithmic grid, which stands for a
+    # width proportional to x, gets its share. On an even grid this is the same as summing L to
+    # the cell centres.
+    cdf = cumulative_trapezoid(L, grid_points, initial=0.0)
     cdf /= cdf[-1]  # Constrain it to [0,1].
     u = rng.uniform(0, 1)
     sample = np.interp(u, cdf, grid_points)  # Find the x-value that matches the y-value we drew.
@@ -265,9 +269,9 @@ class NoisePSD:
     def log_prior(self, param_idx: int, x: NDArray | float) -> NDArray | float:
         """Log-prior for parameter *param_idx*, evaluated elementwise over *x*.
 
-        Ports C3's ``lnL_xi_n`` prior term (comm_tod_noise_mod.f90:854-862, where it sits commented
-        out): a Gaussian in the parameter, or a log-normal when ``P_lognorm`` is set, whose rms is
-        quoted in *decades* (hence the ``log(10)``), with the ``-log(x)`` Jacobian that makes it a
+        Ports C3's ``lnL_xi_n`` prior term (comm_tod_noise_mod.f90; active on ``master``, commented
+        out on ``hfi``): a Gaussian in the parameter, or a log-normal when ``P_lognorm`` is set,
+        whose rms is quoted in *decades* (hence the ``log(10)``), with the ``-log(x)`` Jacobian that makes it a
         density in x rather than in log(x). Values outside the hard bounds ``P_uni`` get ``-1e30``,
         so an inversion sampler drawing on a grid never lands there.
 
