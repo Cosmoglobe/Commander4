@@ -172,6 +172,11 @@ class TODView:
         return self._iscan
 
     @property
+    def scan_id(self) -> int:
+        self._require_focus()
+        return self.experiment_data.scans[self._iscan].scan_id
+
+    @property
     def idet(self) -> int:
         """Full-band detector index (``det_idx_fullband``): the column in per-detector arrays."""
         self._require_focus()
