@@ -22,6 +22,7 @@ from commander4.mpi.helpers import gather_scan_distributed_array
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.gain import Gain
 from commander4.tod.glitches.sampling import Glitches
+from commander4.tod.planet_beams.sampling import PlanetBeams
 from commander4.tod.hfi_demodulation import HFIModulation
 from commander4.tod.jumps.sampling import Jumps
 from commander4.tod.noise.sampling import Noise
@@ -88,6 +89,7 @@ class TODSamples:
         self.jumps =            Jumps(experiment_data, params, my_band, band_comm, chain)
         self.hfi =              HFIModulation(experiment_data, params, my_band, band_comm, chain)
         self.glitches =         Glitches(experiment_data, params, my_band, band_comm, chain)
+        self.planet_beams =     PlanetBeams(experiment_data, params, my_band, band_comm, chain)
         self.far_sidelobes =    FarSidelobes(experiment_data, params, my_band, band_comm, chain)
         self.diagnostics =      TODDiagnostics(experiment_data, params, my_band, band_comm, chain)
         # Every step above, in creation order, which is also the order of the collective gathers.

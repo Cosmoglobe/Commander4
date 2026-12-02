@@ -108,6 +108,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
     is_master = mpi_info.band.rank == 0
     hfi, jumps, glitches = tod_samples.hfi, tod_samples.jumps, tod_samples.glitches
     gain, far_sidelobes = tod_samples.gain, tod_samples.far_sidelobes
+    planet_beams = tod_samples.planet_beams
     selection = tod_samples.selection
     noise = tod_samples.noise
 
@@ -151,6 +152,13 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
 
     if gain.cfg.temporal_gain.enabled and iter >= gain.cfg.temporal_gain.from_iter:
         gain.sample_temporal(tod_samples, band_sky.local, iter, rng)
+
+    # Planet beam estimation, performed after HFI demodulation and gain estimation.
+    if planet_beams.cfg.enabled and iter >= planet_beams.cfg.from_iter:
+        planet_beams.sample(tod_samples, band_sky.local)
+
+    # NOTE: careful with masks and flags!
+    
 
     ###############################################################################################
     ### Part 2 : Execute the mapmaking loop, including the sampling steps it contains.          ###
