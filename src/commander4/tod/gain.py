@@ -538,8 +538,13 @@ class Gain(TODStep):
                                                       "temporal_gain", rng)
         # The prior is in Hz. Figure out what mean scan length is.
         scan_lengths = [scan.detectors[0].ntod for scan in experiment_data.scans if scan.detectors]
-        scan_duration = (band_comm.allreduce(sum(scan_lengths))
-                         / band_comm.allreduce(len(scan_lengths)) / experiment_data.fsamp)
+        nscans_band = band_comm.allreduce(len(scan_lengths))
+        if nscans_band == 0:  # The reader dropped every detector-scan of the band.
+            if band_rank == 0:
+                logger.error(f"Band {experiment_data.band_name} has no detector-scans: temporal "
+                             "gain not updated.")
+            return
+        scan_duration = band_comm.allreduce(sum(scan_lengths))/nscans_band/experiment_data.fsamp
         # The prior's slope and knee. sigma0 is estimated from the data.
         alpha_gain = self.cfg.temporal_gain.prior_alpha
         fknee_gain = self.cfg.temporal_gain.prior_fknee

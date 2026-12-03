@@ -10,7 +10,7 @@ gibbs:
 
   seed: 1995
 
-  chain_status: new  # Continue the chains in output.dir after their newest complete iteration.
+  chain_status: new  # Start at iteration 1, overwriting the chain files in output.dir as it goes.
 
 # ----------------------------------------
 # RESOURCES

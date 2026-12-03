@@ -326,6 +326,23 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
     np.testing.assert_array_equal(shuffled, in_time_order[shuffled_order])
 
 
+def test_temporal_gain_of_a_band_without_detector_scans_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    import commander4.tod.gain as gain
+
+    experiment = DetectorGroupTOD([], "EXP", "BAND", 1, 100.0, 0.0, 10.0, 1, "I", NoisePSDOof())
+    monkeypatch.setattr(gain, "TODView", Mock(return_value=SimpleNamespace(
+        iter_focused=Mock(return_value=iter(())))))
+    gains = _gain_step()
+    gains.temporal_gain = np.zeros((0, 1))
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=experiment, chain=1,
+                              scan_ids=np.zeros(0, dtype=np.int64))
+    gains.sample_temporal(samples, None, 1, np.random.default_rng(0))
+    assert "no detector-scans" in caplog.text
+    assert gains.temporal_gain.shape == (0, 1)
+
+
 def test_temporal_draw_solves_the_system_with_a_noisy_gain_and_rejected_scans() -> None:
     """The G3 case: a 3 % gain uncertainty per scan, 2 % rejected scans and a gap of 300 scans.
     sigma0 is C3's estimate, the draw matches a dense solve on the series mirrored at its ends,
