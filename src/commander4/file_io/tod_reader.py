@@ -28,6 +28,7 @@ from commander4.file_io.experiments.planck_lfi import PlanckLFIReader
 from commander4.file_io.experiments.planck_hfi import PlanckHFIReader
 from commander4.file_io.experiments.SO_LAT import SOLATReader
 from commander4.file_io.experiments.SO_SAT import SOSATReader
+from commander4.file_io.experiments.spider import SPIDERReader
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ experiment_tod_readers = {
     "planck_hfi" : PlanckHFIReader,
     "SO_LAT" : SOLATReader,
     "SO_SAT" : SOSATReader,
+    "spider": SPIDERReader,
 }
 
 

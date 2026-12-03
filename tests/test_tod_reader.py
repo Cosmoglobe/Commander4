@@ -190,6 +190,25 @@ def test_a_scan_emptied_by_the_level_cut_is_removed(tmp_path: Path) -> None:
 
     assert [scan.scan_id for scan in result.scans] == [1, 2, 4, 5]
 
+# This can be omitted soon once spider stops mapping only detector pairs!
+def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
+    """r01/r02 of column 09 are a pair; x1r01c10 has no partner. The band name sets the priors."""
+    names = ["x1r01c09", "x1r02c09", "x1r01c10"]
+    path = write_scan(tmp_path, 1, {name: tod() for name in names})
+    write_filelist(str(tmp_path / "filelist.txt"), [(1, path)])
+    params = params_from_dict({"experiments": {"SPIDER": {
+        "experiment_id": "spider", "bad_data_bitmask": 6111232,
+        "bands": {"SPIDER_90": {"filelist": str(tmp_path / "filelist.txt"), "eval_nside": 1,
+                                "freq": 90.0, "fwhm": 41.38, "polarization": "IQU",
+                                "detectors": {name: {} for name in names}}}}},
+        "tod_processing": {}})
+
+    result = tod_reader.read_tods_from_file(MPI.COMM_SELF, params, params.experiments.SPIDER,
+                                            params.experiments.SPIDER.bands.SPIDER_90)
+
+    assert [det.name for det in result.scans[0].detectors] == ["x1r01c09", "x1r02c09"]
+    assert result.noise_model.P_uni[1] == pytest.approx([0.002, 0.40])
+
 
 def test_scan_id_range_and_bad_scan_ids_select_the_scans(tmp_path: Path) -> None:
     """The filelist rows are not in time order; the scans come out in scan-ID order."""
