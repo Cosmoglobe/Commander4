@@ -29,7 +29,7 @@ def make_step(step_class: type, nscans: int = 1, ndet: int = 1, settings: dict |
     experiment_data = SimpleNamespace(nscans=nscans, ndet=ndet, experiment_name="EXP",
                                       band_name="BAND", hfi_demodulation=False, pols="I", nside=1,
                                       instrument_filepath=None,
-                                      noise_model=SimpleNamespace(npar=1),
+                                      noise_model=SimpleNamespace(npar=1, is_white=False),
                                       iter_detector_scans=lambda: iter(()))
     params = Bunch(tod_processing=Bunch(**(settings or {})),
                    experiments=Bunch(EXP=Bunch(**(experiment or {}), bands=Bunch(BAND=Bunch()))),

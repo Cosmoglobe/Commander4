@@ -357,3 +357,17 @@ def test_inversion_sampler_is_unbiased_on_a_peaked_likelihood() -> None:
     # them below, which is the asymmetry that accumulates along a ridge.
     assert 0.45 < np.mean(draws < 0.5) < 0.55
     assert grid[47] <= draws.min() and draws.max() <= grid[53]
+
+
+def test_the_fknee_grid_draws_follow_the_prior_density_in_fknee() -> None:
+    """The fknee grid is logarithmic, and the prior is a density in fknee. Without a prior rms
+    that is 1/fknee (as in C3), so log(fknee) is uniform: half the draws fall below the geometric
+    mean of the bounds. Treating the grid points as equal weights gave 1/fknee^2, with about 99%
+    of the draws below it."""
+    model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.01, 100.0], [-4.0, -0.5]])
+    grid = np.geomspace(0.01, 100.0, 150)
+    rng = np.random.default_rng(0)
+    draws = np.array([_inversion_sampler_1d(model.log_prior(1, grid), grid, rng)
+                      for _ in range(20000)])
+    assert np.mean(draws < 1.0) == pytest.approx(0.5, abs=0.02)
+    assert np.mean(draws < 0.1) == pytest.approx(0.25, abs=0.02)

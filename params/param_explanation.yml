@@ -199,10 +199,6 @@ tod_processing:
                               #   sky             the current sky model, dipole included.
                               #   sky_no_dipole   the sky model with the dipole removed.
                               # Overridable per band; see the band block below.
-    gap_fill_method: wn       # How flagged samples are filled before the calibration fit:
-                              #   wn        a white-noise draw (cheap, the default)
-                              #   fallback  a stationary 1/f Wiener draw
-                              #   full_cg   a masked CG solve (most correct, most costly)
     downsample_time: 1.0      # [s] Averaging chunk for the calibration TODs; 0 disables
                               # downsampling. Larger chunks are cheaper but blur the
                               # calibrator, so keep it well inside the dipole timescale.
@@ -211,22 +207,34 @@ tod_processing:
                               # chunk average itself only ever uses those samples. C3's
                               # `downsample_tod` threshold, and the same default. Raising it
                               # towards 1 demands ever cleaner chunks, which for glitchy data
-                              # (HFI cosmic rays) throws away nearly everything.
+                              # (HFI cosmic rays) throws away nearly everything. The gain fit
+                              # uses only the chunks that pass.
+    white_noise_weights: false  # Weight the gain fit by the white-noise level sigma0 alone,
+                              # ignoring the 1/f part of the noise model, as C3's HFI runs do.
+                              # Still unbiased, but noisier, and the gain is drawn too narrow
+                              # where the 1/f noise is strong. Default: the full noise PSD.
 
   rel_gain:
     enabled: true
     from_iter: 2
     calibrate_against: sky    # Relative gain needs a sky, not the dipole: the dipole is
                               # common to all detectors and cannot separate them.
-    gap_fill_method: wn
     downsample_time: 1.0
 
   temporal_gain:
     enabled: true
     from_iter: 2
     calibrate_against: sky
-    gap_fill_method: wn
     downsample_time: 1.0
+    # The Wiener prior on the gain's power spectrum, as C3 (calculate_invcov):
+    #   1/P(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12 per band_unit gain^2)
+    # Each scan counts as lasting the band's mean scan length. The factor (1 + f/1e-6 Hz)^5
+    # strongly damps gain changes faster than a few days. sigma0 is estimated from the data,
+    # as the smallest gain uncertainty of a scan (C3 compute_minimum_sigma0; 3e-4 in band_unit
+    # when 500 scans or fewer have data).
+    prior_alpha: -1.0         # Slope of the prior (C3 gain_alpha).
+    prior_fknee: null         # [Hz] Knee of the prior (C3 gain_fknee). null: one cycle per
+                              # scan, i.e. 1/(mean scan length), as C3.
 
   # --- Correlated noise, sigma0, and the noise PSD -------------------------------------
   # This step runs inside the mapmaker's scan loop. It draws a correlated-noise
@@ -241,8 +249,10 @@ tod_processing:
                               # even when n_corr is not drawn.
     sigma0_method: pairwise   # 'pairwise'   robust first-difference estimator
                               # 'binned_psd' the bottom of the binned power spectrum
-    sigma0_decimation: 1      # Block-average the TOD by this factor before estimating
-                              # sigma0. >1 trades precision for speed on long scans.
+    sigma0_decimation: 1      # Block-average the TOD by this factor before the pairwise
+                              # sigma0 estimate, which then measures the noise near
+                              # fsamp/(2*factor) instead of fsamp/2. C3 uses 2 for HFI
+                              # (45 Hz instead of 90 Hz).
     nomono: False             # Project the per-scan monopole out of n_corr (C3 "nomono").
     onlymono: False           # Model the correlated noise as nothing but a per-scan
                               # offset. A debugging mode, not a physical model.
@@ -725,14 +735,16 @@ experiments:
         freq: 28.4            # [GHz] Effective band centre. Note this is not the nominal
                               # 30.0: the SED is evaluated here, so use the effective
                               # value.
-        band_unit: "uK_CMB"  # LFI's file-supplied gains are calibrated per uK_CMB.
+        band_unit: "K_CMB"  # LFI's file-supplied gains are calibrated per K_CMB.
         polarization: "IQU"
 
         # Thermodynamic unit the gain -- and the maps written to the band chain -- are
-        # expressed in. C4 works internally in uK_RJ, so the gain is internally
+        # expressed in. Both the detector `gain` entries below and the scan files' `scalars`
+        # (gain in [detector units]/band_unit, sigma0 in band_unit) are read in this unit,
+        # with no other factor. C4 works internally in uK_RJ, so the gain is internally
         # [detector units]/uK_RJ; one factor converts at the file boundary, multiplying
         # the gain on read and dividing it on write, and multiplying the output maps on
-        # write. Planck calibrates against the CMB, so LFI gains are naturally per uK_CMB.
+        # write. Planck's scan files hold gains per K_CMB.
         # Absent = uK_RJ, which is appropriate only when the supplied gains use that convention.
 
         # A processing mask gates the SAMPLING steps -- gain, correlated noise, jump

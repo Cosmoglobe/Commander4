@@ -3,7 +3,8 @@
 The gain has three terms: an absolute gain, a single number per band; a relative gain, one per
 detector under a zero-sum constraint; and a temporal term, one per detector-scan, drawn through a
 Wiener filter. They are sampled in that order once per Gibbs iteration, each against a
-configurable calibrator (orbital dipole, sky, or sky without the dipole). [C3: comm_gain_mod.f90]
+configurable calibrator (orbital dipole, sky, or sky without the dipole). BP7 is BeyondPlanck VII
+(Gjerløw et al. 2023). [C3: comm_tod_driver_mod.f90::sample_calibration, comm_tod_gain_smod.f90]
 """
 from __future__ import annotations
 
@@ -19,8 +20,9 @@ from scipy.fft import rfftfreq
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark, log_memory
-from commander4.math_utils.fft import forward_rfft, backward_rfft
+from commander4.math_utils.fft import forward_dct, backward_dct
 from commander4.parameters.schema import read_settings
+from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
 from commander4.tod.view import TODView
 from commander4.units import rj_to_band_unit_factor
@@ -31,36 +33,35 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-GAIN_GAP_FILL_METHODS = ("wn", "fallback", "full_cg")
-
-# Above this frequency the orbital dipole is faint compared with the foregrounds.
+# Gives a warning if asked to calibrate again CMB dipole above this frequency.
 ORBITAL_DIPOLE_MAX_FREQ_GHZ = 400.0
+# The signals a gain term can be fitted against (`calibrate_against`; see `Gain`).
+CALIBRATORS = ("orbital_dipole", "sky", "sky_no_dipole")
 
 
 def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel_gain: NDArray,
                                 rng: np.random.Generator) -> NDArray:
-    """ Draw relative-gain deviations Delta g_i from the BP7 Sec. 3.4 constrained Gaussian.
+    """Draw the relative gains Delta g_i from their Gaussian posterior with sum(Delta g_i) = 0
+    (BP7 Sec. 3.4).
 
-        Solves the bordered linear system enforcing ``sum(Delta g_i) = 0`` over the *active*
-        detectors only, those with nonzero calibration weight ``s_weights``. A detector rejected
-        on every scan (or with a vanishing calibrator) has ``s_weights == 0``; it would contribute
-        an all-zero row/column and, if two or more are present, make the matrix singular. Such
-        detectors are excluded from the solve (shrinking the system to the active set) and held at
-        their current relative gain.
+    Solves the bordered linear system over the *active* detectors only, those with calibration
+    weight ``s_weights > 0``. A detector rejected on every scan (or with a vanishing calibrator)
+    would add an all-zero row and column, and two of them would make the matrix singular. Such
+    detectors are left out of the solve and keep their current relative gain.
 
     Args:
-        s_weights (NDArray): Per-detector ``sum_scans s^T N^-1 s`` (calibration weight), (ndet,).
-        r_weights (NDArray): Per-detector ``sum_scans r^T N^-1 s`` (residual projection), (ndet,).
-        prev_rel_gain (NDArray): Current relative gains, kept for excluded detectors, shape (ndet,).
+        s_weights: Per-detector ``sum_scans s^T N^-1 s`` (calibration weight), (ndet,).
+        r_weights: Per-detector ``sum_scans s^T N^-1 r``, (ndet,).
+        prev_rel_gain: Current relative gains, kept for the excluded detectors, (ndet,).
         rng: Random generator for the fluctuation term.
 
     Returns:
-        NDArray: Full-length (ndet,) float32 relative-gain vector with the active entries resampled.
+        The (ndet,) relative gains, with the active entries drawn anew.
 
     Raises:
         np.linalg.LinAlgError: If the reduced system is singular (left for the caller to handle).
     """
-    out = np.array(prev_rel_gain, dtype=np.float32)
+    out = np.array(prev_rel_gain, dtype=np.float64)
     idx = np.flatnonzero(np.asarray(s_weights) > 0.0)
     n = idx.size
     if n == 0:
@@ -74,8 +75,95 @@ def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel
     b = np.zeros(n + 1)
     b[:n] = r + np.sqrt(d) * rng.standard_normal(n)
     solution = np.linalg.solve(A, b)   # Raises LinAlgError if singular.
-    out[idx] = solution[:n].astype(np.float32)
+    out[idx] = solution[:n]
     return out
+
+
+def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
+                        scan_duration: float, band_unit_factor: float,
+                        rng: np.random.Generator) -> tuple[NDArray, float, float]:
+    """Draw one detector's temporal gain for all its scans, in time order (BP7 Sec. 3.5).
+
+    The posterior has inverse covariance ``A + S^-1``. ``A`` is diagonal, holding each scan's
+    calibration weight ``s^T N^-1 s`` (`A_diag`), and ``S`` is the Wiener prior on the power
+    spectrum of the gain over the scans, each taken to last `scan_duration` seconds. As in C3,
+
+        S^-1(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12/D^2),
+
+    with f and `fknee` in Hz, D the `band_unit_factor`, and sigma0 the smallest gain uncertainty of
+    a scan, estimated from `A_diag`. The series is mirrored at its ends, so the
+    prior does not tie the last scan to the first. The draw solves
+    ``(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2`` (eq. 30) by preconditioned CG. Its mean over
+    the scans with data is removed, and at least one scan must have a weight above zero.
+
+    Returns:
+        The draw, (nscans,); sigma0; and the CG's final residual, as a sum of absolute values
+        relative to that of the right-hand side (target 1e-6, at most 200 steps).
+    """
+    n = len(A_diag)
+    # C3's constants below (3e-4 and 1e12) are in band_unit. The gains here are in
+    # [detector units]/uK_RJ, which is band_unit_factor times the gain in band_unit.
+    # sigma0: one over the square root of the largest mean weight of the scans with data in a
+    # window of 201 scans. With 500 scans with data or fewer, C3's default of 3e-4 in band_unit.
+    # [C3: comm_tod_gain_smod.f90::compute_minimum_sigma0, with the window sum of the hfi branch]
+    has_data = (A_diag > 0).astype(np.float64)
+    if np.sum(has_data) > 500:
+        window_weight = np.convolve(A_diag, np.ones(201), mode="valid")
+        window_count = np.convolve(has_data, np.ones(201), mode="valid")
+        sigma0 = 1/np.sqrt(np.max(window_weight[window_count > 0]/window_count[window_count > 0]))
+    else:
+        sigma0 = 3e-4*band_unit_factor
+
+    # Mirroring the series at its ends, [g, g reversed], makes the prior a filter of the DCT of
+    # length n, at the frequencies k/(2 n scan_duration), k < n (see `math_utils.fft.forward_dct`).
+    # C3 instead mirrors the data and the weights and solves twice the length. That gives the same
+    # mean, but counts the data of the first and last scans twice, so the spread of the draw there
+    # comes out a factor sqrt(2) too small.
+    freqs = rfftfreq(2*n, d=scan_duration)[:n]
+    # The prior leaves the mean (f = 0) free. The factor (1 + f/1e-6 Hz)^5 is near 1 only for
+    # periods well beyond 1e6 s (12 days) and grows as f^5 above, so the prior strongly damps gain
+    # changes faster than a few days. The cap keeps the system's range finite.
+    # [C3: comm_tod_gain_smod.f90::calculate_invcov]
+    prior_ps_inv = np.zeros_like(freqs)
+    prior_ps_inv[1:] = np.minimum((1 + freqs[1:]/1e-6)**5
+                                  / (sigma0**2*(1 + (freqs[1:]/fknee)**alpha)),
+                                  1e12/band_unit_factor**2)
+
+    def apply_lhs(v: NDArray) -> NDArray:
+        """(A + S^-1) v."""
+        return backward_dct(forward_dct(v)*prior_ps_inv) + A_diag*v
+
+    # The preconditioner is the inverse of (A + S^-1) with every scan's weight raised to the
+    # largest one. Then A is a constant, so the inverse is a division in DCT space. The prior
+    # spans many orders of magnitude over frequency, and this takes most of that out of the
+    # system. [C3: comm_tod_gain_smod.f90::wiener_filtered_gain]
+    precond = 1.0/(prior_ps_inv + np.max(A_diag))
+
+    def apply_precond(v: NDArray) -> NDArray:
+        """(max(A) + S^-1)^-1 v."""
+        return backward_dct(forward_dct(v)*precond)
+
+    # The data term plus one random fluctuation each from A and from S^-1.
+    eta1 = rng.standard_normal(n)
+    eta2 = rng.standard_normal(n)
+    rhs = (b + np.sqrt(np.maximum(A_diag, 0))*eta1
+           + backward_dct(forward_dct(eta2)*np.sqrt(prior_ps_inv)))
+    # As in C3, the CG starts from zero and stops when the summed absolute residual is below 1e-6
+    # of that of the right-hand side. The rule needs the zero start: from b/A, the residual left
+    # after one step can already pass it while the solution is still far off, because the prior's
+    # large high-frequency fluctuations, which the preconditioner removes at once, dominate the
+    # right-hand side. [C3: solve_cg_gain]
+    solver = pixell.utils.CG(apply_lhs, rhs, M=apply_precond)
+    rhs_size = np.sum(np.abs(rhs))
+    for _ in range(200):
+        solver.step()
+        if np.sum(np.abs(solver.r)) < 1e-6*rhs_size:
+            break
+    draw = solver.x
+    # The scans without data take their gain from their neighbours, and take no part in the mean.
+    # [C3: sample_smooth_gain]
+    draw -= np.mean(draw[A_diag > 0])
+    return draw, sigma0, np.sum(np.abs(solver.r))/rhs_size
 
 
 class Gain(TODStep):
@@ -93,9 +181,11 @@ class Gain(TODStep):
     Attributes:
         cfg: The settings of the three terms, as ``cfg.abs_gain``, ``cfg.rel_gain`` and
             ``cfg.temporal_gain``: whether and from which iteration the term is sampled, the
-            calibrator it is sampled against, and the TOD it is sampled from (gap filling, the
-            averaging time in seconds, and the fraction of an averaged block that must be good).
-            The calibrator (`calibrate_against`, see `TODView.get_calib_tod`) is one of:
+            calibrator it is sampled against, and the TOD it is sampled from (the averaging time
+            in seconds, and the fraction of an averaged block that must be good).
+            ``cfg.temporal_gain`` also holds the slope and knee of its Wiener prior
+            (`prior_alpha`, `prior_fknee`).
+            The calibrator (`calibrate_against`, see `_calibration_sums`) is one of:
               * ``orbital_dipole``: the CMB dipole from the observer's motion, alone. It is known
                 from the spacecraft velocity and the CMB monopole temperature, without the sky
                 model, so it is the only *absolute* calibrator, and the default for the absolute
@@ -106,9 +196,9 @@ class Gain(TODStep):
               * ``sky_no_dipole``: the static sky model from component separation, without the
                 dipole.
         gain_prior: (ndet, 3) The temporal-gain Wiener prior each detector was sampled under, as
-            (sigma0, fknee, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. Commander3
-            samples this prior, while C4 hard-codes it in `sample_temporal`. Written to the chain,
-            never read back.
+            (sigma0, fknee in Hz, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. sigma0
+            is estimated from the data as in Commander3; fknee and alpha are settings. Written to
+            the chain, never read back.
         nu: Band centre frequency in GHz, for the unit conversion in `read_chain`.
         band_unit_factor: D, the value of 1 uK_RJ in the band's `band_unit`. The chain file quotes
             the gains in band_unit, and the gain has brightness in its denominator, so it is
@@ -128,16 +218,19 @@ class Gain(TODStep):
         self.cfg = Bunch()
         for term, default_calibrator in (("abs_gain", "orbital_dipole"), ("rel_gain", "sky"),
                                          ("temporal_gain", "sky")):
+            defaults = {"enabled": False, "from_iter": 1, "calibrate_against": default_calibrator,
+                        "downsample_time": 1.0, "mask_threshold": 0.5, "white_noise_weights": False}
+            if term == "temporal_gain":
+                # The slope and knee frequency [Hz] of the Wiener prior.
+                defaults.update(prior_alpha=-1.0, prior_fknee=None)  # None = 1/[scan-length] Hz
             cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}", "tod_processing"),
-                                {"enabled": False, "from_iter": 1,
-                                 "calibrate_against": default_calibrator, "gap_fill_method": "wn",
-                                 "downsample_time": 1.0, "mask_threshold": 0.5})
-            # A misspelled method would otherwise go unnoticed until a block has masked samples.
-            if cfg.gap_fill_method not in GAIN_GAP_FILL_METHODS:
-                raise ValueError(f"{term}.gap_fill_method must be one of {GAIN_GAP_FILL_METHODS}.")
+                                defaults)
+            if cfg.calibrate_against not in CALIBRATORS:
+                raise ValueError(f"{term}.calibrate_against must be one of {CALIBRATORS}, not "
+                                 f"{cfg.calibrate_against!r}.")
             if (cfg.enabled and cfg.calibrate_against == "orbital_dipole"
                     and experiment_data.nu > ORBITAL_DIPOLE_MAX_FREQ_GHZ
-                    and band_comm.Get_rank() == 0 and chain == 1):
+                    and band_comm.Get_rank() == 0):
                 logger.warning(f"{term} for band {band} ({experiment_data.nu} GHz) is calibrated "
                                "against the orbital dipole, but above "
                                f"{ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the dipole is faint "
@@ -149,7 +242,7 @@ class Gain(TODStep):
         self.band_unit_factor = experiment_data.band_unit_factor
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         self.abs_gain = 0.0
-        self.rel_gain = np.zeros((ndet))
+        self.rel_gain = np.zeros(ndet)
         self.temporal_gain = np.zeros((nscans, ndet))
         self.gain_prior = np.full((ndet, 3), np.nan)
 
@@ -219,70 +312,122 @@ class Gain(TODStep):
         self.temporal_gain *= gain_factor
 
 
+    @benchmark("eqn-setup")
+    def _calibration_sums(self, tod_samples: TODSamples, band_sky: NDArray, term: str,
+                          rng: np.random.Generator) -> tuple[NDArray, NDArray]:
+        """The two sums the gain term `term` is drawn from, for each detector-scan of this rank.
+
+        The model is ``d = g s_total + n``, with ``g = abs_gain + rel_gain + temporal_gain``. For
+        one term, fitted against the calibrator ``s`` (a part of ``s_total``), the residual is
+        ``r = g_term s + n``: the data with every signal removed at the full gain, and the term's
+        own share added back. It is built from the gains as they are now, so each term is drawn
+        given the latest draws of the others.
+
+        Args:
+            term: "abs_gain", "rel_gain" or "temporal_gain"; its settings are ``self.cfg[term]``.
+
+        Returns:
+            ``s^T N^-1 s`` and ``s^T N^-1 r``, both (nscans, ndet), 0 for rejected or absent
+            detector-scans.
+        """
+        experiment_data = tod_samples.experiment_data
+        gain_cfg = self.cfg[term]
+        # Convert the requested averaging time [s] to a number of native samples.
+        downsample_factor = max(1, round(gain_cfg.downsample_time * experiment_data.fsamp))
+        scan_view = TODView(experiment_data, tod_samples, compsep_output=band_sky,
+                            downsample_factor=downsample_factor, proc_mask_type="gain",
+                            mask_threshold=gain_cfg.mask_threshold)
+        s_N_inv_s = np.zeros((experiment_data.nscans, experiment_data.ndet))
+        s_N_inv_r = np.zeros((experiment_data.nscans, experiment_data.ndet))
+        # Rejected detector-scans (accepted_only) carry no gain information.
+        for view in scan_view.iter_focused(accepted_only=True):
+            # The calibrator. The far sidelobes see the sky model, so they belong to both sky
+            # calibrators, as in C3's s_tot.
+            if gain_cfg.calibrate_against == "orbital_dipole":
+                s_cal = view.get_orbital_dipole_tod()
+            elif gain_cfg.calibrate_against == "sky":
+                s_cal = (view.get_sky_tod() + view.get_orbital_dipole_tod()
+                         + view.get_far_sidelobe_tod())
+            else:  # "sky_no_dipole"
+                s_cal = view.get_sky_tod() + view.get_far_sidelobe_tod()
+            # Python floats, so that a float32 TOD stays float32.
+            if term == "abs_gain":
+                g_term = self.abs_gain
+            elif term == "rel_gain":
+                g_term = float(self.rel_gain[view.idet])
+            else:  # "temporal_gain"
+                g_term = float(self.temporal_gain[view.iscan, view.idet])
+            residual = view.get_tod() + g_term*s_cal
+            mask = view.get_mask(proc_mask_type="gain")
+
+            # N^-1/2 below is a Fourier filter, which would spread whatever the masked blocks hold
+            # (such as a bright Galactic residual) into the good blocks nearby. Both TODs are
+            # therefore filled with the same straight line between the means of the good blocks at
+            # each gap edge. The fill is the same linear operation on both, so the filled residual
+            # is still g_term * (filled s_cal) + noise, which keeps the gain unbiased. As in C3,
+            # the residual's fill also gets white noise. [C3: sample_calibration]
+            s_cal = np.array(s_cal, copy=True)  # The fill works in place; the dipole TOD is cached.
+            fill_all_masked(s_cal, mask, 0.0, rng)
+            fill_all_masked(residual, mask, view.sigma0/np.sqrt(view.downsample_factor), rng)
+
+            # Whiten both with N^-1/2 and fit on the good blocks only: s^T N^-1 r becomes
+            # sum(mask * s_white * r_white). [C3: accumulate_abscal] With `white_noise_weights`, N
+            # is sigma0^2 alone, as in C3's HFI runs.
+            noise_model, white_only = experiment_data.noise_model, gain_cfg.white_noise_weights
+            s_white = noise_model.apply_N_inv(s_cal, view.noise_params, view.fsamp,
+                                              view.downsample_factor, power=0.5,
+                                              white_only=white_only)
+            r_white = noise_model.apply_N_inv(residual, view.noise_params, view.fsamp,
+                                              view.downsample_factor, power=0.5,
+                                              white_only=white_only)
+            s_N_inv_s[view.iscan, view.idet] = np.sum(mask * s_white**2)
+            s_N_inv_r[view.iscan, view.idet] = np.sum(mask * s_white * r_white)
+        return s_N_inv_s, s_N_inv_r
+
+
     @benchmark("abs-gain")
     def sample_absolute(self, tod_samples: TODSamples, det_compsep_map: NDArray,
                         iteration: int, rng: np.random.Generator) -> None:
-        """ Draw a realization of the absolute gain term, g0, which is constant across all
-            detectors and all scans within a band, using the calibrator in ``cfg.abs_gain``.
+        """Draw the absolute gain g0, one number for the whole band (BP7 eq. 16).
+
+        The posterior is Gaussian, with mean ``sum(s^T N^-1 r) / sum(s^T N^-1 s)`` and standard
+        deviation ``1/sqrt(sum(s^T N^-1 s))``, summed over every detector-scan of the band.
+
         Args:
-            tod_samples (TODSamples): The band's sampled state, which the TOD views read.
-            det_compsep_map (NDArray): The component-separation sky map for the detector.
-            iteration: Current Gibbs iteration for log context.
-            rng: This rank's random generator for the gap fills and the draw.
+            tod_samples: The band's sampled state, which the TOD views read.
+            det_compsep_map: The sky model at this rank's pixels of the band.
+            iteration: The Gibbs iteration, for the log.
+            rng: This rank's random generator, for the gap fills and the draw.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
-        gain_cfg = self.cfg.abs_gain
-        sum_s_T_N_inv_d = 0  # Accumulators for the numerator and denominator of eqn 16.
-        sum_s_T_N_inv_s = 0
-
-        # Convert the requested averaging time [s] to a number of native samples.
-        downsample_factor = max(1, round(gain_cfg.downsample_time * experiment_data.fsamp))
-        scan_view = TODView(experiment_data, tod_samples, compsep_output=det_compsep_map,
-                            downsample_factor=downsample_factor,
-                            proc_mask_type="gain",
-                            mask_threshold=gain_cfg.mask_threshold)
-
-        with benchmark("eqn-setup"):
-            # Skip detector-scans flagged as bad (accepted_only); they carry no gain info.
-            for view in scan_view.iter_focused(accepted_only=True):
-                calib = view.get_calib_tod("abs", gain_cfg.calibrate_against, rng,
-                                           gap_fill_method=gain_cfg.gap_fill_method)
-                s_cal = calib.s_cal
-                residual_tod = calib.tod
-
-                # Calibration TODs are block-averaged, so their true rate is
-                # fsamp/downsample_factor; apply_N_inv needs it to place the 1/f noise weight at
-                # the correct frequencies.
-                gain_samprate = view.fsamp / view.downsample_factor
-                N_inv_s = experiment_data.apply_N_inv(s_cal, view.noise_params,
-                                                      samprate=gain_samprate)
-
-                # N^-1 is symmetric, so s^T N^-1 d = (N^-1 s)^T d, giving:
-                sum_s_T_N_inv_d += np.dot(N_inv_s, residual_tod)
-                sum_s_T_N_inv_s += np.dot(s_cal, N_inv_s)
+        s_N_inv_s, s_N_inv_r = self._calibration_sums(tod_samples, det_compsep_map,
+                                                      "abs_gain", rng)
 
         # g0 is common to all detector-scans of the band, so the sums run over all its ranks.
         with benchmark("MPI-comm"):
-            sum_s_T_N_inv_d = band_comm.reduce(sum_s_T_N_inv_d, op=MPI.SUM, root=0)
-            sum_s_T_N_inv_s = band_comm.reduce(sum_s_T_N_inv_s, op=MPI.SUM, root=0)
+            sum_s_N_inv_r = band_comm.reduce(s_N_inv_r.sum(), op=MPI.SUM, root=0)
+            sum_s_N_inv_s = band_comm.reduce(s_N_inv_s.sum(), op=MPI.SUM, root=0)
         # Default to the current value so a skipped or ill-posed solve leaves the gain unchanged.
         g_sampled = self.abs_gain
 
-        # Rank 0 draws a sample of g0 from eq (16) from BP6, and bcasts it to the other ranks.
+        # Rank 0 draws g0 and broadcasts it to the other ranks.
         with benchmark("eqn-solve"):
             if band_comm.Get_rank() == 0:
-                if not np.isfinite(sum_s_T_N_inv_s) or sum_s_T_N_inv_s <= 0.0:
+                if not np.isfinite(sum_s_N_inv_s) or sum_s_N_inv_s <= 0.0:
                     logger.error(f"Band {experiment_data.band_name} absolute gain has no "
                                  "calibration weight (all detector-scans rejected or zero "
                                  "calibrator): not updating.")
                 else:
                     eta = rng.standard_normal()
-                    g_mean = sum_s_T_N_inv_d / sum_s_T_N_inv_s
-                    g_std = 1.0 / np.sqrt(sum_s_T_N_inv_s)
+                    g_mean = sum_s_N_inv_r / sum_s_N_inv_s
+                    g_std = 1.0 / np.sqrt(sum_s_N_inv_s)
                     g_sampled = g_mean + eta * g_std
                     logger.info(f"Chain {tod_samples.chain} iter{iteration} "
                                 f"{experiment_data.band_name} g0: {self.abs_gain:.4e} -> "
                                 f"{g_sampled:.4e} (+/- {g_std:.4e}).")
+                    if g_sampled <= 0:
+                        logger.warning(f"Band {experiment_data.band_name}: the absolute gain "
+                                       f"{g_sampled:.4e} is not positive.")
 
         with benchmark("abs-gain-barrier"):   # reported across ranks by bench_summary
             band_comm.Barrier()
@@ -298,66 +443,36 @@ class Gain(TODStep):
     @benchmark("rel-gain")
     def sample_relative(self, tod_samples: TODSamples, det_compsep_map: NDArray,
                         iteration: int, rng: np.random.Generator) -> None:
-        """ Samples the detector-dependent relative gain (Delta g_i), with the settings in
-            ``cfg.rel_gain``. This function implements the logic from Sec. 3.4 of BP7.
+        """Draw the relative gain of each detector, under the constraint that they sum to zero
+        (BP7 Sec. 3.4; the solve is `_solve_relative_gain_system`).
+
         Args:
-            tod_samples (TODSamples): The band's sampled state, which the TOD views read.
-            det_compsep_map (NDArray): The component-separation sky map for the detector.
-            iteration: Current Gibbs iteration for log context.
-            rng: This rank's random generator for the gap fills and the draw.
+            tod_samples: The band's sampled state, which the TOD views read.
+            det_compsep_map: The sky model at this rank's pixels of the band.
+            iteration: The Gibbs iteration, for the log.
+            rng: This rank's random generator, for the gap fills and the draw.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
-        gain_cfg = self.cfg.rel_gain
         ndet = experiment_data.ndet
+        s_N_inv_s, s_N_inv_r = self._calibration_sums(tod_samples, det_compsep_map,
+                                                      "rel_gain", rng)
 
-        #### 1. Local Calculation (on each rank) ###
-        # Each rank calculates the sum of terms for its local subset of scans.
-        local_s_T_N_inv_s = np.zeros(ndet, dtype=np.float64)
-        local_r_T_N_inv_s = np.zeros(ndet, dtype=np.float64)
-        # Convert the requested averaging time [s] to a number of native samples.
-        downsample_factor = max(1, round(gain_cfg.downsample_time * experiment_data.fsamp))
-        scan_view = TODView(experiment_data, tod_samples, compsep_output=det_compsep_map,
-                            downsample_factor=downsample_factor,
-                            proc_mask_type="gain",
-                            mask_threshold=gain_cfg.mask_threshold)
-
-        with benchmark("eqn-setup"):
-            # Skip detector-scans flagged as bad (accepted_only); they carry no gain info.
-            for view in scan_view.iter_focused(accepted_only=True):
-                calib = view.get_calib_tod("rel", gain_cfg.calibrate_against, rng,
-                                           gap_fill_method=gain_cfg.gap_fill_method)
-                s_cal = calib.s_cal
-                residual_tod = calib.tod
-                # Calibration TODs are block-averaged, so their true rate is
-                # fsamp/downsample_factor; apply_N_inv needs it to place the 1/f noise weight at
-                # the correct frequencies.
-                gain_samprate = view.fsamp / view.downsample_factor
-                N_inv_s = experiment_data.apply_N_inv(s_cal, view.noise_params,
-                                                      samprate=gain_samprate)
-
-                s_T_N_inv_s_scan = np.dot(s_cal, N_inv_s)
-                r_T_N_inv_s_scan = np.dot(residual_tod, N_inv_s)
-
-                # Add the contribution from this scan to the local sum (full-band detector column).
-                local_s_T_N_inv_s[view.idet] += s_T_N_inv_s_scan
-                local_r_T_N_inv_s[view.idet] += r_T_N_inv_s_scan
-
-        ### 2. Intra-Detector Reduction ###
-        # Sum the per-detector values over all ranks of the band, whose scans each hold a part of
-        # every detector. After this, every rank has each detector's total.
+        # Sum each detector's scans, then over all ranks of the band, whose scans each hold a part
+        # of every detector. After this, every rank has each detector's total.
+        det_s_N_inv_s = s_N_inv_s.sum(axis=0)
+        det_s_N_inv_r = s_N_inv_r.sum(axis=0)
         with benchmark("MPI-comm"):
-            band_comm.Allreduce(MPI.IN_PLACE, local_s_T_N_inv_s, op=MPI.SUM)
-            band_comm.Allreduce(MPI.IN_PLACE, local_r_T_N_inv_s, op=MPI.SUM)
+            band_comm.Allreduce(MPI.IN_PLACE, det_s_N_inv_s, op=MPI.SUM)
+            band_comm.Allreduce(MPI.IN_PLACE, det_s_N_inv_r, op=MPI.SUM)
 
-        ### 3. Solve Global System ###
         # Solve the constrained system (sum of Delta g_i = 0) over the active detectors only;
         # detectors rejected on every scan or with a vanishing calibrator carry zero weight, are
         # held at their current value, and are excluded so the bordered matrix stays non-singular.
         # Default: leave unchanged.
-        delta_g_samples = np.array(self.rel_gain, dtype=np.float32)
+        delta_g_samples = np.array(self.rel_gain, dtype=np.float64)
         with benchmark("eqn-solve"):
             if band_comm.Get_rank() == 0:
-                n_active = int(np.count_nonzero(local_s_T_N_inv_s > 0.0))
+                n_active = int(np.count_nonzero(det_s_N_inv_s > 0.0))
                 n_excluded = ndet - n_active
                 if n_active == 0:
                     logger.error(f"Band {experiment_data.band_name}: no detectors with "
@@ -365,7 +480,7 @@ class Gain(TODStep):
                 else:
                     try:
                         delta_g_samples = _solve_relative_gain_system(
-                            local_s_T_N_inv_s, local_r_T_N_inv_s, self.rel_gain, rng)
+                            det_s_N_inv_s, det_s_N_inv_r, self.rel_gain, rng)
                         msg = (f"Chain {tod_samples.chain} iter{iteration} "
                                f"{experiment_data.band_name}: solved relative gains for "
                                f"{n_active} active detectors")
@@ -391,207 +506,92 @@ class Gain(TODStep):
                         f"max={np.max(delta_g_samples):.3e}.")
             logger.debug(f"Rel gains for band {experiment_data.band_name}: {delta_g_samples}\n"\
                          f"Average change = {np.mean(np.abs(prev_rel_gain - delta_g_samples))}")
+            non_positive = np.flatnonzero(self.abs_gain + self.rel_gain <= 0)
+            if non_positive.size > 0:
+                logger.warning(f"Band {experiment_data.band_name}: detectors "
+                               f"{non_positive.tolist()} have a gain (absolute + relative) that "
+                               "is not positive.")
 
 
     @benchmark("temp-gain")
     def sample_temporal(self, tod_samples: TODSamples, det_compsep_map: NDArray,
                         iteration: int, rng: np.random.Generator) -> None:
-        """ Samples the time-dependent relative gain variations (delta g_qi), with the settings in
-            ``cfg.temporal_gain``. This function implements the logic from Sec. 3.5 of the BP7
-            paper, using a Wiener filter to smooth the gain solution over time (PIDs). It solves a
-            global system for all scans of a given detector, which are distributed across the ranks
-            of the band_comm.
+        """Draw the temporal gain of each detector-scan, smoothed in time by a Wiener filter
+        (BP7 Sec. 3.5; the draw is `_draw_temporal_gain`).
+
+        Each detector is one system over all its scans, which lie on several ranks of the band.
 
         Args:
-            tod_samples (TODSamples): The band's sampled state, which the TOD views read.
-            det_compsep_map (NDArray): The sky model at our band.
-            iteration: Current Gibbs iteration for log context.
-            rng: This rank's random generator for the gap fills and the draw.
+            tod_samples: The band's sampled state, which the TOD views read.
+            det_compsep_map: The sky model at this rank's pixels of the band.
+            iteration: The Gibbs iteration, for the log.
+            rng: This rank's random generator, for the gap fills and the draw.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
-        gain_cfg = self.cfg.temporal_gain
         band_rank = band_comm.Get_rank()
         band_size = band_comm.Get_size()
         ndet = experiment_data.ndet
         nscans_local = len(experiment_data.scans)
+        # Rejected detector-scans have zero weight; the Wiener prior then fills their temporal
+        # gain from their neighbours.
+        s_N_inv_s, s_N_inv_r = self._calibration_sums(tod_samples, det_compsep_map,
+                                                      "temporal_gain", rng)
+        # The prior is in Hz. Figure out what mean scan length is.
+        scan_lengths = [scan.detectors[0].ntod for scan in experiment_data.scans if scan.detectors]
+        nscans_band = band_comm.allreduce(len(scan_lengths))
+        if nscans_band == 0:  # The reader dropped every detector-scan of the band.
+            if band_rank == 0:
+                logger.error(f"Band {experiment_data.band_name} has no detector-scans: temporal "
+                             "gain not updated.")
+            return
+        scan_duration = band_comm.allreduce(sum(scan_lengths))/nscans_band/experiment_data.fsamp
+        # The prior's slope and knee. sigma0 is estimated from the data.
+        alpha_gain = self.cfg.temporal_gain.prior_alpha
+        fknee_gain = self.cfg.temporal_gain.prior_fknee
+        if fknee_gain is None:
+            fknee_gain = 1.0/scan_duration  # Default fknee to [1/scan-length] Hz.
+        # Every rank gets the sums of all the band's scans. The ranks' scans arrive in rank order,
+        # but the Wiener prior couples scans that are neighbours in time, so `time_order` sorts
+        # them by scan ID, i.e. in time. Each rank holds three (all scans, ndet) arrays: a few MB
+        # for Planck, too much for SO-sized bands (30 000 scans x 30 000 detectors).
+        all_scan_ids = band_comm.allgather(tod_samples.scan_ids)
+        time_order = np.argsort(np.concatenate(all_scan_ids))
+        A_all = np.concatenate(band_comm.allgather(s_N_inv_s))[time_order]
+        b_all = np.concatenate(band_comm.allgather(s_N_inv_r))[time_order]
 
-        # Local calculations on each rank
-        A_qq_local = np.zeros((ndet, nscans_local), dtype=np.float64)
-        b_q_local = np.zeros((ndet, nscans_local), dtype=np.float64)
-        # (sigma0, fknee, alpha) of the Wiener prior, filled below by whichever rank solves a
-        # detector and summed across the band afterwards, so the chain records the prior used.
-        gain_prior_local = np.zeros((ndet, 3), dtype=np.float64)
-        # Convert the requested averaging time [s] to a number of native samples.
-        downsample_factor = max(1, round(gain_cfg.downsample_time * experiment_data.fsamp))
-        scan_view = TODView(experiment_data, tod_samples, compsep_output=det_compsep_map,
-                            downsample_factor=downsample_factor,
-                            proc_mask_type="gain",
-                            mask_threshold=gain_cfg.mask_threshold)
+        # Each rank draws every band_size-th detector and leaves the other columns at zero, so a
+        # sum over the ranks gives every rank all draws. gain_prior holds (sigma0, fknee, alpha)
+        # of each detector's Wiener prior, for the chain file.
+        delta_g = np.zeros_like(A_all)
+        gain_prior = np.zeros((ndet, 3), dtype=np.float64)
+        for idet in range(band_rank, ndet, band_size):
+            # A detector without accepted data has nothing to fit.
+            if len(A_all) > 1 and np.max(A_all[:, idet]) > 0:
+                delta_g[:, idet], sigma0_gain, cg_residual = _draw_temporal_gain(
+                    A_all[:, idet], b_all[:, idet], alpha_gain, fknee_gain, scan_duration,
+                    self.band_unit_factor, rng)
+                gain_prior[idet] = (sigma0_gain, fknee_gain, alpha_gain)
+                if cg_residual >= 1e-6:
+                    logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
+                                   f"temporal-gain CG stopped after 200 steps with relative "
+                                   f"residual {cg_residual:.1e}, above its target of 1e-6.")
+        band_comm.Allreduce(MPI.IN_PLACE, delta_g, op=MPI.SUM)
+        band_comm.Allreduce(MPI.IN_PLACE, gain_prior, op=MPI.SUM)
+        log_memory("temporal-gain")
+        # Back from time order to rank order, then keep this rank's own scans.
+        first = sum(len(ids) for ids in all_scan_ids[:band_rank])
+        self.temporal_gain[:] = delta_g[np.argsort(time_order)][first:first + nscans_local]
+        self.gain_prior = gain_prior
 
-        # I'm still not sure what way of dealing with the masked samples are best:
-        # 1. Replace masked values with 0s before FFT.
-        # 2. Replace masked values with n_corr realizations before FFT.
-        # 3. Remove masked values by reducing TOD size before FFTs.
-        # (simply passing the full data through the FFTs seems like a bad idea because of
-        # ringing from the large residual in the galactic plane).
-        # Rejected detector-scans (accepted_only) contribute zero weight (A_qq = b_q = 0); the
-        # Wiener prior then fills their temporal gain from neighbors.
-        for view in scan_view.iter_focused(accepted_only=True):
-            calib = view.get_calib_tod("temp", gain_cfg.calibrate_against, rng,
-                                       gap_fill_method=gain_cfg.gap_fill_method)
-            s_cal = calib.s_cal
-            residual_tod = calib.tod
-
-            # Calibration TODs are block-averaged, so their true rate is fsamp/downsample_factor;
-            # apply_N_inv needs it to place the 1/f noise weight at the correct frequencies.
-            gain_samprate = view.fsamp / view.downsample_factor
-            N_inv_s = experiment_data.apply_N_inv(s_cal, view.noise_params,
-                                                  samprate=gain_samprate)
-
-            # N^-1 is symmetric, so s^T N^-1 d = (N^-1 s)^T d, giving:
-            b_q = np.dot(N_inv_s, residual_tod)
-            A_qq = np.dot(s_cal, N_inv_s)
-
-            A_qq_local[view.idet, view.iscan] = A_qq
-            b_q_local[view.idet, view.iscan] = b_q
-
-        # Gather scan counts on all ranks (needed for gather/scatter with varying roots)
-        scan_counts = np.array(band_comm.allgather(nscans_local), dtype=int)
-        displacements = np.insert(np.cumsum(scan_counts), 0, 0)[:-1]
-        # The gathers below stack the ranks' scans in rank order, but the Wiener prior couples
-        # scans that are neighbours in time. `time_order` sorts the stacked scans by scan ID, i.e.
-        # in time.
-        time_order = np.argsort(np.concatenate(band_comm.allgather(tod_samples.scan_ids)))
-
-        # Distribute detector solves across ranks in round-robin fashion.
-        # Each detector's equation system is gathered to, solved on, and scattered from
-        # the rank given by solving_rank = idet % band_size.
-        for idet in range(ndet):
-            solving_rank = idet % band_size
-
-            all_A_qq = band_comm.gather(A_qq_local[idet], root=solving_rank)
-            all_b_q = band_comm.gather(b_q_local[idet], root=solving_rank)
-
-            delta_g_sample = None
-            if band_rank == solving_rank:
-                # Concatenate gathered arrays into single flat arrays, in time order.
-                A_diag = np.concatenate(all_A_qq)[time_order]
-                b = np.concatenate(all_b_q)[time_order]
-
-                n_scans_total = len(A_diag)
-                if n_scans_total > 1:
-                    # Define Prior (Wiener Filter) based on Eq. (31)
-                    alpha_gain = -2.5
-                    fknee_gain = 1.0  # Hour (which equals 1 scan)
-
-                    # However, I found the BP prior too weak, and this gives me more sensible
-                    # results.
-                    mean_gain = self.abs_gain + self.rel_gain[idet]
-                    sigma0_gain = 1e-4*mean_gain
-                    sigma0_sq_gain = sigma0_gain**2
-                    # Record the prior this detector was actually sampled under, for the chain
-                    # file. Only the solving rank knows it, hence the Allreduce after the detector
-                    # loop.
-                    gain_prior_local[idet] = (sigma0_gain, fknee_gain, alpha_gain)
-
-                    gain_freqs = rfftfreq(n_scans_total, d=1.0)
-                    prior_ps = np.zeros_like(gain_freqs)
-                    prior_ps[1:] = (sigma0_sq_gain
-                                    * (np.abs(gain_freqs[1:]) / fknee_gain)**alpha_gain)
-
-                    prior_ps_inv = np.zeros_like(gain_freqs)
-                    prior_ps_inv[prior_ps > 0] = 1.0 / prior_ps[prior_ps > 0]
-                    prior_ps_inv_sqrt = np.sqrt(prior_ps_inv)
-
-                    # Define Linear Operator for Conjugate Gradient Solver
-                    def matvec(v, A_diag=A_diag, prior_ps_inv=prior_ps_inv,
-                               n_scans_total=n_scans_total):
-                        g_inv_v = backward_rfft(forward_rfft(v) * prior_ps_inv,
-                                                n_scans_total).real
-                        diag_v = A_diag * v
-                        return g_inv_v + diag_v
-
-                    # Construct RHS of the sampling equation (Eq. 30)
-                    eta1 = rng.standard_normal(n_scans_total)
-                    fluctuation1 = np.sqrt(np.maximum(A_diag, 0)) * eta1
-
-                    eta2 = rng.standard_normal(n_scans_total)
-                    fluctuation2 = backward_rfft(forward_rfft(eta2) * prior_ps_inv_sqrt,
-                                                 n_scans_total).real
-
-                    RHS = b + fluctuation1 + fluctuation2
-
-                    # The CG starts from the solution without the prior.
-                    g_mean = b / (A_diag + 1e-12)
-                    CG_solver = pixell.utils.CG(matvec, RHS, x0=g_mean)
-                    for i in range(200):
-                        CG_solver.step()
-                        if CG_solver.err < 1e-10:
-                            break
-                    if CG_solver.err >= 1e-10:
-                        logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
-                                       f"temporal-gain CG stopped after 200 steps with error "
-                                       f"{CG_solver.err:.1e}, above its target of 1e-10.")
-
-                    delta_g_sample = CG_solver.x
-                    delta_g_sample -= np.mean(delta_g_sample)
-                    # logger.info(f"Band {experiment_data.nu}GHz det {idet} time-dependent "\
-                    #             f"gain: min={np.min(delta_g_sample)*1e9:14.4f} "\
-                    #             f"mean={np.mean(delta_g_sample)*1e9:14.4f} "\
-                    #             f"std={np.std(delta_g_sample)*1e9:14.4f} "\
-                    #             f"max={np.max(delta_g_sample)*1e9:14.4f}")
-
-                else:
-                    delta_g_sample = np.zeros(n_scans_total)
-
-                # Back from time order to the rank order that the scatter below expects.
-                delta_g_rank_order = np.empty_like(delta_g_sample)
-                delta_g_rank_order[time_order] = delta_g_sample
-                delta_g_sample = delta_g_rank_order
-
-            # Scatter the results back to all ranks from the solving rank
-            if band_size > 1:
-                delta_g_local = np.empty(nscans_local, dtype=np.float64)
-                if band_rank == solving_rank:
-                    sendbuf = [delta_g_sample, scan_counts, displacements, MPI.DOUBLE]
-                else:
-                    sendbuf = None
-                band_comm.Scatterv(sendbuf, delta_g_local, root=solving_rank)
-            else:
-                delta_g_local = delta_g_sample if delta_g_sample is not None else np.array([])
-            log_memory("temporal-gain")
-
-            # Update the temporal gain of this detector
-            if delta_g_local.size == nscans_local:
-                self.temporal_gain[:,idet] = delta_g_local.astype(np.float32, copy=False)
-            else:
-                logger.warning(f"Rank {band_rank} received mismatched number of gain samples "\
-                               f"for det {idet}. Expected {nscans_local}, got "
-                               f"{delta_g_local.size}.")
-
-        # Each detector's prior was written by exactly one rank, so summing collects them all.
-        band_comm.Allreduce(MPI.IN_PLACE, gain_prior_local, op=MPI.SUM)
-        self.gain_prior = gain_prior_local
-
-        # Only do all this work if logger.INFO is turned on.
+        # Summary over the band's present detector-scans, gathered on the band master.
         if logger.isEnabledFor(logging.INFO):
-            local_values_list: list[float] = []
-            for iscan, det in experiment_data.iter_detector_scans():
-                local_values_list.append(self.temporal_gain[iscan, det.det_idx_fullband])
-            local_values = np.asarray(local_values_list, dtype=np.float64)
-            local_count = local_values.size
-            local_sum = np.sum(local_values)
-            local_sum_sq = np.sum(local_values**2)
-            local_min = np.min(local_values) if local_count else np.inf
-            local_max = np.max(local_values) if local_count else -np.inf
-            count = band_comm.reduce(local_count, op=MPI.SUM, root=0)
-            value_sum = band_comm.reduce(local_sum, op=MPI.SUM, root=0)
-            value_sum_sq = band_comm.reduce(local_sum_sq, op=MPI.SUM, root=0)
-            value_min = band_comm.reduce(local_min, op=MPI.MIN, root=0)
-            value_max = band_comm.reduce(local_max, op=MPI.MAX, root=0)
-            if band_rank == 0 and count:
-                mean = value_sum / count
-                std = np.sqrt(max(0.0, value_sum_sq / count - mean**2))
-                logger.info(f"Chain {tod_samples.chain} iter{iteration} "
-                            f"{experiment_data.band_name} temporal gain: min={value_min:.3e}, "
-                            f"mean={mean:.3e}, std={std:.3e}, max={value_max:.3e}.")
+            local_values = np.array([self.temporal_gain[iscan, det.det_idx_fullband]
+                                     for iscan, det in experiment_data.iter_detector_scans()])
+            all_values = band_comm.gather(local_values, root=0)
+            if band_rank == 0:
+                values = np.concatenate(all_values)
+                if values.size > 0:
+                    logger.info(f"Chain {tod_samples.chain} iter{iteration} "
+                                f"{experiment_data.band_name} temporal gain: "
+                                f"min={values.min():.3e}, mean={values.mean():.3e}, "
+                                f"std={values.std():.3e}, max={values.max():.3e}.")

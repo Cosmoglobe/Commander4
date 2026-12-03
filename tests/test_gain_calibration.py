@@ -1,13 +1,5 @@
-"""Tests for the gain-calibration configuration and the unified calibrator builder.
-
-Covers two new pieces introduced when the three gain-sampling procedures became nested
-parameter-file blocks with a per-term ``calibrate_against`` target:
-
-* the calibrator each gain term uses, with a per-band override
-  taking precedence over the general-block value, which falls back to the term default.
-* ``TODView.get_calib_tod`` - builds the calibration residual for one gain term against a
-  chosen calibrator signal, replacing the former per-term ``get_*_calib_tod`` methods.
-"""
+"""The gain sampling: its settings, the sums each term is drawn from, the three solves, and the
+block-averaged TODs the gain fit reads from `TODView`."""
 
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -17,11 +9,15 @@ import pytest
 from mpi4py import MPI
 from pixell.bunch import Bunch
 
+from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import PixelDomain
+from commander4.data_models.scan_tod import ScanTOD
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.glitches.sampling import Glitches
 from commander4.tod.hfi_demodulation import HFIModulation
 from commander4.tod.jumps.sampling import Jumps
+from commander4.tod.noise.gap_filling import fill_all_masked
+from commander4.tod.noise.psd import NoisePSDOof
 from commander4.tod.sidelobe_deconvolve import FarSidelobes
 from commander4.tod.view import TODView
 from commander4.tod.gain import Gain, _solve_relative_gain_system
@@ -29,7 +25,7 @@ from tod_step_fakes import make_step
 
 
 def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = None,
-               nu: float = 100.0, rank: int = 0, chain: int = 1) -> Gain:
+               nu: float = 100.0, rank: int = 0) -> Gain:
     """A `Gain` for band BAND of experiment EXP, on a band rank without scans.
 
     `global_blocks` and `band_blocks` are the gain blocks of `tod_processing` and of the band's own
@@ -40,7 +36,52 @@ def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = Non
     params = Bunch(tod_processing=Bunch(**(global_blocks or {})),
                    experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(**(band_blocks or {}))))))
     return Gain(experiment, params, params.experiments.EXP.bands.BAND,
-                SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), chain)
+                SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), 1)
+
+
+class _FakeScan:
+    """One detector-scan as `Gain._calibration_sums` reads it: the three signal models, the data
+    with every signal removed at the full gain (`get_tod`), the gain mask and the noise."""
+
+    def __init__(self, iscan: int, tod: np.ndarray, s_sky: np.ndarray | None = None,
+                 s_orb: np.ndarray | None = None, s_sl: np.ndarray | None = None,
+                 mask: np.ndarray | None = None, noise_params: tuple = (1.0, 0.1, -1.0),
+                 fsamp: float = 1.0, downsample_factor: int = 1):
+        zeros = np.zeros_like(tod)
+        self.iscan, self.idet = iscan, 0
+        self.tod = tod
+        self.s_sky = zeros if s_sky is None else s_sky
+        self.s_orb = zeros if s_orb is None else s_orb
+        self.s_sl = zeros if s_sl is None else s_sl
+        self.mask = np.ones(tod.size, dtype=bool) if mask is None else mask
+        self.noise_params = np.array(noise_params)
+        self.sigma0 = 0.0  # No white noise in the filled blocks, so the sums are exact.
+        self.fsamp, self.downsample_factor = fsamp, downsample_factor
+
+    def get_sky_tod(self): return self.s_sky
+    def get_orbital_dipole_tod(self): return self.s_orb
+    def get_far_sidelobe_tod(self): return self.s_sl
+    def get_tod(self): return self.tod.copy()
+    def get_mask(self, proc_mask_type): return self.mask
+
+
+def _band(nscans: int, fsamp: float = 1.0, white_noise: bool = True) -> DetectorGroupTOD:
+    """Band EXP/BAND with one detector and `nscans` scans (IDs 1, 2, ...), holding no data."""
+    model = NoisePSDOof()
+    model.is_white = white_noise
+    scans = [ScanTOD([], 0.0, scan_id) for scan_id in range(1, nscans + 1)]
+    return DetectorGroupTOD(scans, "EXP", "BAND", 1, 100.0, 0.0, fsamp, 1, "I", model)
+
+
+def _sums(monkeypatch: pytest.MonkeyPatch, gains: Gain, band: DetectorGroupTOD,
+          scans: list[_FakeScan], term: str) -> tuple[np.ndarray, np.ndarray]:
+    """`gains._calibration_sums` for `term`, over the detector-scans `scans` of `band`."""
+    import commander4.tod.gain as gain
+
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter(scans)))
+    return gains._calibration_sums(SimpleNamespace(experiment_data=band), None, term,
+                                   np.random.default_rng(0))
 
 
 def test_the_initial_gain_split_uses_the_whole_band():
@@ -88,21 +129,20 @@ def test_gain_samplers_convert_seconds_to_native_samples(
     assert view.call_args.kwargs["downsample_factor"] == expected
 
 
-@pytest.mark.parametrize("nu, target, rank, chain, warns", [
-    (545.0, "orbital_dipole", 0, 1, True),
-    (353.0, "orbital_dipole", 0, 1, False),
-    (857.0, "sky", 0, 1, False),
-    (545.0, "orbital_dipole", 1, 1, False),
-    (545.0, "orbital_dipole", 0, 2, False),
+@pytest.mark.parametrize("nu, target, rank, warns", [
+    (545.0, "orbital_dipole", 0, True),
+    (353.0, "orbital_dipole", 0, False),
+    (857.0, "sky", 0, False),
+    (545.0, "orbital_dipole", 1, False),
 ])
-def test_dipole_calibration_warning_only_above_400_ghz_once_per_band(
-    caplog: pytest.LogCaptureFixture, nu: float, target: str, rank: int, chain: int, warns: bool,
+def test_dipole_calibration_warning_only_above_400_ghz_by_the_band_master(
+    caplog: pytest.LogCaptureFixture, nu: float, target: str, rank: int, warns: bool,
 ) -> None:
     """Above 400 GHz the dipole is faint next to dust, so calibrating on it deserves a warning,
-    given once per band: by the band master, for chain 1."""
+    given by the band master."""
     with caplog.at_level("WARNING", logger="commander4.tod.gain"):
         _gain_step({"abs_gain": {"enabled": True, "calibrate_against": target}}, nu=nu,
-                   rank=rank, chain=chain)
+                   rank=rank)
     assert ("orbital dipole" in caplog.text) == warns
 
 
@@ -120,51 +160,123 @@ def test_each_sampled_gain_term_warns_about_dipole_calibration(
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("white_noise", [False, True])
-def test_absolute_gain_reuses_filtered_calibrator(
-    monkeypatch: pytest.MonkeyPatch, dtype: type, white_noise: bool,
+@pytest.mark.parametrize("white_weights", [False, True])
+def test_absolute_gain_sums_come_from_the_filled_whitened_good_blocks(
+    monkeypatch: pytest.MonkeyPatch, dtype: type, white_noise: bool, white_weights: bool,
 ) -> None:
-    """One filter per scan reproduces the two-filter gain mean and fluctuation amplitude."""
-    from mpi4py import MPI
-    from commander4.data_models.detector_group_tod import DetectorGroupTOD
-    from commander4.tod.noise.psd import NoisePSDOof
-    import commander4.tod.gain as gain
-
-    model = NoisePSDOof()
-    model.is_white = white_noise
-    experiment = DetectorGroupTOD([], "EXP", "BAND", 1, 100.0, 0.0, 180.0, 1, "I", model)
+    """s^T N^-1 s and s^T N^-1 r come from the gap-filled, N^-1/2-whitened calibrator and
+    residual, summed over the good blocks only, at the block-averaged sample rate (as C3's
+    `accumulate_abscal`). With `white_noise_weights`, N is the white-noise level alone."""
+    band = _band(2, fsamp=180.0, white_noise=white_noise)
+    gains = _gain_step({"abs_gain": {"downsample_time": 1.0,
+                                     "white_noise_weights": white_weights}})
+    gains.abs_gain = 1.0
     rng = np.random.default_rng(13)
-    views = []
-    numerator = denominator = 0.0
-    for length in (997, 1024):
+    scans = []
+    expected_s_N_inv_s = expected_s_N_inv_r = 0.0
+    for iscan, length in enumerate((997, 1024)):
         calibrator = rng.normal(size=length).astype(dtype)
         residual = (0.7 * calibrator + rng.normal(size=length) + 3.5).astype(dtype)
-        noise_params = np.array([2.0, 0.1, -1.5])
-        calib = SimpleNamespace(s_cal=calibrator, tod=residual)
-        views.append(SimpleNamespace(fsamp=180.0, downsample_factor=180,
-                                     noise_params=noise_params,
-                                     get_calib_tod=Mock(return_value=calib)))
-        # Reference expression before the optimization, using the real mirrored/white operator.
-        filtered_data = experiment.apply_N_inv(residual, noise_params, samprate=1.0)
-        filtered_calibrator = experiment.apply_N_inv(calibrator, noise_params, samprate=1.0)
-        numerator += np.dot(calibrator, filtered_data)
-        denominator += np.dot(calibrator, filtered_calibrator)
+        mask = rng.random(length) > 0.3
+        noise_params = (2.0, 0.1, -1.5)
+        # The orbital dipole is the calibrator, and `get_tod` has it removed at the gain of 1.
+        scans.append(_FakeScan(iscan, residual - calibrator, s_orb=calibrator, mask=mask,
+                               noise_params=noise_params, fsamp=180.0, downsample_factor=180))
+        s_filled, r_filled = calibrator.copy(), (residual - calibrator) + calibrator
+        fill_all_masked(s_filled, mask, 0.0, np.random.default_rng(0))
+        fill_all_masked(r_filled, mask, 0.0, np.random.default_rng(0))
+        s_white = band.noise_model.apply_N_inv(s_filled, np.array(noise_params), 180.0, 180,
+                                               power=0.5, white_only=white_weights)
+        r_white = band.noise_model.apply_N_inv(r_filled, np.array(noise_params), 180.0, 180,
+                                               power=0.5, white_only=white_weights)
+        expected_s_N_inv_s += np.sum(s_white[mask]**2)
+        expected_s_N_inv_r += np.sum(s_white[mask] * r_white[mask])
 
-    scan_view = SimpleNamespace(iter_focused=Mock(return_value=iter(views)))
-    monkeypatch.setattr(gain, "TODView", Mock(return_value=scan_view))
-    filter_spy = Mock(wraps=experiment.apply_N_inv)
-    monkeypatch.setattr(experiment, "apply_N_inv", filter_spy)
-    gains = _gain_step({"abs_gain": {"downsample_time": 1.0}})
-    gains.abs_gain = 1.0
-    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=experiment, chain=1)
-    gains.sample_absolute(samples, None, 1, SimpleNamespace(standard_normal=lambda: 0.37))
+    s_N_inv_s, s_N_inv_r = _sums(monkeypatch, gains, band, scans, "abs_gain")
 
-    expected = numerator / denominator + 0.37 / np.sqrt(denominator)
     tolerance = 2e-6 if dtype == np.float32 else 1e-12
-    assert gains.abs_gain == pytest.approx(expected, rel=tolerance)
-    assert filter_spy.call_count == len(views)
-    for call, view in zip(filter_spy.call_args_list, views):
-        assert call.args[0] is view.get_calib_tod.return_value.s_cal
-        assert call.kwargs["samprate"] == 1.0
+    assert s_N_inv_s.sum() == pytest.approx(expected_s_N_inv_s, rel=tolerance)
+    assert s_N_inv_r.sum() == pytest.approx(expected_s_N_inv_r, rel=tolerance)
+
+
+def test_masked_blocks_do_not_pull_the_absolute_gain_toward_its_old_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With most of the calibrator weight inside the mask, the draw lands at the true gain, not
+    near the old one. Here a bright crossing that the sky model gets 20% wrong is masked, and the
+    gain starts at twice the true value."""
+    import commander4.tod.gain as gain
+
+    rng = np.random.default_rng(3)
+    n, g_true, g_old, noise_rms = 20000, 1.0, 2.0, 1.0
+    phase = np.arange(n) % 60
+    crossing = 30*np.exp(-0.5*((phase - 30)/2.0)**2)
+    s_cal = 3*np.sin(2*np.pi*phase/60) + crossing
+    mask = np.abs(phase - 30) > 6
+    data = g_true*(s_cal + 0.2*crossing*~mask) + rng.normal(0.0, noise_rms, n)
+
+    # The sky model is the calibrator, and `get_tod` has it removed at the old gain.
+    scan = _FakeScan(0, data - g_old*s_cal, s_sky=s_cal, mask=mask,
+                     noise_params=(noise_rms, 0.1, -1.0))
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter([scan])))
+    gains = _gain_step({"abs_gain": {"downsample_time": 0.0, "calibrate_against": "sky"}})
+    gains.abs_gain = g_old
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=_band(1), chain=1)
+    gains.sample_absolute(samples, None, 1, np.random.default_rng(0))
+
+    # The draw's own scatter is noise_rms/sqrt(sum of s^2 over the good blocks), about 0.004 here.
+    # Before the fix the masked blocks held g_old * s, and the draw came out near g_old.
+    assert gains.abs_gain == pytest.approx(g_true, abs=0.05)
+
+
+def _scan_with_gain(idet: int, g_true: float, g_now: float) -> _FakeScan:
+    """A detector-scan of detector `idet` whose sky has the gain `g_true`, with `get_tod` removing
+    the sky at the gain `g_now`."""
+    rng = np.random.default_rng(idet)
+    s_cal = 3*np.sin(2*np.pi*np.arange(5000)/60)
+    scan = _FakeScan(0, (g_true - g_now)*s_cal + rng.normal(0.0, 1.0, s_cal.size), s_sky=s_cal)
+    scan.idet = idet
+    return scan
+
+
+@pytest.mark.parametrize("g_true, warns", [(1.0, False), (-1.0, True)])
+def test_a_non_positive_absolute_gain_is_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, g_true: float, warns: bool,
+) -> None:
+    """For HFI, a negative gain means the modulation phase is wrong."""
+    import commander4.tod.gain as gain
+
+    scan = _scan_with_gain(0, g_true, 1.0)
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter([scan])))
+    gains = _gain_step({"abs_gain": {"downsample_time": 0.0, "calibrate_against": "sky"}})
+    gains.abs_gain = 1.0
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=_band(1), chain=1)
+    with caplog.at_level("WARNING", logger="commander4.tod.gain"):
+        gains.sample_absolute(samples, None, 1, np.random.default_rng(0))
+    assert ("absolute gain" in caplog.text) == warns
+
+
+def test_a_non_positive_detector_gain_is_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The detector gain is absolute + relative. Here the true detector gains are 1.5 and -0.5,
+    so with the absolute gain 0.5 the relative gains are drawn near +1 and -1."""
+    import commander4.tod.gain as gain
+
+    scans = [_scan_with_gain(0, 1.5, 0.5), _scan_with_gain(1, -0.5, 0.5)]
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter(scans)))
+    gains = _gain_step({"rel_gain": {"downsample_time": 0.0}})
+    gains.abs_gain, gains.rel_gain = 0.5, np.zeros(2)
+    band = DetectorGroupTOD([ScanTOD([], 0.0, 1)], "EXP", "BAND", 1, 100.0, 0.0, 1.0, 2, "I",
+                            _band(1).noise_model)
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=band, chain=1)
+    with caplog.at_level("WARNING", logger="commander4.tod.gain"):
+        gains.sample_relative(samples, None, 1, np.random.default_rng(0))
+    np.testing.assert_allclose(gains.rel_gain, [1.0, -1.0], atol=0.05)
+    assert "detectors [1] have a gain" in caplog.text
 
 
 def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,14 +285,11 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
     The Wiener prior couples scans that are neighbours in time, so a solve in rank order would
     pair the wrong scans and change the result.
     """
-    from commander4.data_models.detector_group_tod import DetectorGroupTOD
-    from commander4.data_models.scan_tod import ScanTOD
-    from commander4.tod.noise.psd import NoisePSDOof
     import commander4.tod.gain as gain
 
     rng = np.random.default_rng(5)
     nscans = 6
-    # One calibration problem per scan, listed by the scan's place in time.
+    # One calibrator and residual per scan, listed by the scan's place in time.
     calibs = [SimpleNamespace(s_cal=rng.normal(size=500), tod=rng.normal(size=500))
               for _ in range(nscans)]
     model = NoisePSDOof()
@@ -190,11 +299,11 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
         """Temporal gain of each scan, with the rank holding its scans in the given order of their
         places in time. The scan IDs increase with time, but are not the places themselves."""
         scan_ids = 100 + 10*time_order
-        scans = [ScanTOD([], 0.0, int(scan_id)) for scan_id in scan_ids]
+        # The scans' length sets the prior's frequency scale; the fake views hold the data.
+        scans = [ScanTOD([SimpleNamespace(ntod=36000)], 0.0, int(scan_id)) for scan_id in scan_ids]
         experiment = DetectorGroupTOD(scans, "EXP", "BAND", 1, 100.0, 0.0, 10.0, 1, "I", model)
-        views = [SimpleNamespace(iscan=iscan, idet=0, fsamp=10.0, downsample_factor=1,
-                                 noise_params=np.array([1.0, 0.1, -1.0]),
-                                 get_calib_tod=Mock(return_value=calibs[t]))
+        # The temporal gain starts at 0, so `get_tod` is the residual itself.
+        views = [_FakeScan(iscan, calibs[t].tod, s_sky=calibs[t].s_cal, fsamp=10.0)
                  for iscan, t in enumerate(time_order)]
         scan_view = SimpleNamespace(iter_focused=Mock(return_value=iter(views)))
         monkeypatch.setattr(gain, "TODView", Mock(return_value=scan_view))
@@ -205,6 +314,9 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
                                   scan_ids=scan_ids)
         # The same fluctuation draws, which the solve makes in time order.
         gains.sample_temporal(samples, None, 1, np.random.default_rng(7))
+        # The prior's defaults: C3's sigma0 for few scans, a knee of one cycle per scan (36000
+        # samples at 10 Hz is an hour), C3's slope.
+        np.testing.assert_allclose(gains.gain_prior[0], [3e-4, 1/3600, -1.0])
         return gains.temporal_gain[:, 0]
 
     in_time_order = solve(np.arange(nscans))
@@ -214,22 +326,114 @@ def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) 
     np.testing.assert_array_equal(shuffled, in_time_order[shuffled_order])
 
 
+def test_temporal_gain_of_a_band_without_detector_scans_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    import commander4.tod.gain as gain
+
+    experiment = DetectorGroupTOD([], "EXP", "BAND", 1, 100.0, 0.0, 10.0, 1, "I", NoisePSDOof())
+    monkeypatch.setattr(gain, "TODView", Mock(return_value=SimpleNamespace(
+        iter_focused=Mock(return_value=iter(())))))
+    gains = _gain_step()
+    gains.temporal_gain = np.zeros((0, 1))
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=experiment, chain=1,
+                              scan_ids=np.zeros(0, dtype=np.int64))
+    gains.sample_temporal(samples, None, 1, np.random.default_rng(0))
+    assert "no detector-scans" in caplog.text
+    assert gains.temporal_gain.shape == (0, 1)
+
+
+def test_temporal_draw_solves_the_system_with_a_noisy_gain_and_rejected_scans() -> None:
+    """The G3 case: a 3 % gain uncertainty per scan, 2 % rejected scans and a gap of 300 scans.
+    sigma0 is C3's estimate, the draw matches a dense solve on the series mirrored at its ends,
+    and has zero mean over the scans with data."""
+    from commander4.tod.gain import _draw_temporal_gain
+
+    nscans, alpha, fknee, scan_duration = 2000, -1.0, 1/3600, 3600.0
+    rng = np.random.default_rng(1)
+    weights = 1.0/(0.03*rng.uniform(0.7, 1.3, nscans))**2
+    weights[rng.random(nscans) < 0.02] = 0.0
+    weights[600:900] = 0.0
+    b = weights*0.01*np.sin(np.arange(nscans)/300) + np.sqrt(weights)*rng.normal(size=nscans)
+    # The draw is linear in b, and two draws with the same seed have the same fluctuations, so
+    # their difference is the solution for b alone.
+    prior = (alpha, fknee, scan_duration, 1.0)
+    draw, sigma0, cg_residual = _draw_temporal_gain(weights, b, *prior, np.random.default_rng(7))
+    draw_of_zero, _, _ = _draw_temporal_gain(weights, 0*b, *prior, np.random.default_rng(7))
+    assert cg_residual < 1e-6
+    assert abs(np.mean(draw[weights > 0])) < 1e-12
+
+    # C3's sigma0: one over the square root of the largest mean weight of the scans with data, over
+    # the full windows of 201 scans.
+    window_means = [np.mean(weights[k - 100:k + 101][weights[k - 100:k + 101] > 0])
+                    for k in range(100, nscans - 100) if np.any(weights[k - 100:k + 101] > 0)]
+    assert sigma0 == pytest.approx(1/np.sqrt(max(window_means)), rel=1e-12)
+
+    # The dense system: the weights plus C3's prior inverse on the series mirrored at its ends,
+    # i.e. mirror, filter on twice the length, and keep the first half.
+    freqs = np.fft.rfftfreq(2*nscans, d=scan_duration)
+    prior_ps_inv = np.zeros_like(freqs)
+    prior_ps_inv[1:] = np.minimum((1 + freqs[1:]/1e-6)**5
+                                  / (sigma0**2*(1 + (freqs[1:]/fknee)**alpha)), 1e12)
+    mirrored = np.concatenate([np.eye(nscans), np.eye(nscans)[::-1]])
+    lhs = np.fft.irfft(np.fft.rfft(mirrored, axis=0)*prior_ps_inv[:, None], 2*nscans,
+                       axis=0)[:nscans]
+    lhs += np.diag(weights)
+    exact = np.linalg.solve(lhs, b)
+    posterior_std = np.sqrt(np.diag(np.linalg.inv(lhs)))
+    error = (draw - draw_of_zero) - (exact - np.mean(exact[weights > 0]))
+    assert np.max(np.abs(error)/posterior_std) < 0.01
+
+
+def test_temporal_gain_follows_a_drift_to_both_ends_of_the_series() -> None:
+    """The series is mirrored at its ends, so the prior does not pull the first and last scans
+    towards each other. A prior that wraps around (a plain FFT over the scans) misses this drift
+    at both ends by its whole half-range."""
+    from commander4.tod.gain import _draw_temporal_gain
+
+    nscans = 3000
+    weights = 1.0/(0.03*np.random.default_rng(1).uniform(0.7, 1.3, nscans))**2
+    drift = 0.01*np.linspace(-1.0, 1.0, nscans)
+    no_fluctuations = SimpleNamespace(standard_normal=lambda n: np.zeros(n))
+    draw, _, _ = _draw_temporal_gain(weights, weights*drift, -1.0, 1/3600, 3600.0, 1.0,
+                                     no_fluctuations)
+    assert np.max(np.abs(draw - drift)[[0, -1]]) < 0.05*0.01
+
+
+def test_temporal_prior_sigma0_is_c3s_default_with_500_scans_or_fewer() -> None:
+    """C3 estimates sigma0 only with more than 500 scans with data, else uses 3e-4 in band_unit."""
+    from commander4.tod.gain import _draw_temporal_gain
+
+    _, sigma0, _ = _draw_temporal_gain(np.ones(500), np.zeros(500), -1.0, 1/3600, 3600.0, 2.5,
+                                       np.random.default_rng(0))
+    assert sigma0 == pytest.approx(3e-4*2.5)
+
+
+def test_the_temporal_prior_settings_default_to_c3_and_belong_to_the_temporal_term() -> None:
+    cfg = _gain_step().cfg.temporal_gain
+    assert (cfg.prior_alpha, cfg.prior_fknee) == (-1.0, None)
+    cfg = _gain_step({"temporal_gain": {"prior_alpha": -2.5,
+                                        "prior_fknee": 1e-4}}).cfg.temporal_gain
+    assert (cfg.prior_alpha, cfg.prior_fknee) == (-2.5, 1e-4)
+    with pytest.raises(ValueError, match="Unknown setting"):
+        _gain_step({"abs_gain": {"prior_alpha": -2.5}})
+
+
 # --------------------------------------------------------------------------------------
 # The calibrator a gain term ends up using
 # --------------------------------------------------------------------------------------
 def _inputs(band_blocks: dict, passed: str = "sky", gain_block: str = "abs_gain",
-            downsample_time: float = 1.0, gap_fill: str = "wn") -> tuple[str, float, str]:
-    """Resolve one step's calibrator, gap filling, and downsampling."""
+            downsample_time: float = 1.0) -> tuple[str, float]:
+    """Resolve one step's calibrator and downsampling."""
     global_blocks = {
         gain_block: {
             "enabled": True,
             "calibrate_against": passed,
-            "gap_fill_method": gap_fill,
             "downsample_time": downsample_time,
         },
     }
     config = _gain_step(global_blocks, band_blocks).cfg[gain_block]
-    return config.calibrate_against, config.downsample_time, config.gap_fill_method
+    return config.calibrate_against, config.downsample_time
 
 
 def test_the_passed_in_calibrator_is_used_when_the_band_does_not_override():
@@ -250,16 +454,16 @@ def test_band_override_can_change_every_gain_option():
             "enabled": True,
             "from_iter": 2,
             "calibrate_against": "sky",
-            "gap_fill_method": "wn",
             "downsample_time": 1.0,
+            "mask_threshold": 0.5,
         },
     }
     band_blocks = {
         "abs_gain": {
             "enabled": False,
             "from_iter": 4,
-            "gap_fill_method": "fallback",
             "downsample_time": 0.25,
+            "mask_threshold": 0.8,
         },
     }
     config = _gain_step(global_blocks, band_blocks).cfg.abs_gain
@@ -267,151 +471,75 @@ def test_band_override_can_change_every_gain_option():
     assert not config.enabled
     assert config.from_iter == 4
     assert config.calibrate_against == "sky"
-    assert config.gap_fill_method == "fallback"
     assert config.downsample_time == 0.25
-
-
-def test_an_invalid_gap_fill_method_raises():
-    assert _inputs({}, gap_fill="full_cg")[2] == "full_cg"
-    with pytest.raises(ValueError):
-        _inputs({}, gap_fill="bogus")
+    assert config.mask_threshold == 0.8
 
 
 # --------------------------------------------------------------------------------------
-# TODView.get_calib_tod
+# Gain._calibration_sums: the calibrator and the residual of each term
 # --------------------------------------------------------------------------------------
-class _StubView(TODView):
-    """A TODView with fixed sky, orbital-dipole and far-sidelobe signals and fixed gain terms,
-    whose data are ``(g_abs + g_rel + g_temp) * (s_sky + s_orb + s_sl) + noise``, so get_calib_tod
-    can be tested in isolation."""
-
-    GAINS = {"abs": 2.0, "rel": 0.3, "temp": 0.05}
-
-    def __init__(self):
-        super().__init__(None, None)
-        self.s_sky = np.array([1.0, 2.0, 3.0, 4.0])
-        self.s_orb = np.array([10.0, 20.0, 30.0, 40.0])
-        self.s_sl = np.array([0.5, -0.5, 0.25, -0.25])
-        self.noise = np.array([0.1, -0.2, 0.3, -0.4])
-
-    def get_mask(self, good_data_mask=True, proc_mask=True, proc_mask_type=""):
-        return np.ones(self.s_sky.size, dtype=bool)
-
-    def get_gain(self, gain_terms=TODView.ALL_GAIN_TERMS):
-        return sum(self.GAINS[term] for term in gain_terms)
-
-    def get_sky_tod(self):
-        return self.s_sky
-
-    def get_orbital_dipole_tod(self):
-        return self.s_orb
-
-    def get_far_sidelobe_tod(self):
-        return self.s_sl
-
-    def get_tod(self, *, keep=()):
-        """The data minus all three signals at the full gain, as the real `get_tod` gives them."""
-        assert keep == ()
-        return self.noise.copy()
+# Distinct values for the three gain terms, and three signal models, on six samples.
+_GAINS = {"abs_gain": 2.0, "rel_gain": 0.3, "temporal_gain": 0.05}
+_S_SKY = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+_S_ORB = np.array([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
+_S_SL = np.array([0.5, -0.5, 0.25, -0.25, 0.5, -0.5])
 
 
-@pytest.mark.parametrize("target,calib,scal", [
-    ("abs", "orbital_dipole", "orb"),
-    ("abs", "sky", "sky+orb+sl"),
-    ("rel", "sky", "sky+orb+sl"),
-    ("temp", "sky", "sky+orb+sl"),
-    ("abs", "sky_no_dipole", "sky+sl"),
+def _gains_of(term: str, calibrate_against: str) -> Gain:
+    """A `Gain` with the gain terms of `_GAINS`, fitting `term` against `calibrate_against`."""
+    gains = _gain_step({term: {"calibrate_against": calibrate_against}})
+    gains.abs_gain = _GAINS["abs_gain"]
+    gains.rel_gain = np.array([_GAINS["rel_gain"]])
+    gains.temporal_gain = np.array([[_GAINS["temporal_gain"]]])
+    return gains
+
+
+@pytest.mark.parametrize("term,calibrate_against,calibrator", [
+    ("abs_gain", "orbital_dipole", _S_ORB),
+    ("abs_gain", "sky", _S_SKY + _S_ORB + _S_SL),
+    ("rel_gain", "sky", _S_SKY + _S_ORB + _S_SL),
+    ("temporal_gain", "sky", _S_SKY + _S_ORB + _S_SL),
+    ("abs_gain", "sky_no_dipole", _S_SKY + _S_SL),
 ])
-def test_get_calib_tod_builds_residual(target, calib, scal):
-    """The residual reduces to (target gain term) * s_cal + noise. A calibrator with the sky
-    model has its far-sidelobe pickup as well, as Commander3's `s_tot`."""
-    view = _StubView()
-    out = view.get_calib_tod(target, calib, np.random.default_rng(0), fill_masked=False)
-    expected_scal = {"orb": view.s_orb, "sky+sl": view.s_sky + view.s_sl,
-                     "sky+orb+sl": view.s_sky + view.s_orb + view.s_sl}[scal]
-    np.testing.assert_allclose(out.s_cal, expected_scal)
-    np.testing.assert_allclose(out.tod, view.GAINS[target] * expected_scal + view.noise)
+def test_each_term_is_fitted_with_its_own_gain_against_its_calibrator(
+    monkeypatch: pytest.MonkeyPatch, term: str, calibrate_against: str, calibrator: np.ndarray,
+) -> None:
+    """Without noise the residual is exactly g_term * s, so s^T N^-1 r / s^T N^-1 s is the term's
+    own gain, and s^T N^-1 s shows the calibrator. A calibrator with the sky model has the
+    far-sidelobe pickup as well, as C3's `s_tot`."""
+    scan = _FakeScan(0, np.zeros(6), s_sky=_S_SKY, s_orb=_S_ORB, s_sl=_S_SL)
+    s_N_inv_s, s_N_inv_r = _sums(monkeypatch, _gains_of(term, calibrate_against), _band(1),
+                                 [scan], term)
+    # With white noise of sigma0 = 1, N^-1/2 only removes the mean.
+    assert s_N_inv_s[0, 0] == pytest.approx(np.sum((calibrator - calibrator.mean())**2))
+    assert s_N_inv_r[0, 0]/s_N_inv_s[0, 0] == pytest.approx(_GAINS[term])
 
 
-def test_get_calib_tod_rejects_bad_arguments():
-    view = _StubView()
-    rng = np.random.default_rng(0)
-    with pytest.raises(ValueError):
-        view.get_calib_tod("bogus", "sky", rng)
-    with pytest.raises(ValueError):
-        view.get_calib_tod("abs", "bogus", rng)
+def test_an_unknown_calibrator_is_refused_at_startup() -> None:
+    with pytest.raises(ValueError, match="calibrate_against"):
+        _gain_step({"rel_gain": {"calibrate_against": "dipole"}})
 
 
-# --------------------------------------------------------------------------------------
-# Masked-sample gap fill in the gain residual (wn | fallback | full_cg)
-# --------------------------------------------------------------------------------------
-class _FillStubView(TODView):
-    """Stub exposing just enough state for ``_fill_masked_calibration_samples`` to run all three
-    gap-fill methods over a residual with a real masked region."""
-
-    def __init__(self, n, mask, noise_model, noise_params, fsamp=1.0, gain=2.0):
-        super().__init__(SimpleNamespace(noise_model=noise_model), None)
-        self._n = n
-        self._mask = mask
-        self._np = np.asarray(noise_params, float)
-        self._fsamp = fsamp
-        self._gain = gain
-        self._data = np.random.default_rng(0).normal(0.0, noise_params[0], n)
-
-    @property
-    def fsamp(self): return self._fsamp
-    @property
-    def noise_params(self): return self._np
-    @property
-    def sigma0(self): return float(self._np[0])
-    def get_tod(self, **kwargs): return np.array(self._data, copy=True)
-    def get_gain(self, gain_terms=None): return self._gain
-    def get_mask(self, good_data_mask=True, proc_mask=True, proc_mask_type=""): return self._mask
-    def get_sky_tod(self): return np.zeros(self._n)
-    def get_orbital_dipole_tod(self): return np.zeros(self._n)
-
-
-def test_gain_gap_fill_methods_replace_masked_samples():
-    """All three methods fill the masked residual with target gain x s_cal plus a noise draw."""
-    from commander4.tod.noise.psd import NoisePSDOof
-    n = 4096
-    mask = np.ones(n, dtype=bool)
-    mask[1000:1400] = False
-    params = np.array([1.0, 0.3, -1.8])
-    s_cal = np.ones(n)
-    resid = np.zeros(n)  # valid-sample placeholder; masked entries get overwritten
-    gap = ~mask
-    for method in ("wn", "fallback", "full_cg"):
-        view = _FillStubView(n, mask, NoisePSDOof(), params, fsamp=1.0, gain=2.0)
-        filled = view._fill_masked_calibration_samples(resid, mask, s_cal, ("abs",),
-                                                       np.random.default_rng(0), method=method)
-        assert np.array_equal(filled[mask], resid[mask])         # valid samples untouched
-        assert np.all(np.isfinite(filled))
-        assert not np.allclose(filled[gap], 0.0)                 # gaps were filled
-        # Masked fill is centered on target gain x calibrator (= 2.0); the noise is zero-mean.
-        assert filled[gap].mean() == pytest.approx(2.0, abs=0.4)
-        if method != "wn":
-            assert method in view._gap_noise   # the shared realization was cached
-
-
-def test_gain_gap_fill_realization_is_shared_across_terms():
-    """The cached 1/f gap draw is reused for every gain term (one realization per scan)."""
-    from commander4.tod.noise.psd import NoisePSDOof
-    n = 2048
-    mask = np.ones(n, dtype=bool)
-    mask[800:1000] = False
-    params = np.array([1.0, 0.3, -1.8])
-    s_cal = np.ones(n)
-    resid = np.zeros(n)
-    view = _FillStubView(n, mask, NoisePSDOof(), params, fsamp=1.0, gain=1.0)
-    rng = np.random.default_rng(0)
-    a = view._fill_masked_calibration_samples(resid, mask, s_cal, ("abs",), rng,
-                                              method="fallback")
-    b = view._fill_masked_calibration_samples(resid, mask, s_cal, ("rel",), rng,
-                                              method="fallback")
-    # Same gain and cached draw -> identical masked fill across the two terms.
-    np.testing.assert_array_equal(a[~mask], b[~mask])
-    assert len(view._gap_noise) == 1
+def test_the_masked_blocks_of_residual_and_calibrator_are_filled_alike(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both get the same straight line across a gap, so the residual stays the term's gain times
+    the calibrator, and nothing from inside the gap is left."""
+    mask = np.array([True, True, False, False, True, True])
+    s_sky = _S_SKY.copy()
+    s_sky[2:4] = 1e3               # A bright, badly modelled crossing in the masked blocks.
+    scan = _FakeScan(0, np.zeros(6), s_sky=s_sky, s_orb=_S_ORB.copy(), s_sl=_S_SL, mask=mask)
+    s_N_inv_s, s_N_inv_r = _sums(monkeypatch, _gains_of("rel_gain", "sky_no_dipole"), _band(1),
+                                 [scan], "rel_gain")
+    assert s_N_inv_r[0, 0]/s_N_inv_s[0, 0] == pytest.approx(_GAINS["rel_gain"])
+    # The line runs between the means of the good blocks on each side of the gap.
+    s_filled = _S_SKY + _S_SL
+    left, right = s_filled[:2].mean(), s_filled[4:].mean()
+    s_filled[2:4] = left + (right - left)*np.array([1, 2])/3
+    assert s_N_inv_s[0, 0] == pytest.approx(np.sum(mask*(s_filled - s_filled.mean())**2))
+    # The dipole calibrator is the view's cached dipole TOD itself, which the fill must not change.
+    _sums(monkeypatch, _gains_of("abs_gain", "orbital_dipole"), _band(1), [scan], "abs_gain")
+    assert scan.s_orb[2] == _S_ORB[2]
 
 
 # --------------------------------------------------------------------------------------
@@ -505,7 +633,8 @@ def _make_real_view(monkeypatch, good=None, sidelobe=None):
                                                        temporal_gain=np.array([[0.25]])),
                                   selection=make_step(DataSelection, 1, 1),
                                   hfi=make_step(HFIModulation, 1, 1),
-                                  far_sidelobes=make_step(FarSidelobes, 1, 1))
+                                  far_sidelobes=make_step(FarSidelobes, 1, 1),
+                                  noise=SimpleNamespace(noise_params=np.ones((1, 1, 3))))
     if sidelobe is not None:
         # The projection is asked for at the full rate, like the sky model.
         tod_samples.far_sidelobes = SimpleNamespace(
@@ -535,16 +664,12 @@ def test_sky_downsampling_is_block_average(monkeypatch):
     assert not np.allclose(out, s_full[block_centers])
 
 
-def test_get_calib_tod_downsampled_end_to_end(monkeypatch):
-    # Absolute gain against the static sky: residual = <d> - (g_rel+g_temp)<s_sky> - g_all*<s_orb>,
-    # with every term block-averaged with the same kernel.
+def test_downsampled_get_tod_removes_the_block_averaged_signals_at_the_full_gain(monkeypatch):
+    # <d> - g_all*(<s_sky> + <s_orb>), with every term block-averaged with the same kernel.
     make_view, det, s_full = _make_real_view(monkeypatch)
     orb_full = make_view(1).get_orbital_dipole_tod()
-    out = make_view(FACTOR).get_calib_tod("abs", "sky_no_dipole", np.random.default_rng(0),
-                                          fill_masked=False)
-    np.testing.assert_allclose(out.s_cal, _block_mean(s_full), rtol=2e-5, atol=1e-6)
-    expected = _block_mean(det.tod) - 0.75*_block_mean(s_full) - 2.75*_block_mean(orb_full)
-    np.testing.assert_allclose(out.tod, expected, rtol=2e-5, atol=1e-6)
+    expected = _block_mean(det.tod) - 2.75*(_block_mean(s_full) + _block_mean(orb_full))
+    np.testing.assert_allclose(make_view(FACTOR).get_tod(), expected, rtol=2e-5, atol=1e-6)
 
 
 # --------------------------------------------------------------------------------------
