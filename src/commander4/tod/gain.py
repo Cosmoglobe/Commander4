@@ -545,78 +545,38 @@ class Gain(TODStep):
         fknee_gain = self.cfg.temporal_gain.prior_fknee
         if fknee_gain is None:
             fknee_gain = 1.0/scan_duration  # Default fknee to [1/scan-length] Hz.
-        # (sigma0, fknee, alpha) of the Wiener prior, filled below by whichever rank solves a
-        # detector and summed across the band afterwards, so the chain records the prior used.
-        gain_prior_local = np.zeros((ndet, 3), dtype=np.float64)
+        # Every rank gets the sums of all the band's scans. The ranks' scans arrive in rank order,
+        # but the Wiener prior couples scans that are neighbours in time, so `time_order` sorts
+        # them by scan ID, i.e. in time. Each rank holds three (all scans, ndet) arrays: a few MB
+        # for Planck, too much for SO-sized bands (30 000 scans x 30 000 detectors).
+        all_scan_ids = band_comm.allgather(tod_samples.scan_ids)
+        time_order = np.argsort(np.concatenate(all_scan_ids))
+        A_all = np.concatenate(band_comm.allgather(s_N_inv_s))[time_order]
+        b_all = np.concatenate(band_comm.allgather(s_N_inv_r))[time_order]
 
-        # Gather scan counts on all ranks (needed for gather/scatter with varying roots)
-        scan_counts = np.array(band_comm.allgather(nscans_local), dtype=int)
-        displacements = np.insert(np.cumsum(scan_counts), 0, 0)[:-1]
-        # The gathers below stack the ranks' scans in rank order, but the Wiener prior couples
-        # scans that are neighbours in time. `time_order` sorts the stacked scans by scan ID, i.e.
-        # in time.
-        time_order = np.argsort(np.concatenate(band_comm.allgather(tod_samples.scan_ids)))
-
-        # Distribute detector solves across ranks in round-robin fashion.
-        # Each detector's equation system is gathered to, solved on, and scattered from
-        # the rank given by solving_rank = idet % band_size.
-        for idet in range(ndet):
-            solving_rank = idet % band_size
-
-            all_A_qq = band_comm.gather(s_N_inv_s[:, idet], root=solving_rank)
-            all_b_q = band_comm.gather(s_N_inv_r[:, idet], root=solving_rank)
-
-            delta_g_sample = None
-            if band_rank == solving_rank:
-                # Concatenate gathered arrays into single flat arrays, in time order.
-                A_diag = np.concatenate(all_A_qq)[time_order]
-                b = np.concatenate(all_b_q)[time_order]
-
-                n_scans_total = len(A_diag)
-                # A detector without accepted data has nothing to fit.
-                if n_scans_total > 1 and np.max(A_diag) > 0:
-                    delta_g_sample, sigma0_gain, cg_residual = _draw_temporal_gain(
-                        A_diag, b, alpha_gain, fknee_gain, scan_duration, self.band_unit_factor,
-                        rng)
-                    # Record the prior this detector was actually sampled under, for the chain
-                    # file. Only the solving rank knows it, hence the Allreduce after the detector
-                    # loop.
-                    gain_prior_local[idet] = (sigma0_gain, fknee_gain, alpha_gain)
-                    if cg_residual >= 1e-6:
-                        logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
-                                       f"temporal-gain CG stopped after 200 steps with relative "
-                                       f"residual {cg_residual:.1e}, above its target of 1e-6.")
-                else:
-                    delta_g_sample = np.zeros(n_scans_total)
-
-                # Back from time order to the rank order that the scatter below expects.
-                delta_g_rank_order = np.empty_like(delta_g_sample)
-                delta_g_rank_order[time_order] = delta_g_sample
-                delta_g_sample = delta_g_rank_order
-
-            # Scatter the results back to all ranks from the solving rank
-            if band_size > 1:
-                delta_g_local = np.empty(nscans_local, dtype=np.float64)
-                if band_rank == solving_rank:
-                    sendbuf = [delta_g_sample, scan_counts, displacements, MPI.DOUBLE]
-                else:
-                    sendbuf = None
-                band_comm.Scatterv(sendbuf, delta_g_local, root=solving_rank)
-            else:
-                delta_g_local = delta_g_sample if delta_g_sample is not None else np.array([])
-            log_memory("temporal-gain")
-
-            # Update the temporal gain of this detector
-            if delta_g_local.size == nscans_local:
-                self.temporal_gain[:, idet] = delta_g_local
-            else:
-                logger.warning(f"Rank {band_rank} received mismatched number of gain samples "\
-                               f"for det {idet}. Expected {nscans_local}, got "
-                               f"{delta_g_local.size}.")
-
-        # Each detector's prior was written by exactly one rank, so summing collects them all.
-        band_comm.Allreduce(MPI.IN_PLACE, gain_prior_local, op=MPI.SUM)
-        self.gain_prior = gain_prior_local
+        # Each rank draws every band_size-th detector and leaves the other columns at zero, so a
+        # sum over the ranks gives every rank all draws. gain_prior holds (sigma0, fknee, alpha)
+        # of each detector's Wiener prior, for the chain file.
+        delta_g = np.zeros_like(A_all)
+        gain_prior = np.zeros((ndet, 3), dtype=np.float64)
+        for idet in range(band_rank, ndet, band_size):
+            # A detector without accepted data has nothing to fit.
+            if len(A_all) > 1 and np.max(A_all[:, idet]) > 0:
+                delta_g[:, idet], sigma0_gain, cg_residual = _draw_temporal_gain(
+                    A_all[:, idet], b_all[:, idet], alpha_gain, fknee_gain, scan_duration,
+                    self.band_unit_factor, rng)
+                gain_prior[idet] = (sigma0_gain, fknee_gain, alpha_gain)
+                if cg_residual >= 1e-6:
+                    logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
+                                   f"temporal-gain CG stopped after 200 steps with relative "
+                                   f"residual {cg_residual:.1e}, above its target of 1e-6.")
+        band_comm.Allreduce(MPI.IN_PLACE, delta_g, op=MPI.SUM)
+        band_comm.Allreduce(MPI.IN_PLACE, gain_prior, op=MPI.SUM)
+        log_memory("temporal-gain")
+        # Back from time order to rank order, then keep this rank's own scans.
+        first = sum(len(ids) for ids in all_scan_ids[:band_rank])
+        self.temporal_gain[:] = delta_g[np.argsort(time_order)][first:first + nscans_local]
+        self.gain_prior = gain_prior
 
         # Summary over the band's present detector-scans, gathered on the band master.
         if logger.isEnabledFor(logging.INFO):
