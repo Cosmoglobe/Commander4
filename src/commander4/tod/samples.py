@@ -57,7 +57,7 @@ class TODSamples:
         self.chain = chain
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         # Explicit int64 so a rank that holds no scans still yields an int64 array.
-        self.scan_ids = np.array([scan.scan_id for scan in experiment_data.scans], dtype=np.int64)
+        self.scan_ids = experiment_data.scan_ids
         # Ordered per-band detector names. Their position is the ``idet`` axis shared by every
         # per-detector array (rel_gain, noise_params, temporal_gain, accept, tod_ps_*, jumps), so
         # writing them to the chain lets a reader map each array column back to a physical

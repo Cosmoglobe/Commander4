@@ -155,10 +155,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
 
     # Planet beam estimation, performed after HFI demodulation and gain estimation.
     if planet_beams.cfg.enabled and iter >= planet_beams.cfg.from_iter:
-        planet_beams.sample(tod_samples, band_sky.local)
-
-    # NOTE: careful with masks and flags!
-    
+        planet_beams.sample(tod_samples, band_sky.local, iter)
 
     ###############################################################################################
     ### Part 2 : Execute the mapmaking loop, including the sampling steps it contains.          ###

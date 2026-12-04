@@ -46,7 +46,7 @@ class DetectorGroupTOD:
             [[unit_conversions]].
     """
     def __init__(self, scans: list[ScanTOD], experiment_name: str, band_name: str, nside: int,
-                 nu: float, fwhm_arcmin: float, fsamp: float, ndet: int, pols: str,
+                 nu: float, fwhm_arcmin: float, fsamp: float, det_names: list[str], pols: str,
                  noise_model: NoisePSD,
                  tf: TransferFunction|None = None, instrument_filepath: str|None = None,
                  hfi_demodulation: bool = False, band_unit: str = "uK_RJ", lmax: int | None = None):
@@ -61,7 +61,7 @@ class DetectorGroupTOD:
         self.band_unit_factor = rj_to_band_unit_factor(nu, band_unit)
         self.fwhm_arcmin = fwhm_arcmin
         self.fsamp = fsamp
-        self.ndet = ndet
+        self.det_names = det_names
         self.pols = pols
         self.tf = tf
         # Whether the TOD needs demodulation to be read (Planck HFI stores alternating
@@ -72,6 +72,14 @@ class DetectorGroupTOD:
         # static pointing, so it is built once at startup (tod/processing.py) and kept for the run.
         self.pixel_domain: PixelDomain | None = None
         self.instrument_filepath = instrument_filepath
+
+    @property
+    def ndet(self):
+        return len(self.det_names)
+
+    @property
+    def scan_ids(self):
+        return np.array([scan.scan_id for scan in self.scans], dtype=np.int64)
 
     def iter_detector_scans(self, accept: NDArray | None = None):
         """Iterate over present detector-scans, yielding ``(iscan, det)`` pairs.
