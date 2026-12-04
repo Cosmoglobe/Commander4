@@ -40,7 +40,7 @@ def load_params(path: str) -> dict:
             if PARAM_DATASET not in f:
                 raise ValueError(f"'{path}' is an HDF5 file but has no '{PARAM_DATASET}' dataset.")
             return yaml.full_load(_decode(f[PARAM_DATASET][()])) or {}
-    _, params_dict, _ = load_yaml_params(path)
+    params_dict, _ = load_yaml_params(path)
     return params_dict
 
 

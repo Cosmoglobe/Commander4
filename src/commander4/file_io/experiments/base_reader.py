@@ -70,12 +70,13 @@ class TODReader:
         boresight_pointing: The files store one boresight path per scan plus each detector's
             focal-plane offset, instead of each detector's pixels and angles.
         pol_eff_from_instrument_file: Take each detector's polarization response from
-            ``<detector>/polEff`` (in percent) in the experiment's ``instrument_file``.
+            ``<detector>/polEff`` (in percent) in the band's ``instrument_file``.
         hfi_demodulation: The TOD holds alternating Planck HFI modulation half-cycles.
 
-    Read from the experiment block of the parameter file: ``bad_data_bitmask`` (required);
+    Read from the band block of the parameter file: ``bad_data_bitmask`` (required);
     ``min_unmasked_fraction`` (default 0) for `keep_detector`; ``max_rms_ratio`` (default None,
-    which disables the cut) for `drop_level_outliers`; and ``replace_tod_with_sim``.
+    which disables the cut) for `drop_level_outliers`; and ``replace_tod_with_sim``. The
+    experiment block is used only for its name.
     """
     def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch, *,
                  noise_model: NoisePSD | None = None, boresight_pointing: bool = False,
@@ -95,7 +96,7 @@ class TODReader:
                                "explicitly (e.g. uK_CMB for CMB-calibrated gains) to silence this.")
         self.boresight_pointing = boresight_pointing
         self.hfi_demodulation = hfi_demodulation
-        scope = (f"experiments.{experiment._name}",)
+        scope = (f"experiments.{experiment._name}.bands.{band._name}",)
         self.bad_data_bitmask = resolve_param(params, "bad_data_bitmask", scope, legal_types=int)
         self.min_unmasked_fraction = resolve_param(params, "min_unmasked_fraction", scope,
                                                    default=0.0)
@@ -112,7 +113,7 @@ class TODReader:
         if pol_eff_from_instrument_file:
             self.pol_eff = np.empty(len(self.det_names), dtype=np.float64)
             if band_comm.Get_rank() == 0:
-                with h5py.File(experiment.instrument_file, "r") as instrument:
+                with h5py.File(band.instrument_file, "r") as instrument:
                     for idet, det_name in enumerate(self.det_names):
                         # Instrument files store polEff in percent; the response is a fraction.
                         self.pol_eff[idet] = float(instrument[f"{det_name}/polEff"][()].item())/100
@@ -169,8 +170,7 @@ class TODReader:
                                 len(self.det_names), self.band.polarization, self.noise_model,
                                 tf=(_build_from_node(self.band.transfer_function)
                                     if "transfer_function" in self.band else None),
-                                instrument_filepath=getattr(self.experiment, "instrument_file",
-                                                            None),
+                                instrument_filepath=getattr(self.band, "instrument_file", None),
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
                                 lmax=self.lmax)
 

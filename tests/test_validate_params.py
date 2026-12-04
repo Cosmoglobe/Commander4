@@ -47,7 +47,6 @@ def _valid_params() -> dict:
                 },
             },
         },
-        "tod_processing": {},
         "compsep": {"enabled": False},
     }
 
@@ -183,7 +182,7 @@ def test_unimplemented_component_class_is_rejected(tmp_path) -> None:
     params = _valid_params()
     params["components"]["CMB"]["component_class"] = "TemplateComponent"
 
-    with pytest.raises(ValueError, match="not implemented"):
+    with pytest.raises(ValueError, match="TemplateComponent.*not one of"):
         validate_parameter_file(_write_params(tmp_path, params))
 
 
@@ -234,9 +233,9 @@ def test_sampling_group_unknown_keys_are_rejected(tmp_path) -> None:
 
 def test_missing_required_top_level_block_is_rejected(tmp_path) -> None:
     params = _valid_params()
-    del params["tod_processing"]
+    del params["components"]
 
-    with pytest.raises(ValueError, match="tod_processing"):
+    with pytest.raises(ValueError, match="Missing.*components"):
         validate_parameter_file(_write_params(tmp_path, params))
 
 
@@ -244,7 +243,7 @@ def test_empty_top_level_block_must_be_a_mapping(tmp_path) -> None:
     params = _valid_params()
     params["experiments"] = []
 
-    with pytest.raises(ValueError, match="experiments.*mapping"):
+    with pytest.raises(ValueError, match="experiments.*must be a block of parameters"):
         validate_parameter_file(_write_params(tmp_path, params))
 
 

@@ -148,8 +148,10 @@ def test_startup_rejects_a_band_without_intensity_and_a_detector_without_polang(
     """Only when the step is switched on: other bands need neither."""
     det = SimpleNamespace(name="27M", det_idx_fullband=0, polang=None)
     band = SimpleNamespace(pols="IQU", nside=1, instrument_filepath="instrument.h5", ndet=1,
+                           experiment_name="EXP", band_name="B",
                            iter_detector_scans=lambda: [(0, det)])
-    params = Bunch(tod_processing=Bunch(far_beam_deconvolution=Bunch(enabled=enabled)))
+    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(tod_processing=Bunch(
+        far_beam_deconvolution=Bunch(enabled=enabled)))))))
     if not enabled:
         sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
         band.pols = "QU"

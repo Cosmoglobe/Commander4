@@ -43,8 +43,7 @@ def _params(**steps) -> Bunch:
         else:
             tod_values[name] = Bunch(**values) if isinstance(values, dict) else values
     return Bunch(
-        tod_processing=Bunch(**tod_values),
-        experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch()))),
+        experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(tod_processing=Bunch(**tod_values))))),
         compsep=Bunch(common_res_fwhm=0.0),
         resources=Bunch(tod=Bunch(num_threads=1)),
         output=Bunch(chains=Bunch(include=Bunch(
@@ -180,7 +179,6 @@ def test_each_step_rejects_a_non_boolean_enabled(block: str) -> None:
 
 @pytest.mark.parametrize("block, settings, error", [
     ("corr_noise", {"sigma0_method": "bogus"}, "sigma0_method"),
-    ("corr_noise", {"sample_psd_params": True}, "sample_psd_params"),
     ("jump_detection", {"enabled": True}, "jump_bitmask"),
     ("data_selection", {"from_iter": 4, "until_iter": 3}, "until_iter"),
 ])
@@ -189,6 +187,12 @@ def test_settings_that_would_be_ignored_fail_when_the_steps_are_built(block, set
     """At startup: each of these would otherwise be ignored without a word, or fail late."""
     with pytest.raises(ValueError, match=error):
         _steps(_params(**{block: settings}))
+
+
+def test_sample_psd_params_without_correlated_noise_is_accepted() -> None:
+    """A band that switches correlated noise off keeps the `sample_psd_params: true` of its
+    experiment, so the combination is not an error."""
+    assert _steps(_params(corr_noise={"sample_psd_params": True})).noise.cfg.sample_psd_params
 
 
 @pytest.mark.parametrize("name, block", [("jumps", "jump_detection"), ("hfi", None),
@@ -202,16 +206,14 @@ def test_a_switched_off_step_holds_only_its_settings_and_writes_nothing(name, bl
     assert not (arrays.per_scan or arrays.per_band or arrays.per_detector_scan)
 
 
-def test_enabled_jump_detection_takes_the_experiments_bitmask() -> None:
+def test_enabled_jump_detection_takes_the_bands_bitmask() -> None:
     params = _params(jump_detection={"enabled": True})
-    params.experiments.EXP.jump_bitmask = 4
+    params.experiments.EXP.bands.BAND.jump_bitmask = 4
     assert _steps(params).jumps.cfg.jump_bitmask == 4
 
 
-def test_each_gain_term_owns_its_settings_and_a_band_overrides_them_one_by_one():
-    params = _params(abs_gain={"mask_threshold": 0.8, "downsample_time": 0.25})
-    params.experiments.EXP.bands.BAND.abs_gain = Bunch(downsample_time=0.5)
-    gain = _steps(params).gain.cfg
+def test_each_gain_term_owns_its_settings():
+    gain = _steps(_params(abs_gain={"mask_threshold": 0.8, "downsample_time": 0.5})).gain.cfg
     assert gain.abs_gain.mask_threshold == 0.8
     assert gain.abs_gain.downsample_time == 0.5
     assert gain.rel_gain.mask_threshold == 0.5
@@ -300,10 +302,10 @@ def test_iteration_gates_keep_the_scientific_order(monkeypatch, mapmaker: str) -
     """The inclusive start applies to jumps, glitches, all three gains, and the far beam, which is
     built before every sampling step, since they all have it removed from their TOD."""
     params = _params(mapmaker=mapmaker)
-    params.experiments.EXP.jump_bitmask = 1
+    params.experiments.EXP.bands.BAND.jump_bitmask = 1
     for name in ("jump_detection", "glitches", "abs_gain", "rel_gain", "temporal_gain",
                  "far_beam_deconvolution"):
-        params.tod_processing[name] = Bunch(enabled=True, from_iter=3)
+        params.experiments.EXP.bands.BAND.tod_processing[name] = Bunch(enabled=True, from_iter=3)
     pipeline = _pipeline(monkeypatch, params)
 
     pipeline.run(2)

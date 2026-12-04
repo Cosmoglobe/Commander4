@@ -62,18 +62,18 @@ class Noise(TODStep):
         `my_band.initial_noise_params` comes first, then the data files' `init_scalars`, then the
         noise model's defaults.
         """
-        self.cfg = read_settings(params, "corr_noise", ("tod_processing",),
+        scope = (f"experiments.{experiment_data.experiment_name}.bands."
+                 f"{experiment_data.band_name}.tod_processing")
+        self.cfg = read_settings(params, "corr_noise", (scope,),
                                  {"enabled": False, "from_iter": 1, "sample_psd_params": False,
                                   "sample_sigma0": True, "sigma0_method": "pairwise",
                                   "sigma0_decimation": 1, "nomono": False, "onlymono": False,
                                   "psd_bin": False, "use_dct": False, "cg": None,
                                   "psd_fit_nu_min": None, "psd_fit_nu_max": None})
-        self.cfg.cg = read_settings(params, "cg", ("tod_processing.corr_noise",),
+        self.cfg.cg = read_settings(params, "cg", (f"{scope}.corr_noise",),
                                     {"max_iter": 0, "err_tol": 1.0e-4})
-        # Both would otherwise be ignored without a word: the PSD parameters are only sampled
-        # with n_corr, and the sigma0 estimate without n_corr takes any other method as pairwise.
-        if self.cfg.sample_psd_params and not self.cfg.enabled:
-            raise ValueError("corr_noise.sample_psd_params requires enabled=True.")
+        # The sigma0 estimate without n_corr takes any other method as pairwise, so a misspelled
+        # method would otherwise be ignored without a word.
         if self.cfg.sigma0_method not in SIGMA0_METHODS:
             raise ValueError(f"corr_noise.sigma0_method must be one of {SIGMA0_METHODS}.")
 

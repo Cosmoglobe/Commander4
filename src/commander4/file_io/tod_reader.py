@@ -101,8 +101,7 @@ def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[li
         add a sixth, the scan's ntod.
     """
     band_name = my_band._name
-    scopes = (f"experiments.{my_experiment._name}.bands.{band_name}",
-              f"experiments.{my_experiment._name}")
+    scopes = (f"experiments.{my_experiment._name}.bands.{band_name}",)
     scan_id_start = resolve_param(params, "scan_id_start", scopes, default=None,
                                   legal_types=(int, type(None)))
     scan_id_stop = resolve_param(params, "scan_id_stop", scopes, default=None,
@@ -115,8 +114,8 @@ def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[li
                 if (scan_id_start is None or int(columns[0]) >= scan_id_start)
                 and (scan_id_stop is None or int(columns[0]) < scan_id_stop)]
     bad_scan_ids = set()
-    if "bad_PIDs_path" in my_experiment:
-        bad_scan_ids = {int(scan_id) for scan_id in np.load(my_experiment.bad_PIDs_path)}
+    if "bad_PIDs_path" in my_band:
+        bad_scan_ids = {int(scan_id) for scan_id in np.load(my_band.bad_PIDs_path)}
     # Commander3's newer converters write ntod 0 for a scan without data in its file, such as the
     # HFI converter's placeholder scans.
     selected = [columns for columns in in_range if int(columns[0]) not in bad_scan_ids
@@ -165,8 +164,8 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
     from the filelist (columns 4-6, as Commander3's newer converters write them). The split uses
     only what every selected scan has: if a scan lacks ntod, every scan gets weight 1, and if one
     lacks a normal, every scan gets the same one. Without both, the scans are split into equal
-    blocks in time. Each rank then reads its share with the experiment's reader. If the experiment
-    sets ``replace_tod_with_sim``, the TOD is then replaced by a simulation.
+    blocks in time. Each rank then reads its share with the band's reader. If the band sets
+    ``replace_tod_with_sim``, the TOD is then replaced by a simulation.
 
     Args:
         band_comm: The band's MPI communicator; each rank reads a disjoint set of scans.
@@ -177,9 +176,9 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
         This rank's `DetectorGroupTOD`. The reader may drop scans (empty or bad data), so it can
         hold fewer scans than the rank was given.
     """
-    if my_experiment.experiment_id not in experiment_tod_readers:
-        raise ValueError("An experiment in the parameter file has experiment_id = "\
-                f"{my_experiment.experiment_id}, which is not in {experiment_tod_readers.keys()}. "\
+    if my_band.experiment_id not in experiment_tod_readers:
+        raise ValueError("A band in the parameter file has experiment_id = "\
+                f"{my_band.experiment_id}, which is not in {experiment_tod_readers.keys()}. "\
                 "You either misspelled the experiment ID, or your experiment does not yet have a "\
                 "specified TOD reader. See this file for how to add it.")
     band_name = my_band._name
@@ -217,12 +216,12 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
                     f"{counts.min()} to {counts.max()} scans per rank, largest total weight "
                     f"{weight_per_rank.max()/weight_per_rank.mean():.2f} x the mean.")
     my_scans = band_comm.scatter(scans_per_rank, root=0)
-    reader = experiment_tod_readers[my_experiment.experiment_id](
+    reader = experiment_tod_readers[my_band.experiment_id](
         band_comm, params, my_experiment, my_band)
     experiment_data = reader.read(my_scans)
 
     if reader.tod_is_simulated:
-        replace_tod_with_sim(band_comm, experiment_data, my_band, params, my_experiment.sim_params)
+        replace_tod_with_sim(band_comm, experiment_data, my_band, params, my_band.sim_params)
 
     # Summarize what survived the reader's cuts and the Fourier cut, over the whole band.
     detectors = [det for scan in experiment_data.scans for det in scan.detectors]

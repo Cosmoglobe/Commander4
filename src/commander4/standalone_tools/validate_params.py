@@ -6,15 +6,14 @@ from collections.abc import Iterator
 
 from pixell.bunch import Bunch
 
-from commander4.file_io.tod_reader import experiment_tod_readers
-from commander4.parameters.parse import load_params
+from commander4.parameters.parse import load_params, params_from_dict
+from commander4.parameters.resolve import resolve_params
 from commander4.parameters.schema import (
-    TOP_LEVEL_BLOCKS,
     compsep_enabled,
     enabled_compsep_polbands,
     enabled_tod_bands,
-    validate_param_schema,
 )
+from commander4.parameters.spec import RESOLVED
 
 
 SHT_NSIDE_FLOOR = 512
@@ -24,11 +23,11 @@ SHT_SPIN2_FACTOR = 2.0
 
 def _validate_structure(params_dict: dict) -> None:
     """Validate blocks that every Commander4 startup reads before accessing data."""
-    missing = [name for name in TOP_LEVEL_BLOCKS if name not in params_dict]
+    missing = [name for name in RESOLVED if name not in params_dict]
     if missing:
         raise ValueError(f"Missing required top-level parameter block(s) {missing}.")
 
-    for name in TOP_LEVEL_BLOCKS:
+    for name in RESOLVED:
         if not isinstance(params_dict[name], dict):
             raise ValueError(
                 f"Top-level parameter block {name!r} must be a YAML mapping, not "
@@ -57,78 +56,21 @@ def _iter_enabled_groups(params) -> Iterator[str]:
 
 
 def _validate_components(params) -> None:
-    import commander4.sky as sky
-    from commander4.sky.component import Component
-    from commander4.sky.diffuse_components import (
-        CMB,
-        FreeFree,
-        SpinningDust,
-        Synchrotron,
-        ThermalDust,
-    )
-    from commander4.sky.point_sources import RadioSources
-    from commander4.sky.template_component import TemplateComponent
-
-    if "components" not in params:
-        raise ValueError("The top-level 'components' block is required.")
+    # The registry check of `resolve_params` has already refused unknown component classes and
+    # unknown keys; what it does not check yet is that the required keys are there.
     for component_name in params.components:
         component = params.components[component_name]
         if "component_class" not in component or "params" not in component:
             raise ValueError(
                 f"components.{component_name} requires 'component_class' and 'params'."
             )
-        component_class = getattr(sky, component.component_class, None)
-        if not isinstance(component_class, type) or not issubclass(component_class, Component):
-            raise ValueError(
-                f"components.{component_name}.component_class is {component.component_class!r}; "
-                "that class is not supported."
-            )
-        if issubclass(component_class, TemplateComponent):
-            raise ValueError(
-                f"components.{component_name}.component_class is {component.component_class!r}, "
-                "which is not implemented."
-            )
-        supported_classes = (CMB, ThermalDust, Synchrotron, FreeFree, SpinningDust, RadioSources)
-        if component_class not in supported_classes:
-            raise ValueError(
-                f"components.{component_name}.component_class is {component.component_class!r}, "
-                "which is not implemented as a concrete parameter-file component."
-            )
-        component_params = component.params
-        if "polarization" not in component_params:
+        if "polarization" not in component.params:
             raise ValueError(f"components.{component_name}.params.polarization is required.")
-        if "nu0" in component_params:
-            raise ValueError(
-                f"components.{component_name}.params.nu0 was renamed to 'nu_ref'."
-            )
-        removed = sorted(
-            key for key in component_params if key.startswith("smoothing_prior_")
-        )
-        if removed:
-            raise ValueError(
-                f"components.{component_name}.params uses removed keys {removed}; use the "
-                "corresponding 'Cl_prior_*' settings."
-            )
-
-        # Each component class lists the settings it accepts in its `DEFAULTS`.
-        unknown = sorted(set(component_params) - set(component_class.DEFAULTS))
-        if unknown:
-            raise ValueError(
-                f"components.{component_name}.params has unused field(s) {unknown}. "
-                f"{component.component_class} accepts {sorted(component_class.DEFAULTS)}."
-            )
 
 
 def _validate_experiments(params) -> None:
     for band_info in enabled_tod_bands(params):
-        experiment = params.experiments[band_info.experiment_name]
-        if experiment.experiment_id not in experiment_tod_readers:
-            raise ValueError(
-                f"experiments.{band_info.experiment_name}.experiment_id is "
-                f"{experiment.experiment_id!r}; known readers are "
-                f"{sorted(experiment_tod_readers)}."
-            )
-        band = experiment.bands[band_info.band_name]
+        band = params.experiments[band_info.experiment_name].bands[band_info.band_name]
         if "detectors" not in band or len(band.detectors) == 0:
             raise ValueError(
                 f"experiments.{band_info.experiment_name}.bands.{band_info.band_name} must "
@@ -323,9 +265,10 @@ def validate_parameter_file(
     parameter_file: str, check_paths: bool = False,
 ) -> tuple[str, list[str]]:
     """Validate one file and return its MPI count summary and enabled sampling groups."""
-    params, params_dict, _ = load_params(parameter_file)
-    validate_param_schema(params_dict)
+    written, where = load_params(parameter_file)
+    params_dict = resolve_params(written, where)
     _validate_structure(params_dict)
+    params = params_from_dict(params_dict)
     _validate_components(params)
     _validate_experiments(params)
     ntod_bands = len(enabled_tod_bands(params))
@@ -369,7 +312,8 @@ def main() -> int:
     print(f"Valid parameter file: {args.parameter_file}")
     print(f"MPI tasks: {task_summary}")
     print(f"Enabled sampling groups: {', '.join(groups) if groups else 'none'}")
-    params, _, _ = load_params(args.parameter_file)
+    written, where = load_params(args.parameter_file)
+    params = params_from_dict(resolve_params(written, where))
     suggestion = suggest_compsep_thread_counts(
         params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
     )

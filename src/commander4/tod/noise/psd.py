@@ -129,9 +129,8 @@ class NoisePSD:
     def apply_param_file(self, params: Bunch, expname: str, bandname: str) -> None:
         """Override the instrument defaults this model was built with by the parameter file.
 
-        Two optional blocks, each a mapping from noise-parameter name to its setting, taken from the
-        band block, else the experiment block, else ``tod_processing``. Only the named parameters
-        are changed::
+        Two optional blocks of the band, each a mapping from noise-parameter name to its setting.
+        Only the named parameters are changed::
 
             noise_prior_bounds:          # hard [lo, hi] limits (C3's p_uni)
               fknee: [0.01, 100.0]
@@ -145,17 +144,17 @@ class NoisePSD:
         prior multiplies the likelihood along that grid (see `log_prior`); an rms of ``.inf`` leaves
         it uninformative, and an rms ``<= 0`` holds the parameter fixed at its current value.
 
-        ``tod_processing.corr_noise.psd_fit_nu_min`` and ``psd_fit_nu_max`` set the frequency range
-        [Hz] every parameter except sigma0 is fitted over; an unset endpoint keeps its default.
+        The band's ``tod_processing.corr_noise.psd_fit_nu_min`` and ``psd_fit_nu_max`` set the
+        frequency range [Hz] every parameter except sigma0 is fitted over; an unset endpoint keeps
+        its default.
 
         Args:
             params: The full parameter file.
             expname, bandname: Keys of this band's experiment and band blocks in `params`.
         """
-        scopes = (f"experiments.{expname}.bands.{bandname}", f"experiments.{expname}",
-                  "tod_processing")
-        bounds = resolve_param(params, "noise_prior_bounds", scopes, default={})
-        prior = resolve_param(params, "noise_prior", scopes, default={})
+        band_scope = f"experiments.{expname}.bands.{bandname}"
+        bounds = resolve_param(params, "noise_prior_bounds", (band_scope,), default={})
+        prior = resolve_param(params, "noise_prior", (band_scope,), default={})
         # A misspelled name would otherwise leave its default silently in force, and a parameter
         # stuck at a wrong default looks exactly like a converged one in the chain.
         for name in [*bounds, *prior]:
@@ -167,8 +166,8 @@ class NoisePSD:
         for name, (mean, rms) in prior.items():
             self.P_active[self.param_names.index(name)] = (mean, rms)
         for column, key in enumerate(("psd_fit_nu_min", "psd_fit_nu_max")):
-            value = resolve_param(params, key, ("tod_processing.corr_noise",), default=None,
-                                  raise_on_missing_scope=False)
+            value = resolve_param(params, key, (f"{band_scope}.tod_processing.corr_noise",),
+                                  default=None, raise_on_missing_scope=False)
             if value is not None:
                 self.nu_fit[1:, column] = value
         if len(bounds) > 0 or len(prior) > 0:

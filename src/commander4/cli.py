@@ -23,7 +23,6 @@ from commander4.diagnostics import log
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart, resolve_chain_start
 from commander4.mpi.setup import MPIInfo, init_mpi
-from commander4.parameters.schema import validate_param_schema
 
 logger = logging.getLogger(__name__)
 
@@ -212,12 +211,14 @@ def main() -> None:
         # 0 creates it once; this startup broadcast happens while MPI is still healthy.
         run_id = world_comm.bcast(log.make_run_id() if world_rank == 0 else None, root=0)
 
-        # Rank 0 reads the parameter file and broadcasts the resolved dictionary.
+        # Rank 0 reads the parameter file, checks it against the registry, gives every band what
+        # is written on its experiment (`resolve_params`), and broadcasts the resulting tree.
         from commander4.parameters.parse import load_params, params_from_dict
+        from commander4.parameters.resolve import resolve_params
         parameter_file = parse_command_line()
         if world_rank == 0:
-            params, params_dict, _ = load_params(parameter_file)
-            validate_param_schema(params_dict)
+            written, where = load_params(parameter_file)
+            params_dict = resolve_params(written, where)
         else:
             params_dict = None
         params_dict = world_comm.bcast(params_dict, root=0)

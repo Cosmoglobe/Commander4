@@ -48,53 +48,6 @@ output:
       jump_events: false
       glitch_events: false
 
-tod_processing:
-  mapmaker: "bin"
-  cg_mapmaker:
-    max_iter: 20
-    err_tol: 1.0e-8
-  jump_detection:
-    enabled: false
-  glitches:
-    enabled: false
-  abs_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: orbital_dipole
-    downsample_time: 1.0
-  rel_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: sky
-    downsample_time: 1.0
-  temporal_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: sky
-    downsample_time: 2.0
-  corr_noise:
-    enabled: true
-    from_iter: 1
-    sample_psd_params: true
-    sample_sigma0: true
-    sigma0_method: pairwise
-    sigma0_decimation: 1
-    nomono: false
-    onlymono: false
-    psd_fit_nu_min: 0.0
-    psd_fit_nu_max: 4.0
-    psd_bin: false
-    use_dct: false
-    cg:
-      max_iter: 30
-      err_tol: 1.0e-4
-  far_beam_deconvolution:
-    enabled: false
-  data_selection:
-    enabled: true
-    from_iter: 2
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
 
 compsep:
   enabled: true
@@ -197,8 +150,56 @@ experiments:
     enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232
-    mapmaker: "bin"
     sparse_maps: true
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 20
+        err_tol: 1.0e-8
+      jump_detection:
+        enabled: false
+      glitches:
+        enabled: false
+      abs_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: orbital_dipole
+        downsample_time: 1.0
+      rel_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: sky
+        downsample_time: 1.0
+      temporal_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: sky
+        downsample_time: 2.0
+      corr_noise:
+        enabled: true
+        from_iter: 1
+        sample_psd_params: true
+        sample_sigma0: true
+        sigma0_method: pairwise
+        sigma0_decimation: 1
+        nomono: false
+        onlymono: false
+        psd_fit_nu_min: 0.0
+        psd_fit_nu_max: 4.0
+        psd_bin: false
+        use_dct: false
+        cg:
+          max_iter: 30
+          err_tol: 1.0e-4
+      far_beam_deconvolution:
+        enabled: false
+      data_selection:
+        enabled: true
+        from_iter: 2
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       # Start gains 3 % away from the truth (1.0), so the gain steps have something to do.
       Band030:
@@ -219,7 +220,8 @@ experiments:
       Band100:
         enabled: true
         band_weight: 1
-        mapmaker: "CG"
+        tod_processing:
+          mapmaker: "CG"
         eval_nside: 16
         fwhm: 240.0
         freq: 100.0

@@ -28,9 +28,10 @@ from commander4.tod.mapmaking.cg import CGMapmaker
 from tod_step_fakes import make_step
 
 _BITMASK = 1  # one bad-data bit; a flagged sample has (flag & _BITMASK) != 0
-# What the CG mapmaker reads of the parameter file.
+# What the CG mapmaker reads of the parameter file, for band B of experiment EXP.
 _PARAMS = Bunch(resources=Bunch(tod=Bunch(num_threads=1)),
-                tod_processing=Bunch(cg_mapmaker=Bunch(max_iter=0, err_tol=1.0e-4)))
+                experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(tod_processing=Bunch(
+                    cg_mapmaker=Bunch(max_iter=0, err_tol=1.0e-4)))))))
 
 
 def _build_band(pix: np.ndarray, bad_idx, nside: int, sigma0: float, pols: str,

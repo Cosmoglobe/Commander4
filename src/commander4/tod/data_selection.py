@@ -52,7 +52,9 @@ class DataSelection(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        self.cfg = read_settings(params, "data_selection", ("tod_processing",),
+        exp, band = experiment_data.experiment_name, experiment_data.band_name
+        self.cfg = read_settings(params, "data_selection",
+                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
                                  {"enabled": False, "from_iter": 1, "until_iter": None,
                                   "chisq_abs_threshold": 1.0e4, "min_good_fraction": 0.1})
         # The cuts would otherwise silently never apply.

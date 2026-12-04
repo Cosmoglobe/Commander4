@@ -59,14 +59,6 @@ output:
       corr_noise_maps: False
       sky_model_maps: True
       residual_maps: True
-
-# ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  cg_mapmaker:
-    max_iter: 60
-    err_tol: 1.0e-10
 # ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
@@ -165,7 +157,13 @@ experiments:
     enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "CG"
+
+    tod_processing:
+      mapmaker: "CG"
+      cg_mapmaker:
+        max_iter: 60
+        err_tol: 1.0e-10
+
     bands:
       Band30GHz:
         enabled: true

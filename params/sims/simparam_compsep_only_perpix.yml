@@ -49,48 +49,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  cg_mapmaker:
-    max_iter: 10
-    err_tol: 1.0e-10
-
-  abs_gain:
-    enabled: false
-    from_iter: 2
-    downsample_time: 1.0
-
-  rel_gain:
-    enabled: false
-    from_iter: 3
-    downsample_time: 1.0
-
-  temporal_gain:
-    enabled: false
-    from_iter: 4
-    downsample_time: 1.0
-
-  corr_noise:
-    enabled: False
-    from_iter: 1
-    sample_psd_params: False
-    sample_sigma0: True
-    nomono: False
-    onlymono: False
-    sigma0_decimation: 1
-    psd_fit_nu_min: 0.0
-    psd_fit_nu_max: 2.0
-    psd_bin: False
-    sigma0_method: pairwise
-    cg:
-      max_iter: 60
-      err_tol: 1.0e-4
-
-  data_selection:
-    enabled: false
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -186,7 +144,47 @@ experiments:
     enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "bin"
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 10
+        err_tol: 1.0e-10
+
+      abs_gain:
+        enabled: false
+        from_iter: 2
+        downsample_time: 1.0
+
+      rel_gain:
+        enabled: false
+        from_iter: 3
+        downsample_time: 1.0
+
+      temporal_gain:
+        enabled: false
+        from_iter: 4
+        downsample_time: 1.0
+
+      corr_noise:
+        enabled: False
+        from_iter: 1
+        sample_psd_params: False
+        sample_sigma0: True
+        nomono: False
+        onlymono: False
+        sigma0_decimation: 1
+        psd_fit_nu_min: 0.0
+        psd_fit_nu_max: 2.0
+        psd_bin: False
+        sigma0_method: pairwise
+        cg:
+          max_iter: 60
+          err_tol: 1.0e-4
+
+      data_selection:
+        enabled: false
+
     bands:
       # The band FWHMs must match the simulation's: they are what `common_res_fwhm` smooths from.
       Band30GHz:

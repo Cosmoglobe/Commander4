@@ -1,8 +1,8 @@
 """The parameter file's top-level shape, and the quantities Commander4 derives from it.
 
-Three things here would otherwise fail late or silently: a parameter file still written against the
-old `general` layout (every key would resolve to something else, or to nothing), the MPI task counts
-that used to be stated and are now computed, and which mapmaker a band ends up using.
+Two things here would otherwise fail late or silently: the MPI task counts that used to be stated
+and are now computed, and which mapmaker a band ends up using. The check of a parameter file
+against the registry is tested in test_param_resolve.py.
 
 The polarity of `optimize` is pinned in test_cg_amplitude_sampling.py, next to the solver whose
 behaviour it actually changes.
@@ -15,9 +15,8 @@ import numpy as np
 from commander4.tod.noise.psd import NoisePSDOof
 from commander4.tod.noise.sampling import Noise
 from tod_step_fakes import make_step
-from commander4.parameters.schema import (TOP_LEVEL_BLOCKS, validate_param_schema, compsep_enabled,
-                                     enabled_compsep_polbands, enabled_tod_bands, resolve_param,
-                                     resolve_band_lmax)
+from commander4.parameters.schema import (compsep_enabled, enabled_compsep_polbands,
+                                     enabled_tod_bands, resolve_param, resolve_band_lmax)
 
 
 def _band(band_weight=1, enabled=True, **kw):
@@ -39,27 +38,6 @@ def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=Tru
             {name: _band(n) for name, n in tod_bands}))),
         compsep=compsep,
     )
-
-
-# --------------------------------------------------------------------------------------
-# Rejecting the old schema
-# --------------------------------------------------------------------------------------
-def test_the_replaced_general_block_is_refused():
-    with pytest.raises(ValueError, match="Unknown top-level parameter block.*general"):
-        validate_param_schema({"general": {"niter_gibbs": 4}, "components": {}})
-
-
-def test_an_unknown_top_level_block_is_refused():
-    with pytest.raises(ValueError) as excinfo:
-        validate_param_schema({"gibbs": {}, "CompSep_bands": {}, "typo_here": {}})
-    message = str(excinfo.value)
-    assert "CompSep_bands" in message and "typo_here" in message
-    assert "compsep" in message   # lists the valid blocks
-
-
-def test_the_seven_blocks_are_accepted():
-    validate_param_schema({block: {} for block in TOP_LEVEL_BLOCKS})
-    validate_param_schema({"gibbs": {}})   # a partial file is a different problem, not this one
 
 
 @pytest.mark.parametrize("value", ["false", "single", 0, 1])
@@ -263,13 +241,11 @@ def test_an_empty_scope_addresses_the_given_block_itself():
 # A band's lmax is the ceiling on what any component can be fitted against; C3 states it per band
 # (BAND_LMAX) and so do we, with the full HEALPix bandlimit as the fallback.
 
-def _lmax_params(band_lmax=None, exp_lmax=None, file_lmax=None):
+def _lmax_params(band_lmax=None, file_lmax=None):
     band = Bunch(enabled=True)
     if band_lmax is not None:
         band.lmax = band_lmax
     experiment = Bunch(enabled=True, bands=Bunch(BandA=band))
-    if exp_lmax is not None:
-        experiment.lmax = exp_lmax
     compsep_band = Bunch(enabled=True, get_from="file")
     if file_lmax is not None:
         compsep_band.lmax = file_lmax
@@ -284,9 +260,9 @@ def test_band_lmax_defaults_to_the_full_healpix_bandlimit():
     assert resolve_band_lmax(_lmax_params(), "BandA", "EXP", 512) == 1535
 
 
-def test_band_lmax_prefers_the_band_over_the_experiment():
-    assert resolve_band_lmax(_lmax_params(exp_lmax=100), "BandA", "EXP", 64) == 100
-    assert resolve_band_lmax(_lmax_params(band_lmax=150, exp_lmax=100), "BandA", "EXP", 64) == 150
+def test_band_lmax_is_the_bands_own():
+    """An lmax written on the experiment reaches the band through `apply_levels`."""
+    assert resolve_band_lmax(_lmax_params(band_lmax=150), "BandA", "EXP", 64) == 150
 
 
 def test_a_file_band_takes_its_lmax_from_its_compsep_entry():
@@ -299,18 +275,12 @@ def test_a_file_band_takes_its_lmax_from_its_compsep_entry():
 # Noise-PSD priors and fit range from the parameter file (NoisePSD.apply_param_file)
 # ===================================================================
 
-def _noise_params(band=None, experiment=None, tod_processing=None):
-    """A parameter Bunch carrying `noise_prior_bounds` at zero or more of the three scopes."""
-    band_block = Bunch(enabled=True)
+def _noise_params(band=None):
+    """A parameter Bunch with band BandA, carrying `band` as its `noise_prior_bounds`."""
+    band_block = Bunch(enabled=True, tod_processing=Bunch())
     if band is not None:
         band_block.noise_prior_bounds = Bunch(**band)
-    exp_block = Bunch(bands=Bunch(BandA=band_block))
-    if experiment is not None:
-        exp_block.noise_prior_bounds = Bunch(**experiment)
-    tod_block = Bunch()
-    if tod_processing is not None:
-        tod_block.noise_prior_bounds = Bunch(**tod_processing)
-    return Bunch(experiments=Bunch(EXP=exp_block), tod_processing=tod_block)
+    return Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BandA=band_block))))
 
 
 @pytest.mark.parametrize("limits, expected", [
@@ -322,14 +292,15 @@ def _noise_params(band=None, experiment=None, tod_processing=None):
 def test_noise_fit_limits_are_applied_to_model(limits: dict, expected: list[list[float]]) -> None:
     """YAML limits override only the specified endpoints and pass the noise settings check."""
     params = _noise_params()
-    params.tod_processing.corr_noise = Bunch(enabled=True, **limits)
+    tod_processing = params.experiments.EXP.bands.BandA.tod_processing
+    tod_processing.corr_noise = Bunch(enabled=True, **limits)
     model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [0.1, 3.0], [0.2, 4.0]])
     model.apply_param_file(params, "EXP", "BandA")
-    assert make_step(Noise, settings=params.tod_processing).cfg.enabled
+    assert make_step(Noise, settings=tod_processing).cfg.enabled
     np.testing.assert_array_equal(model.nu_fit[1:], expected)
     assert np.isnan(model.nu_fit[0]).all()
     for key, value in limits.items():
-        assert params.tod_processing.corr_noise[key] == value
+        assert tod_processing.corr_noise[key] == value
 
 
 def test_noise_fit_limits_default_when_corr_noise_block_absent() -> None:
@@ -356,19 +327,6 @@ def test_noise_prior_bounds_override_only_the_named_parameters():
     model.apply_param_file(_noise_params(band={"fknee": [0.001, 5.0]}), "EXP", "BandA")
     np.testing.assert_allclose(model.P_uni[1], [0.001, 5.0])
     np.testing.assert_allclose(model.P_uni[2], [-4.0, -2.0])  # untouched
-
-
-def test_noise_prior_bounds_prefer_the_band_over_wider_scopes():
-    model = NoisePSDOof()
-    model.apply_param_file(_noise_params(band={"fknee": [1.0, 2.0]},
-                                         experiment={"fknee": [3.0, 4.0]},
-                                         tod_processing={"fknee": [5.0, 6.0]}), "EXP", "BandA")
-    np.testing.assert_allclose(model.P_uni[1], [1.0, 2.0])
-
-    model = NoisePSDOof()
-    model.apply_param_file(_noise_params(experiment={"fknee": [3.0, 4.0]},
-                                         tod_processing={"fknee": [5.0, 6.0]}), "EXP", "BandA")
-    np.testing.assert_allclose(model.P_uni[1], [3.0, 4.0])
 
 
 def test_noise_prior_bounds_reject_an_unknown_parameter_name():

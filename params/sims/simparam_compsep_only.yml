@@ -52,11 +52,6 @@ output:
       ncorr_tods: False
 
       
-
-# ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}
 # ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
@@ -152,7 +147,10 @@ experiments:
     enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "bin"
+
+    tod_processing:
+      mapmaker: "bin"
+
     bands:
       Band30GHz:
         enabled: true

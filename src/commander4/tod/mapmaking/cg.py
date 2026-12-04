@@ -54,9 +54,9 @@ class CGMapmaker:
                 (`tf`, None for none) sets T.
             detector_samples: Sampled noise and gain parameters for the current chain state. The
                 ranks of its `band_comm` contribute to the same output map.
-            params: The full parameter file: `resources.tod.num_threads` for the FFTs, and
-                `tod_processing.cg_mapmaker`, the CG iteration limit (`max_iter`) and tolerance on
-                the squared relative preconditioned residual (`err_tol`).
+            params: The full parameter file: `resources.tod.num_threads` for the FFTs, and the
+                band's `tod_processing.cg_mapmaker`, the CG iteration limit (`max_iter`) and
+                tolerance on the squared relative preconditioned residual (`err_tol`).
             compsep_output: The band's sky model at this rank's local pixels. Only an asymmetric T
                 uses it, to choose between its rising and falling filters.
             CG_check_interval: Check convergence every this many iterations.
@@ -79,8 +79,9 @@ class CGMapmaker:
         # Native sampling rate [Hz], so the transfer function T_omega is evaluated on a physical
         # frequency grid (a `tau` in seconds means seconds, not samples).
         self.fsamp = detector_tod.fsamp
-        self.CG_maxiter = params.tod_processing.cg_mapmaker.max_iter
-        self.CG_tol = params.tod_processing.cg_mapmaker.err_tol
+        band_params = params.experiments[detector_tod.experiment_name].bands[detector_tod.band_name]
+        self.CG_maxiter = band_params.tod_processing.cg_mapmaker.max_iter
+        self.CG_tol = band_params.tod_processing.cg_mapmaker.err_tol
         self.CG_check_interval = CG_check_interval
         self._ncomp = 1 if detector_tod.pols == "I" else 3
         # The same domain the view converts the pointing with, so the two always agree.

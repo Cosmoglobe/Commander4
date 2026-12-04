@@ -210,9 +210,9 @@ class Gain(TODStep):
         """Read the settings of the three terms, and start from the gains in the parameter file,
         or else in the data files.
 
-        Each term's settings are a block of `tod_processing`, which a band can override setting by
-        setting. The detector `gain` entries of the parameter file come first, then the data files'
-        `init_scalars`. Either is quoted in band_unit, and is split here into the three terms.
+        Each term's settings are a block of the band's `tod_processing`. The detector `gain`
+        entries of the parameter file come first, then the data files' `init_scalars`. Either is
+        quoted in band_unit, and is split here into the three terms.
         """
         exp, band = experiment_data.experiment_name, experiment_data.band_name
         self.cfg = Bunch()
@@ -223,7 +223,7 @@ class Gain(TODStep):
             if term == "temporal_gain":
                 # The slope and knee frequency [Hz] of the Wiener prior.
                 defaults.update(prior_alpha=-1.0, prior_fknee=None)  # None = 1/[scan-length] Hz
-            cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}", "tod_processing"),
+            cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}.tod_processing",),
                                 defaults)
             if cfg.calibrate_against not in CALIBRATORS:
                 raise ValueError(f"{term}.calibrate_against must be one of {CALIBRATORS}, not "

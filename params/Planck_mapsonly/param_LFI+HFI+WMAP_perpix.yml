@@ -51,11 +51,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}  # No TOD processing
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:

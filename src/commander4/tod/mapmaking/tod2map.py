@@ -54,9 +54,8 @@ def tod2map(experiment_data: DetectorGroupTOD, tod_samples: TODSamples, compsep_
     noise, selection = tod_samples.noise, tod_samples.selection
     far_sidelobes = tod_samples.far_sidelobes
     exp, band = experiment_data.experiment_name, experiment_data.band_name
-    # The band's own mapmaker, else the experiment's, else the common one.
-    mapmaker = resolve_param(params, "mapmaker", (f"experiments.{exp}.bands.{band}",
-                                                  f"experiments.{exp}", "tod_processing"),
+    mapmaker = resolve_param(params, "mapmaker",
+                             (f"experiments.{exp}.bands.{band}.tod_processing",),
                              legal_values=("CG", "bin"))
     use_cg = mapmaker == "CG"
     include = params.output.chains.include

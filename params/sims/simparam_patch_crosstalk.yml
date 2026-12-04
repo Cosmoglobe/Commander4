@@ -50,53 +50,6 @@ output:
       hit_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  cg_mapmaker:
-    max_iter: 20
-    err_tol: 1.0e-15
-
-  abs_gain:
-    enabled: false           # A patch experiment sees no orbital dipole, so there is no absolute
-    from_iter: 2 # calibrator in this simulation.
-    downsample_time: 1.0
-
-  rel_gain:
-    enabled: false
-    from_iter: 3
-    downsample_time: 1.0
-
-  temporal_gain:
-    enabled: false
-    from_iter: 4
-    downsample_time: 1.0
-
-  corr_noise:
-    enabled: false
-    # Iteration 1 runs against the initial (zero) sky model; wait for component separation to
-    # produce one before letting n_corr near the residual.
-    from_iter: 3
-    sample_psd_params: False
-    sample_sigma0: True
-    nomono: False
-    onlymono: False
-    sigma0_decimation: 1
-    psd_fit_nu_min: 0.0
-    psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
-    psd_bin: False
-    sigma0_method: pairwise
-    cg:
-      max_iter: 60
-      err_tol: 1.0e-5
-
-  data_selection:
-    enabled: true
-    from_iter: 4
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -189,8 +142,53 @@ experiments:
     enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "bin"
     sparse_maps: true              # The feature under test; flip to false for the comparison run.
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 20
+        err_tol: 1.0e-15
+
+      abs_gain:
+        enabled: false           # A patch experiment sees no orbital dipole, so there is no absolute
+        from_iter: 2 # calibrator in this simulation.
+        downsample_time: 1.0
+
+      rel_gain:
+        enabled: false
+        from_iter: 3
+        downsample_time: 1.0
+
+      temporal_gain:
+        enabled: false
+        from_iter: 4
+        downsample_time: 1.0
+
+      corr_noise:
+        enabled: false
+        # Iteration 1 runs against the initial (zero) sky model; wait for component separation to
+        # produce one before letting n_corr near the residual.
+        from_iter: 3
+        sample_psd_params: False
+        sample_sigma0: True
+        nomono: False
+        onlymono: False
+        sigma0_decimation: 1
+        psd_fit_nu_min: 0.0
+        psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
+        psd_bin: False
+        sigma0_method: pairwise
+        cg:
+          max_iter: 60
+          err_tol: 1.0e-5
+
+      data_selection:
+        enabled: true
+        from_iter: 4
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       Band100GHz:
         enabled: true

@@ -12,6 +12,8 @@ from pixell.bunch import Bunch
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import PixelDomain
 from commander4.data_models.scan_tod import ScanTOD
+from commander4.parameters.parse import params_from_dict
+from commander4.parameters.resolve import apply_levels
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.glitches.sampling import Glitches
 from commander4.tod.hfi_demodulation import HFIModulation
@@ -28,13 +30,16 @@ def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = Non
                nu: float = 100.0, rank: int = 0) -> Gain:
     """A `Gain` for band BAND of experiment EXP, on a band rank without scans.
 
-    `global_blocks` and `band_blocks` are the gain blocks of `tod_processing` and of the band's own
-    parameter block (e.g. ``{"abs_gain": {"enabled": True}}``).
+    `global_blocks` and `band_blocks` are the gain blocks of the experiment's `tod_processing` and
+    of the band's own (e.g. ``{"abs_gain": {"enabled": True}}``). The band gets both as a run
+    does, through `apply_levels`.
     """
     experiment = SimpleNamespace(experiment_name="EXP", band_name="BAND", nu=nu, nscans=0, ndet=1,
                                  band_unit_factor=1.0, iter_detector_scans=lambda: iter(()))
-    params = Bunch(tod_processing=Bunch(**(global_blocks or {})),
-                   experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(**(band_blocks or {}))))))
+    written = {"experiments": {"EXP": {
+        "tod_processing": global_blocks or {},
+        "bands": {"BAND": {"tod_processing": band_blocks or {}}}}}}
+    params = params_from_dict(apply_levels(written))
     return Gain(experiment, params, params.experiments.EXP.bands.BAND,
                 SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), 1)
 
@@ -97,7 +102,7 @@ def test_the_initial_gain_split_uses_the_whole_band():
     other_rank = iter([np.array([7.0, 0.0]), np.array([1, 0])])
     band_comm = SimpleNamespace(Get_rank=lambda: 0,
                                 allreduce=lambda value: value + next(other_rank))
-    params = Bunch(tod_processing=Bunch(), experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(
+    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(
         detectors=Bunch(d0=Bunch(), d1=Bunch()))))))
 
     gain = Gain(experiment, params, params.experiments.EXP.bands.BAND, band_comm, chain=1)

@@ -56,7 +56,9 @@ class FarSidelobes(TODStep):
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
         """Read and check the settings and, when the step is enabled, the band's detectors."""
-        self.cfg = read_settings(params, "far_beam_deconvolution", ("tod_processing",),
+        exp, band = experiment_data.experiment_name, experiment_data.band_name
+        self.cfg = read_settings(params, "far_beam_deconvolution",
+                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
                                  {"enabled": False, "from_iter": 1, "lmax": 100, "mmax": 100,
                                   "epsilon": 1.0e-4, "beam_norm": 2.0})
         if not self.cfg.enabled:

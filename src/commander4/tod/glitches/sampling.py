@@ -65,7 +65,9 @@ class Glitches(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        self.cfg = read_settings(params, "glitches", ("tod_processing",),
+        exp, band = experiment_data.experiment_name, experiment_data.band_name
+        self.cfg = read_settings(params, "glitches",
+                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
                                  {"enabled": False, "from_iter": 1})
         if not self.cfg.enabled:
             return

@@ -46,49 +46,6 @@ output:
       compsep_residual_maps: true
       chisq_map: true
 
-# ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  jump_detection:
-    enabled: false
-    from_iter: 1
-
-  abs_gain:
-    enabled: true
-    from_iter: 2
-    # calibrate_against: orbital_dipole # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    calibrate_against: sky # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  rel_gain:
-    enabled: true
-    from_iter: 2
-    calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  temporal_gain:
-    enabled: false
-    from_iter: 2
-    calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  corr_noise:
-    enabled: True
-    from_iter: 1
-    sample_psd_params: True     # Resample the noise-model parameters (needs corr_noise.enabled).
-    sample_sigma0: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
-    nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
-    onlymono: False               # Model the correlated noise as only the per-scan offset.
-    sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
-    psd_fit_nu_min: 0.02          # Min frequency (Hz) for noise-PSD parameter fitting.
-    psd_fit_nu_max: 10.0          # Max frequency (Hz) for noise-PSD parameter fitting.
-    psd_bin: true                 # Fit every Fourier mode (False) or a mode-weighted binned PSD.
-    sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
-    cg:
-      max_iter: 50               # Max CG iterations; 0 -> skip CG and use the stationary fallback.
-      err_tol: 1.0e-5            # Correlated-noise CG convergence tolerance.
-
 
 # ----------------------------------------
 # COMPONENT SEPARATION
@@ -182,11 +139,52 @@ experiments:
   SO_LAT:
     enabled: true
     experiment_id: "SO_LAT"
-    mapmaker: "bin"
     sparse_maps: true
     bad_data_bitmask: 0b11111111111111111111111111111111  # Entries in the 32-bit bitmask corresponding to bad data.
     min_unmasked_fraction: 0.9  # Read-time cut: drop detector-scans with less unflagged data.
     jump_bitmask: 0b00000000000000000000000000000010
+
+    tod_processing:
+      mapmaker: "bin"
+      jump_detection:
+        enabled: false
+        from_iter: 1
+
+      abs_gain:
+        enabled: true
+        from_iter: 2
+        # calibrate_against: orbital_dipole # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
+        calibrate_against: sky # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
+        downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+
+      rel_gain:
+        enabled: true
+        from_iter: 2
+        calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
+        downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+
+      temporal_gain:
+        enabled: false
+        from_iter: 2
+        calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
+        downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+
+      corr_noise:
+        enabled: True
+        from_iter: 1
+        sample_psd_params: True     # Resample the noise-model parameters (needs corr_noise.enabled).
+        sample_sigma0: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
+        nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
+        onlymono: False               # Model the correlated noise as only the per-scan offset.
+        sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
+        psd_fit_nu_min: 0.02          # Min frequency (Hz) for noise-PSD parameter fitting.
+        psd_fit_nu_max: 10.0          # Max frequency (Hz) for noise-PSD parameter fitting.
+        psd_bin: true                 # Fit every Fourier mode (False) or a mode-weighted binned PSD.
+        sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
+        cg:
+          max_iter: 50               # Max CG iterations; 0 -> skip CG and use the stationary fallback.
+          err_tol: 1.0e-5            # Correlated-noise CG convergence tolerance.
+
     bands:
       SO_LAT_i1ws0_f090:
         enabled: true
@@ -201,9 +199,10 @@ experiments:
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
           ? !include "detectors/detectors_i1ws0_f090.yml"
-        abs_gain:
-          calibrate_against: "sky"
-        rel_gain:
-          calibrate_against: "sky"
-        temporal_gain:
-          calibrate_against: "sky"
+        tod_processing:
+          abs_gain:
+            calibrate_against: "sky"
+          rel_gain:
+            calibrate_against: "sky"
+          temporal_gain:
+            calibrate_against: "sky"

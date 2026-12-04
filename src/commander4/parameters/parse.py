@@ -154,11 +154,11 @@ def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
     return _build_tree(root, path, loader, where, included_by + (parameter_file,))
 
 
-def _merge(old: dict, new: dict) -> None:
+def merge(old: dict, new: dict) -> None:
     """Put the values of `new` into `old`, key by key through nested blocks."""
     for key, value in new.items():
         if isinstance(value, dict) and isinstance(old.get(key), dict):
-            _merge(old[key], value)
+            merge(old[key], value)
         else:
             old[key] = value
 
@@ -211,7 +211,7 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
         else:
             value = _build_tree(value_node, path + (key,), loader, where, included_by)
         if isinstance(value, dict) and isinstance(included.get(key), dict):
-            _merge(included[key], value)  # Local beats included, key by key.
+            merge(included[key], value)  # Local beats included, key by key.
             value = included[key]
         block[key] = value
         where[path + (key,)] = f"{os.path.basename(loader.name)}:{line}"
@@ -227,17 +227,17 @@ def _drop_disabled(block: dict) -> None:
             _drop_disabled(value)
 
 
-def load_params(parameter_file: str) -> tuple[Bunch, dict, str]:
-    """Load one YAML parameter file and the files it includes.
+def load_params(parameter_file: str) -> tuple[dict, dict]:
+    """Read a parameter file and the files it includes.
 
     Args:
-        parameter_file: Path to the run's parameter file.
+        parameter_file: Path of the run's parameter file.
 
     Returns:
-        The parameter ``Bunch``, the same tree as nested dicts, and that tree as YAML text.
+        The parameter tree exactly as written (nested dicts), and `where`, which maps the path of
+        every key (a tuple of names) to the "file:line" that set it.
     """
-    params_dict = _read_file(parameter_file, (), {})
-    _drop_disabled(params_dict)
-    resolved_yaml = yaml.dump(params_dict, sort_keys=False)
-    params = params_from_dict(params_dict)
-    return params, params_dict, resolved_yaml
+    where: dict[tuple, str] = {}
+    tree = _read_file(parameter_file, (), where)
+    _drop_disabled(tree)
+    return tree, where

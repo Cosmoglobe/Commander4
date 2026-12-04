@@ -112,13 +112,15 @@ def test_the_white_model_starts_from_the_file_sigma0_and_refuses_correlated_nois
     """The files hold (gain, sigma0, fknee, alpha); the white model keeps sigma0 only. Without a
     correlated-noise spectrum, nothing would constrain n_corr."""
     det = SimpleNamespace(det_idx_fullband=0, init_scalars=np.array([2.0, 3.0, 0.1, -1.5]))
-    band = SimpleNamespace(nscans=1, ndet=1, band_name="BAND", noise_model=NoisePSDWhite(),
+    band = SimpleNamespace(nscans=1, ndet=1, experiment_name="EXP", band_name="BAND",
+                           noise_model=NoisePSDWhite(),
                            iter_detector_scans=lambda: iter([(0, det)]))
-    noise = Noise(band, Bunch(tod_processing=Bunch()), Bunch(), MPI.COMM_SELF, 1)
+    noise = Noise(band, Bunch(), Bunch(), MPI.COMM_SELF, 1)
     np.testing.assert_array_equal(noise.noise_params, [[[3.0]]])
+    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(tod_processing=Bunch(
+        corr_noise=Bunch(enabled=True)))))))
     with pytest.raises(ValueError, match="corr_noise.enabled"):
-        Noise(band, Bunch(tod_processing=Bunch(corr_noise=Bunch(enabled=True))), Bunch(),
-              MPI.COMM_SELF, 1)
+        Noise(band, params, Bunch(), MPI.COMM_SELF, 1)
 
 
 def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
@@ -443,9 +445,9 @@ class TestNoisePSD2Oof:
     def test_fit_range_from_the_parameter_file_sets_every_sampled_window(self):
         """The shared fit limits must reach all four sampled parameters, not just fknee/alpha."""
         m = NoisePSD2Oof()
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch()))),
-                       tod_processing=Bunch(corr_noise=Bunch(
-                           enabled=True, psd_fit_nu_min=0.5, psd_fit_nu_max=4.0)))
+        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(
+            tod_processing=Bunch(corr_noise=Bunch(
+                enabled=True, psd_fit_nu_min=0.5, psd_fit_nu_max=4.0)))))))
         m.apply_param_file(params, "EXP", "B")
         np.testing.assert_array_equal(m.nu_fit[1:], np.tile([0.5, 4.0], (4, 1)))
         assert np.all(np.isnan(m.nu_fit[0]))   # the sigma0 row is left alone
@@ -605,11 +607,12 @@ class TestSampleCorrelatedNoise:
     @pytest.mark.parametrize("psd_bin", [False, True])
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch()))),
-                       tod_processing=Bunch(corr_noise=Bunch(
-                           enabled=True, sample_psd_params=True, sample_sigma0=False,
-                           psd_bin=psd_bin, psd_fit_nu_min=1.0, psd_fit_nu_max=2.0)))
-        config = make_step(Noise, settings=params.tod_processing).cfg
+        tod_processing = Bunch(corr_noise=Bunch(
+            enabled=True, sample_psd_params=True, sample_sigma0=False,
+            psd_bin=psd_bin, psd_fit_nu_min=1.0, psd_fit_nu_max=2.0))
+        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(
+            tod_processing=tod_processing)))))
+        config = make_step(Noise, settings=tod_processing).cfg
         model = NoisePSDOof()
         model.apply_param_file(params, "EXP", "B")
         tod = np.random.default_rng(4).normal(size=4096)

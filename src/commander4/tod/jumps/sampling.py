@@ -39,7 +39,7 @@ class Jumps(TODStep):
     Attributes:
         cfg: The `tod_processing.jump_detection` settings: whether and from which iteration jumps
             are detected, and the number of samples on each side of a jump its offset is measured
-            from (`window`); plus the experiment's `jump_bitmask`, the flag bits that mark a jump.
+            from (`window`); plus the band's `jump_bitmask`, the flag bits that mark a jump.
         write_events: Whether the chain file gets the jumps themselves, as optional debug output
             (`output.chains.include.jump_events`). The number of jumps per detector-scan is always
             written while detection is on (c4-plot-chain shows it).
@@ -47,15 +47,15 @@ class Jumps(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        self.cfg = read_settings(params, "jump_detection", ("tod_processing",),
+        band_scope = (f"experiments.{experiment_data.experiment_name}.bands."
+                      f"{experiment_data.band_name}")
+        self.cfg = read_settings(params, "jump_detection", (f"{band_scope}.tod_processing",),
                                  {"enabled": False, "from_iter": 1, "window": 10})
         if not self.cfg.enabled:
             return
-        self.cfg.jump_bitmask = resolve_param(params, "jump_bitmask",
-                                              (f"experiments.{experiment_data.experiment_name}",),
-                                              default=None)
+        self.cfg.jump_bitmask = resolve_param(params, "jump_bitmask", (band_scope,), default=None)
         if self.cfg.jump_bitmask is None or self.cfg.jump_bitmask < 1:
-            raise ValueError("Jump detection is enabled, but the experiment has no jump_bitmask.")
+            raise ValueError("Jump detection is enabled, but the band has no jump_bitmask.")
 
         self.events = empty_jump_grid(experiment_data.nscans, experiment_data.ndet)
         self.write_events = bool(getattr(params.output.chains.include, "jump_events", False))

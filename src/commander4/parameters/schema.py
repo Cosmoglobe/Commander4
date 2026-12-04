@@ -1,14 +1,6 @@
-"""Top-level shape of a Commander4 parameter file, and the quantities derived from it.
+"""Which bands and polbands run, and lookups of single settings in the parameter tree.
 
-A parameter file is seven blocks, each named after the part of the program that reads it:
-
-    gibbs           how long the chain runs
-    resources       thread counts (the MPI task counts follow from the enabled bands)
-    output          where everything is written, and what
-    components      the sky model (shared: compsep samples it, TOD processing consumes it)
-    experiments     the instrument and its data
-    tod_processing  what the TOD side does to that data
-    compsep         what the component-separation side does with the resulting maps
+The blocks of the parameter file are described in the registry (`parameters/spec/`).
 """
 
 import copy
@@ -25,11 +17,6 @@ logger = logging.getLogger(__name__)
 # handles separately. An IQU band gives two polbands (a band in one polarization), and each
 # CompSep rank works on one polband.
 SPLIT_POLS = {"I": ("I",), "QU": ("QU",), "IQU": ("I", "QU")}
-
-# The legal top-level entries in the YAML parameter file. Explicitly stating them allows us to
-# catch misspelled entries
-TOP_LEVEL_BLOCKS = ("gibbs", "resources", "output", "components", "experiments", "tod_processing",
-                    "compsep")
 
 # Variable used to identify lack of default. Not using "None" because its a common default.
 NO_DEFAULT = object()
@@ -116,8 +103,8 @@ def resolve_param(params: Bunch, key: str, scopes: Sequence[str], default: Any =
     """The value of `key`, taken from the first of `scopes` that defines it.
 
     `scopes` are dotted paths into `params`, most specific first, for example
-    `(f"experiments.{exp}.bands.{band}", f"experiments.{exp}", "tod_processing")`. The scope ""
-    is `params` itself. A scope that sets `0` or `false` still answers.
+    `(f"experiments.{exp}.bands.{band}",)`. The scope "" is `params` itself. A scope that sets `0`
+    or `false` still answers.
 
     Args:
         default: Returned when no scope defines `key`. Without it, that raises `ValueError`.
@@ -170,9 +157,9 @@ def read_settings(params: Bunch, name: str, scopes: Sequence[str],
 
     The sibling of `resolve_param` for a whole block of settings. `scopes` are dotted paths into
     `params`, most specific first, and each setting comes from the most specific scope whose `name`
-    block sets it, so a band can override single settings of a global block::
+    block sets it::
 
-        read_settings(params, "abs_gain", (f"experiments.{exp}.bands.{band}", "tod_processing"),
+        read_settings(params, "abs_gain", (f"experiments.{exp}.bands.{band}.tod_processing",),
                       {"enabled": False, "from_iter": 1, ...})
 
     A scope that does not exist sets nothing. Every setting must have a default, so a misspelled
@@ -240,19 +227,11 @@ def resolve_band_lmax(params: Bunch, band_name: str, experiment: str | None, nsi
         nside: The band's map resolution, i.e. its `eval_nside`.
     """
     if experiment is None:
-        scopes = (f"compsep.bands.{band_name}",)
+        scope = f"compsep.bands.{band_name}"
     else:
-        scopes = (f"experiments.{experiment}.bands.{band_name}", f"experiments.{experiment}")
-    lmax = resolve_param(params, "lmax", scopes, default=None)
+        scope = f"experiments.{experiment}.bands.{band_name}"
+    lmax = resolve_param(params, "lmax", (scope,), default=None)
     return 3*nside - 1 if lmax is None else int(lmax)
-
-
-def validate_param_schema(params_dict: dict) -> None:
-    """Reject any top-level key outside `TOP_LEVEL_BLOCKS`."""
-    unknown = sorted(set(params_dict) - set(TOP_LEVEL_BLOCKS))
-    if unknown:
-        raise ValueError(f"Unknown top-level parameter block(s) {unknown}. The valid blocks are "
-                         f"{list(TOP_LEVEL_BLOCKS)}.")
 
 
 # The three method-specific sections a sampling group can live in. Compsep exists to run these, so

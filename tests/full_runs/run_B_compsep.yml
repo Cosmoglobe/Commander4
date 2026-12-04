@@ -37,7 +37,6 @@ output:
       chisq_map: true
       compsep_residual_maps: true
 
-tod_processing: {}
 
 compsep:
   enabled: true

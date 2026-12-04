@@ -20,6 +20,7 @@ from commander4.file_io.experiments.base_reader import UNPOLARIZED_POLEFF_CUTOFF
 from commander4.file_io.experiments.planck_hfi import PlanckHFIReader
 from commander4.file_io.tod_reader import read_tods_from_file
 from commander4.parameters.parse import params_from_dict
+from commander4.parameters.resolve import apply_levels
 from commander4.tod.view import TODView
 from simgen.writers import write_scan_file
 
@@ -56,13 +57,13 @@ def hfi_inputs(tmp_path: Path) -> Bunch:
         handle["353-3b/polEff"] = [92.0]
     filelist = tmp_path / "filelist.txt"
     filelist.write_text(f'1\n42 "{scan_path}" 1 0 0\n')
-    params = params_from_dict({"experiments": {"HFI": {
+    params = params_from_dict(apply_levels({"experiments": {"HFI": {
         "experiment_id": "planck_hfi", "instrument_file": str(instrument_path),
         "bad_data_bitmask": 515,
         "bands": {"Band": {"filelist": str(filelist), "eval_nside": 1, "freq": 353.0,
                            "fwhm": 4.9, "polarization": "IQU",
                            "detectors": {name: {} for name in det_names}}},
-    }}, "tod_processing": {}})
+    }}}))
     return params
 
 
@@ -76,7 +77,7 @@ def test_instrument_percentages_follow_detector_names_into_sky_projection(
     result = read_tods_from_file(MPI.COMM_SELF, params, experiment, band)
     result.pixel_domain = PixelDomain(MPI.COMM_SELF, result.nside, "full")
 
-    assert result.instrument_filepath == experiment.instrument_file
+    assert result.instrument_filepath == experiment.bands.Band.instrument_file
     assert result.nscans == 1
     assert result.ndet == 3
     detectors = result.scans[0].detectors
@@ -100,7 +101,7 @@ def test_efficiency_just_above_the_cutoff_is_kept_as_measured(
     """Only detectors below the cutoff are zeroed; the value itself is never rounded or rescaled."""
     params = hfi_inputs
     experiment = params.experiments.HFI
-    with h5py.File(experiment.instrument_file, "a") as handle:
+    with h5py.File(experiment.bands.Band.instrument_file, "a") as handle:
         del handle["353-1/polEff"]
         handle["353-1/polEff"] = [100 * UNPOLARIZED_POLEFF_CUTOFF + 1.0]
 
@@ -139,7 +140,7 @@ def test_missing_instrument_efficiency_is_not_assumed_to_be_unity(
 ) -> None:
     params = hfi_inputs
     experiment = params.experiments.HFI
-    with h5py.File(experiment.instrument_file, "a") as handle:
+    with h5py.File(experiment.bands.Band.instrument_file, "a") as handle:
         del handle["353-1/polEff"]
 
     with pytest.raises(KeyError, match="polEff"):
@@ -157,7 +158,7 @@ def test_two_rank_reader_broadcasts_efficiencies_from_an_empty_master(
     instrument_opens = []
 
     def checked_open(filename: str, *args, **kwargs):
-        if str(filename) == experiment.instrument_file:
+        if str(filename) == experiment.bands.Band.instrument_file:
             assert comm.rank == 0
             instrument_opens.append(filename)
         return original_open(filename, *args, **kwargs)

@@ -19,6 +19,7 @@ from commander4.compression.huffman_encoding import (build_huffman_tree, huffman
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.file_io.experiments.base_reader import find_good_fourier_size
 from commander4.parameters.parse import params_from_dict
+from commander4.parameters.resolve import apply_levels
 from commander4.parameters.schema import enabled_tod_bands
 from simgen.writers import write_filelist, write_scan_file
 
@@ -55,14 +56,16 @@ def write_scan(directory: Path, scan_id: int, tods: dict[str, np.ndarray],
 
 def make_params(directory: Path, paths: list[str], det_names: list[str],
                 **experiment_keys) -> Bunch:
-    """Parameter file with one `general` band reading ``paths`` (scan IDs 1, 2, ...)."""
+    """Parameter file with one `general` band reading ``paths`` (scan IDs 1, 2, ...).
+
+    `experiment_keys` are written on the experiment, and reach the band as in a run.
+    """
     write_filelist(str(directory / "filelist.txt"), list(enumerate(paths, start=1)))
-    return params_from_dict({"experiments": {"Exp": {
+    return params_from_dict(apply_levels({"experiments": {"Exp": {
         "experiment_id": "general", "bad_data_bitmask": 6111232, **experiment_keys,
         "bands": {"Band": {"filelist": str(directory / "filelist.txt"), "eval_nside": 1,
                            "freq": 100.0, "fwhm": 10.0, "polarization": "IQU",
-                           "detectors": {name: {} for name in det_names}}}}},
-        "tod_processing": {}})
+                           "detectors": {name: {} for name in det_names}}}}}}))
 
 
 def read(params: Bunch, comm: MPI.Comm = MPI.COMM_SELF) -> DetectorGroupTOD:

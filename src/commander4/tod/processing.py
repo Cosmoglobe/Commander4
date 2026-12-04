@@ -72,7 +72,8 @@ def init_tod_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart) \
     # If we're using sparse maps we here pre-calculate the global->local pixel hash table. This
     # table needs only the pixels hit, so it can be calculated prior to the main Gibbs loop.
     sparse_maps = resolve_param(params, "sparse_maps",
-                                (f"experiments.{experiment_data.experiment_name}",),
+                                (f"experiments.{experiment_data.experiment_name}.bands."
+                                 f"{experiment_data.band_name}",),
                                 default=True, legal_types=bool)
     experiment_data.pixel_domain = PixelDomain.from_view(
         TODView(experiment_data, tod_samples_by_chain[1]), band_comm,

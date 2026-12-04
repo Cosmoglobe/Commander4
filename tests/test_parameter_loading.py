@@ -27,13 +27,11 @@ def test_load_params_resolves_includes_relative_to_their_own_main_file(tmp_path)
         "included:\n  ? !include included.yml\n", encoding="utf-8",
     )
 
-    first_params, first_dict, first_yaml = load_params(str(first_dir / "params.yml"))
-    second_params, second_dict, second_yaml = load_params(str(second_dir / "params.yml"))
+    first, _ = load_params(str(first_dir / "params.yml"))
+    second, _ = load_params(str(second_dir / "params.yml"))
 
-    assert first_params.included.name == "first"
-    assert second_params.included.name == "second"
-    assert yaml.safe_load(first_yaml) == first_dict
-    assert yaml.safe_load(second_yaml) == second_dict
+    assert first["included"]["name"] == "first"
+    assert second["included"]["name"] == "second"
 
 
 def test_include_adds_its_keys_at_its_place_in_the_block(tmp_path) -> None:
@@ -51,11 +49,15 @@ def test_include_adds_its_keys_at_its_place_in_the_block(tmp_path) -> None:
         encoding="utf-8",
     )
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, where = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"Haslam": {"freq": 0.408}, "WMAPKa": {"freq": 33.0},
                                      "Planck857GHz": {"freq": 857.0}, "LFI30": {"freq": 28.4}}}
     assert list(params_dict["bands"]) == ["Haslam", "WMAPKa", "Planck857GHz", "LFI30"]
+    # `where` names the file and line that set each key.
+    assert where[("bands", "Planck857GHz", "freq")] == "params.yml:6"
+    assert where[("bands", "WMAPKa", "freq")] == "wmap.yml:2"
+    assert where[("bands", "LFI30")] == "lfi.yml:2"
 
 
 @pytest.mark.parametrize("local_first", [True, False])
@@ -79,7 +81,7 @@ def test_a_local_key_beats_an_included_one_wherever_the_include_stands(tmp_path,
         encoding="utf-8",
     )
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     hfi = params_dict["experiments"]["PlanckHFI"]
     assert hfi["bands"] == {"Planck100GHz": {"freq": 100.0, "fwhm": 10.0},
@@ -118,7 +120,7 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         encoding="utf-8",
     )
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"WMAPQ": {"freq": 41.0}, "Planck857GHz": {"freq": 857.0}}}
 
@@ -133,7 +135,7 @@ def test_nested_includes_resolve_relative_to_their_own_file(tmp_path) -> None:
     )
     (tmp_path / "params.yml").write_text('band:\n  ? !include "sub/band.yml"\n', encoding="utf-8")
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"band": {"freq": 30.0, "detectors": {"det_1": {"gain": 1.0}}}}
 
@@ -150,7 +152,7 @@ def test_include_paths_expand_home_and_environment_variables(tmp_path, monkeypat
         encoding="utf-8",
     )
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"WMAPKa": {"freq": 33.0}, "LFI30": {"freq": 28.4}}}
 
@@ -177,7 +179,7 @@ def test_numbers_with_an_exponent_are_read_as_numbers(tmp_path) -> None:
         "a: 1e6\nb: 1e-6\nc: 1.0e4\nd: 2.5E+3\ndetector: 100-1a\nversion: '1e6'\n",
         encoding="utf-8")
 
-    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"a": 1e6, "b": 1e-6, "c": 1e4, "d": 2.5e3, "detector": "100-1a",
                            "version": "1e6"}
