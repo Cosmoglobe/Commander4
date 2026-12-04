@@ -39,7 +39,6 @@ output:
 
 
 compsep:
-  enabled: true
   double_precision: true
   # Wide on purpose: the per-pixel solution is stored as alms up to 3*nside - 1, a round trip that
   # is poor near that limit. At 360 arcmin the intensity bands give reduced chi^2
@@ -47,12 +46,10 @@ compsep:
   common_res_fwhm: 660.0
   per_pixel_sampling_groups:
     all_amps:
-      enabled: true
       comps: "all"
       bands: "all"
   mcmc_sampling_groups:
     dust_beta:
-      enabled: true
       sample:
         dust:
           beta: {proposal_sigma: 0.02, bounds: [1.0, 2.5]}
@@ -63,7 +60,6 @@ compsep:
   bands:
     Band030:
       get_from: "file"
-      enabled: true
       eval_nside: 16
       signal_map:
         path: "sim_maps/Band030_map.fits"
@@ -78,7 +74,6 @@ compsep:
       units: "uK_RJ"
     Band100:
       get_from: "file"
-      enabled: true
       eval_nside: 16
       signal_map:
         path: "sim_maps/Band100_map.fits"
@@ -94,7 +89,6 @@ compsep:
     # simgen's nside-16 copy of Band353: the per-pixel solver needs one nside for all bands.
     Band353:
       get_from: "file"
-      enabled: true
       eval_nside: 16
       signal_map:
         path: "sim_maps/Band353_16_map.fits"
@@ -113,14 +107,12 @@ compsep:
 # cannot separate three polarized components, and the QU fit then fails (reduced chi^2 ~60).
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "I"
       lmax: 47
       Cl_prior_amplitude: null
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -131,7 +123,6 @@ components:
       nu_ref: 353
       units: "uK_RJ"
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"

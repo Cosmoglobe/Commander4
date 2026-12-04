@@ -12,6 +12,8 @@ from pixell.bunch import Bunch
 
 import numpy as np
 
+from commander4.parameters.parse import load_params, params_from_dict
+from commander4.parameters.resolve import resolve_params
 from commander4.tod.noise.psd import NoisePSDOof
 from commander4.tod.noise.sampling import Noise
 from tod_step_fakes import make_step
@@ -19,23 +21,19 @@ from commander4.parameters.schema import (compsep_enabled, enabled_compsep_polba
                                      enabled_tod_bands, resolve_param, resolve_band_lmax)
 
 
-def _band(band_weight=1, enabled=True, **kw):
-    return Bunch(enabled=enabled, band_weight=band_weight, **kw)
-
-
 def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=True, **compsep_kw):
-    """A minimal params Bunch: one enabled experiment, plus whatever compsep config is asked for.
+    """A minimal params Bunch: one experiment, plus whatever compsep config is asked for.
 
-    `groups` adds one enabled CG sampling group, since compsep ranks are only allocated when there
-    is something to sample. Pass `groups=False` for the "nothing enabled" case.
+    `groups` adds one CG sampling group, since compsep ranks are only allocated when there is
+    something to sample. Pass `groups=False` for a run without any.
     """
-    compsep = Bunch(bands=Bunch({name: Bunch(enabled=en, polarization=pol)
-                                 for name, pol, en in compsep_bands}), **compsep_kw)
+    compsep = Bunch(bands=Bunch({name: Bunch(polarization=pol) for name, pol in compsep_bands}),
+                    **compsep_kw)
     if groups:
-        compsep.cg_sampling_groups = Bunch(amps=Bunch(enabled=True))
+        compsep.cg_sampling_groups = Bunch(amps=Bunch())
     return Bunch(
-        experiments=Bunch(EXP=Bunch(enabled=True, bands=Bunch(
-            {name: _band(n) for name, n in tod_bands}))),
+        experiments=Bunch(EXP=Bunch(bands=Bunch(
+            {name: Bunch(band_weight=weight) for name, weight in tod_bands}))),
         compsep=compsep,
     )
 
@@ -59,53 +57,44 @@ def test_double_precision_accepts_booleans_and_may_be_omitted():
 # --------------------------------------------------------------------------------------
 # Derived MPI task counts
 # --------------------------------------------------------------------------------------
-def test_disabled_bands_and_experiments_contribute_nothing():
-    params = _params(compsep_bands=(("BandA", "IQU", True), ("BandB", "IQU", False)))
-    params.experiments.EXP.bands.BandB.enabled = False
-    assert (len(enabled_tod_bands(params)), len(enabled_compsep_polbands(params))) == (1, 2)
+def test_a_disabled_band_contributes_nothing(tmp_path):
+    """`<name>: !disable` leaves a band out, also when its block is still written below the key."""
+    (tmp_path / "params.yml").write_text(
+        "experiments:\n"
+        "  EXP:\n"
+        "    bands:\n"
+        "      BandA: {freq: 30.0}\n"
+        "      BandB: !disable\n"
+        "        freq: 44.0\n"
+        "compsep:\n"
+        "  cg_sampling_groups: {amps: {}}\n"
+        "  bands:\n"
+        "    BandA: {get_from: EXP, polarization: IQU}\n"
+        "    BandB: !disable\n")
+    params = params_from_dict(resolve_params(*load_params(str(tmp_path / "params.yml"))))
 
-    params.experiments.EXP.enabled = False
-    assert enabled_tod_bands(params) == ()
+    assert [band.band_name for band in enabled_tod_bands(params)] == ["BandA"]
+    assert len(enabled_compsep_polbands(params)) == 2
 
 
-def test_tod_only_mode_allocates_no_compsep_ranks():
-    """`compsep.enabled: false` is how TOD-only runs are spelled now that the counts are derived."""
-    bands = (("BandA", "IQU", True), ("BandB", "IQU", True))
-    assert len(enabled_compsep_polbands(_params(compsep_bands=bands))) == 4
-    assert enabled_compsep_polbands(_params(compsep_bands=bands, enabled=False)) == ()
-    assert compsep_enabled(_params(compsep_bands=bands)) is True       # defaults to on
-    assert compsep_enabled(_params(compsep_bands=bands, enabled=False)) is False
-
-
-def test_no_enabled_sampling_group_allocates_no_compsep_ranks():
-    """Compsep ranks exist to run sampling groups; with none enabled they would sample nothing.
+def test_without_a_sampling_group_the_run_is_tod_only():
+    """Compsep ranks exist to run sampling groups; without one they would sample nothing.
 
     Allocating them anyway reserves nodes and memory just to forward maps and evaluate a
     chi-squared, when TOD-only reaches the same fixed sky model on its own.
     """
-    bands = (("BandA", "IQU", True), ("BandB", "IQU", True))
+    bands = (("BandA", "IQU"), ("BandB", "IQU"))
+    assert compsep_enabled(_params(compsep_bands=bands)) is True
     assert len(enabled_compsep_polbands(_params(compsep_bands=bands))) == 4
-
-    assert enabled_compsep_polbands(_params(compsep_bands=bands, groups=False)) == ()
     assert compsep_enabled(_params(compsep_bands=bands, groups=False)) is False
+    assert enabled_compsep_polbands(_params(compsep_bands=bands, groups=False)) == ()
 
-    # A group present but switched off counts as none enabled.
+    # An empty section holds no group; an MCMC group alone is enough, also written empty.
     params = _params(compsep_bands=bands, groups=False)
-    params.compsep.mcmc_sampling_groups = Bunch(specind=Bunch(enabled=False))
+    params.compsep.cg_sampling_groups = Bunch()
     assert compsep_enabled(params) is False
-    params.compsep.mcmc_sampling_groups.specind.enabled = True
+    params.compsep.mcmc_sampling_groups = Bunch(specind=None)
     assert compsep_enabled(params) is True
-
-
-def test_a_sampling_group_with_compsep_switched_off_is_refused():
-    """`compsep.enabled: false` plus an enabled group is contradictory, and must not run silently."""
-    import commander4.diagnostics.log  # noqa: F401  -- registers the SUMMARY/VERBOSE levels.
-    from commander4.mpi.setup import init_mpi
-
-    params = _params(compsep_bands=(("BandA", "IQU", True),), enabled=False)
-    params.resources = Bunch(tod=Bunch(num_threads=1), compsep=Bunch(num_threads=1))
-    with pytest.raises(RuntimeError, match="compsep.enabled' is false"):
-        init_mpi(params)
 
 
 def test_the_wrong_task_count_error_names_every_term():
@@ -113,7 +102,7 @@ def test_the_wrong_task_count_error_names_every_term():
     import commander4.diagnostics.log  # noqa: F401  -- registers the SUMMARY/VERBOSE levels.
     from commander4.mpi.setup import init_mpi
 
-    params = _params(compsep_bands=(("BandA", "IQU", True),))
+    params = _params(compsep_bands=(("BandA", "IQU"),))
     params.resources = Bunch(tod=Bunch(num_threads=1), compsep=Bunch(num_threads=1))
     with pytest.raises(RuntimeError, match=r"needs at least 4 = 2 TOD \+ 2 CompSep MPI tasks"):
         init_mpi(params)

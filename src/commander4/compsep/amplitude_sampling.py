@@ -36,8 +36,7 @@ class AmplitudeGroup:
     solver_comm: MPI.Comm | None         # This rank's solve; MPI.COMM_NULL if it does not solve.
 
     # The settings of a group in `compsep.cg_sampling_groups`.
-    CG_DEFAULTS = {"enabled": True,
-                   "comps": None,                            # Component names; None/"all" -> all.
+    CG_DEFAULTS = {"comps": None,                            # Component names; None/"all" -> all.
                    "bands": None,                            # Band names; None/"all" -> all.
                    "optimize": False,                        # The posterior maximum, not a draw.
                    "max_iter": 200,                          # CG iterations of the I solve,
@@ -45,8 +44,7 @@ class AmplitudeGroup:
                    "err_tol": 1.0e-8,                        # Stop at this `DistributedCG.err`.
                    "preconditioner": "JointPreconditioner"}  # A class in preconditioners.py.
     # The settings of a group in `compsep.per_pixel_sampling_groups`.
-    PER_PIXEL_DEFAULTS = {"enabled": True,
-                          "comps": None,                     # Component names; None/"all" -> all.
+    PER_PIXEL_DEFAULTS = {"comps": None,                     # Component names; None/"all" -> all.
                           "bands": None}                     # Band names; None/"all" -> all.
 
     @classmethod
@@ -61,10 +59,8 @@ class AmplitudeGroup:
         solver = "CG" if section == "cg_sampling_groups" else "per_pixel"
         cfg = read_settings(params, name, (f"compsep.{section}",),
                             cls.CG_DEFAULTS if solver == "CG" else cls.PER_PIXEL_DEFAULTS)
-        comp_names = [comp for comp in params.components if params.components[comp].enabled]
-        band_names = [band for band in params.compsep.bands if params.compsep.bands[band].enabled]
-        cfg.comps = names_or_all(cfg.comps, comp_names, f"{section}.{name}.comps")
-        cfg.bands = names_or_all(cfg.bands, band_names, f"{section}.{name}.bands")
+        cfg.comps = names_or_all(cfg.comps, list(params.components), f"{section}.{name}.comps")
+        cfg.bands = names_or_all(cfg.bands, list(params.compsep.bands), f"{section}.{name}.bands")
         if solver == "per_pixel":
             # The per-pixel solver fits component maps pixel by pixel, so it has no model of point
             # sources.

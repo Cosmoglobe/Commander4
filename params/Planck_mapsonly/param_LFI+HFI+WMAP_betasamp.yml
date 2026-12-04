@@ -60,7 +60,6 @@ compsep:
   # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       optimize: false
       max_iter: 100
       max_iter_pol: 100
@@ -75,7 +74,6 @@ compsep:
   # both the indices and all amplitudes. `numstep` MH steps are taken per Gibbs sweep.
   mcmc_sampling_groups:
     sample_spectral_indices:
-      enabled: true
       # The components the group samples, and the parameter of each. `proposal_sigma` is the
       # step length in beta. `bounds` are hard limits (a proposal outside is rejected).
       # `prior_mean` and `prior_rms` are an optional Gaussian prior (omit both for a flat prior).
@@ -100,7 +98,6 @@ compsep:
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -129,7 +126,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -137,7 +133,6 @@ components:
       lmax: 2048
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -148,7 +143,6 @@ components:
       lmax: 4096
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -157,8 +151,7 @@ components:
       nu_ref: 30
       lmax: 1024
 
-  ff:
-    enabled: false
+  ff: !disable
     component_class: "FreeFree"
     params:
       polarization: "I"

@@ -1,5 +1,4 @@
 WMAPKa:
-  enabled: true
   get_from: "file"
   eval_nside: 512
   signal_map:
@@ -15,7 +14,6 @@ WMAPKa:
   units: "mK_CMB"
 
 WMAPQ1:
-  enabled: true
   get_from: "file"
   eval_nside: 512
   signal_map:
@@ -31,7 +29,6 @@ WMAPQ1:
   units: "mK_CMB"
 
 WMAPQ2:
-  enabled: true
   get_from: "file"
   eval_nside: 512
   signal_map:
@@ -47,7 +44,6 @@ WMAPQ2:
   units: "mK_CMB"
 
 WMAPV1:
-  enabled: true
   get_from: "file"
   eval_nside: 512
   signal_map:
@@ -63,7 +59,6 @@ WMAPV1:
   units: "mK_CMB"
 
 WMAPV2:
-  enabled: true
   get_from: "file"
   eval_nside: 512
   signal_map:

@@ -30,24 +30,21 @@ def _valid_params() -> dict:
         },
         "components": {
             "CMB": {
-                "enabled": True,
                 "component_class": "CMB",
                 "params": {"polarization": "I"},
             },
         },
         "experiments": {
             "Example": {
-                "enabled": True,
                 "experiment_id": "general",
                 "bands": {
                     "Band": {
-                        "enabled": True,
                         "detectors": {"detector": {}},
                     },
                 },
             },
         },
-        "compsep": {"enabled": False},
+        "compsep": {},
     }
 
 
@@ -62,22 +59,20 @@ def _thread_suggestion_params(num_threads: int | list[int] = 4) -> Bunch:
     params["resources"]["compsep"]["num_threads"] = num_threads
     params["experiments"]["Example"]["bands"] = {
         "Low": {
-            "enabled": True,
             "eval_nside": 128,
             "detectors": {"detector": {}},
         },
         "High": {
-            "enabled": True,
             "eval_nside": 1024,
             "detectors": {"detector": {}},
         },
     }
     params["compsep"] = {
         "bands": {
-            "Low": {"enabled": True, "polarization": "IQU", "get_from": "Example"},
-            "High": {"enabled": True, "polarization": "I", "get_from": "Example"},
+            "Low": {"polarization": "IQU", "get_from": "Example"},
+            "High": {"polarization": "I", "get_from": "Example"},
         },
-        "cg_sampling_groups": {"amplitudes": {"enabled": True}},
+        "cg_sampling_groups": {"amplitudes": {}},
     }
     return params_from_dict(params)
 
@@ -85,9 +80,8 @@ def _thread_suggestion_params(num_threads: int | list[int] = 4) -> Bunch:
 def test_valid_file_reports_task_count_and_sampling_groups(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "enabled": True,
-        "bands": {"Band": {"enabled": True, "polarization": "I"}},
-        "cg_sampling_groups": {"amplitudes": {"enabled": True}},
+        "bands": {"Band": {"polarization": "I"}},
+        "cg_sampling_groups": {"amplitudes": {}},
     }
 
     task_summary, groups = validate_parameter_file(_write_params(tmp_path, params))
@@ -105,7 +99,7 @@ def test_command_prints_a_submission_ready_summary(tmp_path, monkeypatch, capsys
     output = capsys.readouterr().out
     assert f"Valid parameter file: {parameter_file}" in output
     assert "MPI tasks: at least 1 = 1 TOD + 0 CompSep" in output
-    assert "Enabled sampling groups: none" in output
+    assert "Sampling groups: none" in output
 
 
 def test_sht_work_uses_power_law_floor_and_spin_factor() -> None:
@@ -153,9 +147,9 @@ def test_command_prints_thread_suggestion(tmp_path, monkeypatch, capsys) -> None
     params["experiments"]["Example"]["bands"]["Band"]["eval_nside"] = 512
     params["compsep"] = {
         "bands": {
-            "Band": {"enabled": True, "polarization": "IQU", "get_from": "Example"},
+            "Band": {"polarization": "IQU", "get_from": "Example"},
         },
-        "cg_sampling_groups": {"amplitudes": {"enabled": True}},
+        "cg_sampling_groups": {"amplitudes": {}},
     }
     parameter_file = _write_params(tmp_path, params)
     monkeypatch.setattr(
@@ -222,8 +216,7 @@ def test_unknown_reader_is_rejected_before_data_access(tmp_path) -> None:
 def test_sampling_group_unknown_keys_are_rejected(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "enabled": True,
-        "bands": {"Band": {"enabled": True, "polarization": "I"}},
+        "bands": {"Band": {"polarization": "I"}},
         "cg_sampling_groups": {"amplitudes": {"not_a_setting": 1}},
     }
 
@@ -268,9 +261,19 @@ def test_path_checks_are_optional_and_resolve_relative_to_parameter_file(tmp_pat
     validate_parameter_file(parameter_file, check_paths=True)
 
 
-def test_a_file_with_no_enabled_work_is_rejected(tmp_path) -> None:
+def test_a_file_without_work_is_rejected(tmp_path) -> None:
     params = _valid_params()
-    params["experiments"]["Example"]["enabled"] = False
+    params["experiments"]["Example"]["bands"] = {"Band": "!disable"}
+    text = yaml.safe_dump(params, sort_keys=False).replace("'!disable'", "!disable")
+    (tmp_path / "params.yml").write_text(text, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="enables no TOD bands or CompSep polbands"):
+    with pytest.raises(ValueError, match="has no TOD bands or CompSep polbands"):
+        validate_parameter_file(str(tmp_path / "params.yml"))
+
+
+def test_an_old_enabled_key_names_what_to_write_instead(tmp_path) -> None:
+    params = _valid_params()
+    params["experiments"]["Example"]["bands"]["Band"]["enabled"] = False
+
+    with pytest.raises(ValueError, match=r"enabled .*no longer a parameter.*!disable"):
         validate_parameter_file(_write_params(tmp_path, params))

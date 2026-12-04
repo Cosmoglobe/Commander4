@@ -39,11 +39,12 @@ class Noise(TODStep):
 
     Attributes:
         cfg: The `tod_processing.corr_noise` settings. `enabled` and `from_iter` decide when the
-            correlated noise is sampled; `sample_sigma0`, `sigma0_method` and `sigma0_decimation`
-            also apply without it. The rest are
-            passed on to `sample_correlated_noise`, and `cg` holds its CG controls (max_iter=0
-            selects the stationary fallback). `psd_fit_nu_min`/`psd_fit_nu_max` are applied to the
-            noise model by `NoisePSD.apply_param_file`.
+            correlated noise is sampled. The rest are passed on to `sample_correlated_noise`, and
+            `cg` holds its CG controls (max_iter=0 selects the stationary fallback).
+            `psd_fit_nu_min`/`psd_fit_nu_max` are applied to the noise model by
+            `NoisePSD.apply_param_file`.
+        sigma0_cfg: The `tod_processing.sigma0` settings: whether sigma0 is estimated (`enabled`),
+            and how (`method`, `decimation`). They apply with and without correlated noise.
         noise_model: The band's `NoisePSD`, which defines the parameters.
         ncorr_cg_residual, ncorr_cg_niter, ncorr_converged, ncorr_high_var: (nscans, ndet)
             Diagnostics of this iteration's correlated-noise draws, written to the chain: the final
@@ -66,16 +67,17 @@ class Noise(TODStep):
                  f"{experiment_data.band_name}.tod_processing")
         self.cfg = read_settings(params, "corr_noise", (scope,),
                                  {"enabled": False, "from_iter": 1, "sample_psd_params": False,
-                                  "sample_sigma0": True, "sigma0_method": "pairwise",
-                                  "sigma0_decimation": 1, "nomono": False, "onlymono": False,
-                                  "psd_bin": False, "use_dct": False, "cg": None,
-                                  "psd_fit_nu_min": None, "psd_fit_nu_max": None})
+                                  "nomono": False, "onlymono": False, "psd_bin": False,
+                                  "use_dct": False, "cg": None, "psd_fit_nu_min": None,
+                                  "psd_fit_nu_max": None})
         self.cfg.cg = read_settings(params, "cg", (f"{scope}.corr_noise",),
                                     {"max_iter": 0, "err_tol": 1.0e-4})
+        self.sigma0_cfg = read_settings(params, "sigma0", (scope,),
+                                        {"enabled": False, "method": "pairwise", "decimation": 1})
         # The sigma0 estimate without n_corr takes any other method as pairwise, so a misspelled
         # method would otherwise be ignored without a word.
-        if self.cfg.sigma0_method not in SIGMA0_METHODS:
-            raise ValueError(f"corr_noise.sigma0_method must be one of {SIGMA0_METHODS}.")
+        if self.sigma0_cfg.method not in SIGMA0_METHODS:
+            raise ValueError(f"sigma0.method must be one of {SIGMA0_METHODS}.")
 
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         self.noise_model = experiment_data.noise_model
@@ -148,15 +150,15 @@ class Noise(TODStep):
         Records the new noise parameters and the CG diagnostics of the draw, and returns the
         realization ``n_corr``, in detector units. Every random draw comes from ``rng``.
         """
-        cfg = self.cfg
+        cfg, sigma0_cfg = self.cfg, self.sigma0_cfg
         res = sample_correlated_noise(
             view.get_tod(), view.get_mask(proc_mask_type="ncorr"),
             np.array(view.noise_params, copy=True),
             self.noise_model, view.fsamp, rng, cg_err_tol=cfg.cg.err_tol,
             cg_max_iter=cfg.cg.max_iter,
-            sample_params=cfg.sample_psd_params, sample_sigma0=cfg.sample_sigma0,
-            sigma0_method=cfg.sigma0_method, nomono=cfg.nomono, onlymono=cfg.onlymono,
-            sigma0_dec=cfg.sigma0_decimation, psd_bin=cfg.psd_bin, use_dct=cfg.use_dct)
+            sample_params=cfg.sample_psd_params, sample_sigma0=sigma0_cfg.enabled,
+            sigma0_method=sigma0_cfg.method, nomono=cfg.nomono, onlymono=cfg.onlymono,
+            sigma0_dec=sigma0_cfg.decimation, psd_bin=cfg.psd_bin, use_dct=cfg.use_dct)
         self.noise_params[view.iscan, view.idet, :] = res.noise_params
         self.ncorr_cg_residual[view.iscan, view.idet] = res.residual
         self.ncorr_cg_niter[view.iscan, view.idet] = res.niter
@@ -174,10 +176,10 @@ class Noise(TODStep):
         # The residual still holds the 1/f noise; both estimators measure the white floor.
         residual = view.get_tod()
         mask = view.get_mask(proc_mask_type="ncorr")
-        if self.cfg.sigma0_method == "binned_psd":
+        if self.sigma0_cfg.method == "binned_psd":
             sigma0 = calc_sigma0_binned_psd(residual, mask, view.fsamp)
         else:
-            sigma0 = calc_sigma0_robust(residual, mask, down_factor=self.cfg.sigma0_decimation)
+            sigma0 = calc_sigma0_robust(residual, mask, down_factor=self.sigma0_cfg.decimation)
         self.noise_params[view.iscan, view.idet, 0] = sigma0
 
 

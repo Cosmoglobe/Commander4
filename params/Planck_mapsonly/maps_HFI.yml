@@ -1,5 +1,4 @@
 Planck100GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:
@@ -15,7 +14,6 @@ Planck100GHz:
   units: "uK_CMB"
 
 Planck143GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:
@@ -31,7 +29,6 @@ Planck143GHz:
   units: "uK_CMB"
 
 Planck217GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:
@@ -47,7 +44,6 @@ Planck217GHz:
   units: "uK_CMB"
 
 Planck353GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:
@@ -64,7 +60,6 @@ Planck353GHz:
 
 ### INTENSITY ONLY MAPS ###
 Planck545GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:
@@ -80,7 +75,6 @@ Planck545GHz:
   units: "uK_CMB"
 
 Planck857GHz:
-  enabled: true
   get_from: "file"
   eval_nside: 2048
   signal_map:

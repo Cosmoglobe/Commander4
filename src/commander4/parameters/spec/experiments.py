@@ -3,7 +3,8 @@
 An experiment is a group of bands. One rule shapes this block: any key of a band may be written
 on its experiment instead, and then holds for all bands of the experiment; a band's own value
 wins, key by key through nested blocks such as `tod_processing`. An experiment has no keys of
-its own besides `bands` and `enabled`.
+its own besides `bands`. To leave out an experiment or a band, delete it, or write
+`<name>: !disable`.
 
 After `resolve.apply_levels`, a band block holds everything written for it, on the band or on its
 experiment. The code reads a band's settings from its band block only.
@@ -20,7 +21,6 @@ BAND_UNITS = ("uK_RJ", "mK_RJ", "K_RJ", "uK_CMB", "mK_CMB", "K_CMB", "MJy/sr")
 
 BAND = dict(
     _doc="One band of TOD. Any of these keys may be written on the experiment instead.",
-    enabled=P(True, "Use this band."),
     band_weight=P("auto", "The band's share of the TOD ranks. auto: its number of "
                   "detector-samples. Set a number on every band, or on none.",
                   type=(str, int, float)),
@@ -130,7 +130,6 @@ BAND = dict(
 EXPERIMENT = dict(
     _doc="One experiment: a group of bands. Any band key may be written here as well, and then "
          "holds for all bands of the experiment.",
-    enabled=P(True, "Use this experiment. false switches off all its bands, whatever they say."),
     bands=dict(_any_name=BAND),
 )
 

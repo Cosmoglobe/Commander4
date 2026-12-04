@@ -124,7 +124,7 @@ def test_the_white_model_starts_from_the_file_sigma0_and_refuses_correlated_nois
 
 
 def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
-    """`Noise.sample_sigma0` uses `corr_noise.sigma0_decimation`, as C3's HFI routine does (2).
+    """`Noise.sample_sigma0` uses `sigma0.decimation`, as C3's HFI routine does (2).
 
     The TOD is white noise of unit rms averaged over neighbouring pairs of samples, which removes
     the power at the Nyquist frequency. The pairwise estimate on the samples gives 1/sqrt(2). On
@@ -134,7 +134,7 @@ def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
     white = np.random.default_rng(5).normal(0.0, 1.0, 40001)
     tod = (white[1:] + white[:-1])/np.sqrt(2)
     mask = np.ones(tod.size, dtype=bool)
-    noise = make_step(Noise, settings={"corr_noise": {"sigma0_decimation": 2}})
+    noise = make_step(Noise, settings={"sigma0": {"enabled": True, "decimation": 2}})
     noise.noise_params = np.zeros((1, 1, 1))
     view = SimpleNamespace(iscan=0, idet=0, fsamp=1.0, get_tod=lambda: tod,
                            get_mask=lambda proc_mask_type: mask)
@@ -608,11 +608,12 @@ class TestSampleCorrelatedNoise:
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
         tod_processing = Bunch(corr_noise=Bunch(
-            enabled=True, sample_psd_params=True, sample_sigma0=False,
+            enabled=True, sample_psd_params=True,
             psd_bin=psd_bin, psd_fit_nu_min=1.0, psd_fit_nu_max=2.0))
         params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(
             tod_processing=tod_processing)))))
-        config = make_step(Noise, settings=tod_processing).cfg
+        noise = make_step(Noise, settings=tod_processing)
+        config = noise.cfg
         model = NoisePSDOof()
         model.apply_param_file(params, "EXP", "B")
         tod = np.random.default_rng(4).normal(size=4096)
@@ -625,7 +626,7 @@ class TestSampleCorrelatedNoise:
             result = sample_correlated_noise(
                 residual.copy(), np.ones(tod.size, dtype=bool), np.array([1.0, 0.1, -1.5]),
                 model, 8.0, rng, cg_err_tol=config.cg.err_tol, cg_max_iter=config.cg.max_iter,
-                sample_params=config.sample_psd_params, sample_sigma0=config.sample_sigma0,
+                sample_params=config.sample_psd_params, sample_sigma0=noise.sigma0_cfg.enabled,
                 psd_bin=config.psd_bin)
             results.append(result.noise_params)
         np.testing.assert_allclose(results[0], results[1], rtol=1e-9, atol=1e-11)

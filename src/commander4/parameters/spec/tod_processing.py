@@ -75,6 +75,18 @@ TOD_PROCESSING = dict(
                       "scan, i.e. 1/(mean scan length), as C3.", type=float),
     ),
 
+    sigma0=dict(
+        _doc="Estimate the white-noise level sigma0 of every detector-scan from the residual, in "
+             "every iteration: inside the correlated-noise draw when that runs, alone otherwise. "
+             "For HFI also once more after the demodulation.",
+        enabled=P(False, "Estimate sigma0. Off: sigma0 keeps its start value."),
+        method=P("pairwise", "pairwise: from differences of neighbouring samples. binned_psd: the "
+                 "bottom of the binned power spectrum.", choices=("pairwise", "binned_psd")),
+        decimation=P(1, "Average the TOD in blocks of this many samples before the pairwise "
+                     "estimate, which then measures the noise near fsamp/(2*factor) instead of "
+                     "fsamp/2. C3 uses 2 for HFI."),
+    ),
+
     corr_noise=dict(
         _doc="Runs inside the mapmaker's scan loop: draws a correlated-noise realization per "
              "detector-scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors are "
@@ -83,16 +95,6 @@ TOD_PROCESSING = dict(
         from_iter=P(1, "First Gibbs iteration it runs in."),
         sample_psd_params=P(False, "Sample fknee and alpha, in the correlated-noise draw. Has no "
                             "effect when `enabled` is false."),
-        sample_sigma0=P(True, "Estimate the white-noise level sigma0 of every detector-scan from "
-                        "the residual, in every iteration: inside the correlated-noise draw when "
-                        "that runs, alone otherwise. For HFI also once more after the "
-                        "demodulation. false: sigma0 keeps its start value."),
-        sigma0_method=P("pairwise", "pairwise: from differences of neighbouring samples. "
-                        "binned_psd: the bottom of the binned power spectrum.",
-                        choices=("pairwise", "binned_psd")),
-        sigma0_decimation=P(1, "Average the TOD in blocks of this many samples before the "
-                            "pairwise estimate, which then measures the noise near "
-                            "fsamp/(2*factor) instead of fsamp/2. C3 uses 2 for HFI."),
         nomono=P(False, "Project the mean of each scan out of n_corr."),
         onlymono=P(False, "Model n_corr as the mean of each scan alone (a debugging mode)."),
         psd_fit_nu_min=P(None, "Lower end of the frequency range [Hz] the 1/f parameters are "

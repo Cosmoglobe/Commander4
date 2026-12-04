@@ -50,11 +50,9 @@ output:
 
 
 compsep:
-  enabled: true
   double_precision: false
   cg_sampling_groups:
     cmb_amps:
-      enabled: true
       comps: [cmb]
       bands: "all"
       optimize: false
@@ -63,7 +61,6 @@ compsep:
       err_tol: 0.0
       preconditioner: JointPreconditioner
     foreground_amps:
-      enabled: true
       comps: [dust, sync]
       bands: "all"
       optimize: true
@@ -73,7 +70,6 @@ compsep:
       preconditioner: JointPreconditioner
   mcmc_sampling_groups:
     dust_beta:
-      enabled: true
       sample:
         dust:
           beta: {proposal_sigma: 0.02, bounds: [1.0, 2.5], prior_mean: 1.55, prior_rms: 0.2}
@@ -82,16 +78,13 @@ compsep:
   bands:
     Band030:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band100:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     # An nside-8 map among nside-16 bands: the CG solver gets bands at two resolutions.
     Band353:
       get_from: "file"
-      enabled: true
       eval_nside: 8
       add_signal_fraction_to_rms: 0.001
       signal_map:
@@ -110,7 +103,6 @@ compsep:
 # noise steps see a sensible sky from iteration 1.
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -121,7 +113,6 @@ components:
       init_from: "sim_debug/truth_cmb.fits"
       units: "uK_RJ"
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -134,7 +125,6 @@ components:
       units: "uK_RJ"
       init_from: "sim_debug/truth_dust.fits"
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -147,7 +137,6 @@ components:
 
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232
     sparse_maps: true
@@ -176,13 +165,14 @@ experiments:
         from_iter: 1
         calibrate_against: sky
         downsample_time: 2.0
+      sigma0:
+        enabled: true
+        method: pairwise
+        decimation: 1
       corr_noise:
         enabled: true
         from_iter: 1
         sample_psd_params: true
-        sample_sigma0: true
-        sigma0_method: pairwise
-        sigma0_decimation: 1
         nomono: false
         onlymono: false
         psd_fit_nu_min: 0.0
@@ -203,7 +193,6 @@ experiments:
     bands:
       # Start gains 3 % away from the truth (1.0), so the gain steps have something to do.
       Band030:
-        enabled: true
         band_weight: 1
         eval_nside: 16
         fwhm: 300.0
@@ -218,7 +207,6 @@ experiments:
           d030c: {gain: 1.03}
           d030d: {gain: 1.03}
       Band100:
-        enabled: true
         band_weight: 1
         tod_processing:
           mapmaker: "CG"

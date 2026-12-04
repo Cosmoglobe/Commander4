@@ -125,10 +125,11 @@ def test_documented_defaults_are_set_by_the_steps():
     assert steps.gain.cfg.abs_gain.downsample_time == 1.0
     assert steps.gain.cfg.abs_gain.mask_threshold == 0.5
     assert steps.gain.cfg.abs_gain.white_noise_weights is False
+    sigma0 = steps.noise.sigma0_cfg
+    assert not sigma0.enabled
+    assert sigma0.method == "pairwise"
+    assert sigma0.decimation == 1
     noise = steps.noise.cfg
-    assert noise.sigma0_method == "pairwise"
-    assert noise.sigma0_decimation == 1
-    assert noise.sample_sigma0
     assert not noise.psd_bin
     assert noise.cg.max_iter == 0
     assert noise.cg.err_tol == 1.0e-4
@@ -178,7 +179,7 @@ def test_each_step_rejects_a_non_boolean_enabled(block: str) -> None:
 
 
 @pytest.mark.parametrize("block, settings, error", [
-    ("corr_noise", {"sigma0_method": "bogus"}, "sigma0_method"),
+    ("sigma0", {"method": "bogus"}, "sigma0.method"),
     ("jump_detection", {"enabled": True}, "jump_bitmask"),
     ("data_selection", {"from_iter": 4, "until_iter": 3}, "until_iter"),
 ])
@@ -360,7 +361,7 @@ def test_hfi_gain_sees_the_sigma0_of_the_demodulated_tod(monkeypatch, hfi_enable
     the previous sigma0 (here the starting value 1)."""
     noise_rms = 3.0
     tod = np.random.default_rng(1).normal(0.0, noise_rms, 20000).astype(np.float32)
-    params = _params(abs_gain={"enabled": True})
+    params = _params(abs_gain={"enabled": True}, sigma0={"enabled": True})
     params.experiments.EXP.bands.BAND.detectors = Bunch(det=Bunch(gain=1.0))
     pipeline = _pipeline(monkeypatch, params, _one_modulated_scan(tod))
     pipeline.samples.hfi.cfg.enabled = hfi_enabled

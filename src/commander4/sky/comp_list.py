@@ -52,7 +52,7 @@ class CompList:
 
     @classmethod
     def init_from_params(cls, params: Bunch) -> CompList:
-        """The views of every enabled component under `components` in the parameter file.
+        """The views of every component under `components` in the parameter file.
 
         Every rank gets the same list, whatever part of it the rank solves. A view that no rank
         solves (such as the QU view in a run without polarized bands) keeps its starting value.
@@ -60,8 +60,6 @@ class CompList:
         comp_list = []
         for comp_name in params.components:
             component = params.components[comp_name]
-            if not component.enabled:
-                continue
             component_cls = getattr(sky, component.component_class, None)
             if not isinstance(component_cls, type) or not issubclass(component_cls, Component):
                 raise ValueError(f"Unknown component_class {component.component_class!r} for "

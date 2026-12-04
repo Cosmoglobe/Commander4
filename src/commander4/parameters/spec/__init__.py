@@ -36,6 +36,10 @@ RENAMED = {
                "experiments' tod_processing",
     "tod_processing": "write it under experiments.<exp>.tod_processing, for all bands of that "
                       "experiment",
+    "enabled": "removed: to leave something out, delete it or write `<key>: !disable`",
+    "corr_noise.sample_sigma0": "write it as tod_processing.sigma0.enabled",
+    "corr_noise.sigma0_method": "write it as tod_processing.sigma0.method",
+    "corr_noise.sigma0_decimation": "write it as tod_processing.sigma0.decimation",
     "mapmaker": "write it in tod_processing",
     "abs_gain": "write it in tod_processing",
     "rel_gain": "write it in tod_processing",

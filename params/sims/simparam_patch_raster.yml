@@ -56,8 +56,7 @@ compsep:
   double_precision: false
 
   cg_sampling_groups:
-    sample_amps_CG:
-      enabled: false
+    sample_amps_CG: !disable
       comps: [cmb, sync, dust]
       bands: [Band90GHz, Band150GHz, Band220GHz]
       optimize: false   # was compsep.sample_amplitudes: true
@@ -71,7 +70,6 @@ compsep:
   bands:
     Band100GHz:
       get_from: PatchSat
-      enabled: true
       polarization: "I"
     # Band150GHz:
     #   get_from: PatchTel
@@ -91,7 +89,6 @@ compsep:
 # simulated truth.
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -101,7 +98,6 @@ components:
       lmax: 383
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -115,7 +111,6 @@ components:
       lmax: 383
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -139,7 +134,6 @@ components:
 # ----------------------------------------
 experiments:
   PatchSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
     sparse_maps: true              # The feature under test; flip to false for the comparison run.
@@ -165,20 +159,21 @@ experiments:
         from_iter: 4
         downsample_time: 1.0
 
+      sigma0:
+        enabled: True
+        method: pairwise
+        decimation: 1
       corr_noise:
         enabled: false
         # Iteration 1 runs against the initial (zero) sky model; wait for component separation to
         # produce one before letting n_corr near the residual.
         from_iter: 3
         sample_psd_params: False
-        sample_sigma0: True
         nomono: False
         onlymono: False
-        sigma0_decimation: 1
         psd_fit_nu_min: 0.0
         psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
         psd_bin: False
-        sigma0_method: pairwise
         cg:
           max_iter: 60
           err_tol: 1.0e-5
@@ -192,7 +187,6 @@ experiments:
     # num_scans: 32
     bands:
       Band100GHz:
-        enabled: true
         band_weight: 5
         eval_nside: 512
         fwhm: 30.0
@@ -209,8 +203,7 @@ experiments:
           det_c: {gain: 1.0}
           det_d: {gain: 1.0}
 
-      Band150GHz:
-        enabled: false
+      Band150GHz: !disable
         band_weight: 2
         eval_nside: 128
         fwhm: 45.0
@@ -225,8 +218,7 @@ experiments:
           det150_c: {gain: 1.0}
           det150_d: {gain: 1.0}
 
-      Band220GHz:
-        enabled: false
+      Band220GHz: !disable
         band_weight: 2
         eval_nside: 128
         fwhm: 30.0

@@ -75,7 +75,6 @@ compsep: {}
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -84,7 +83,6 @@ components:
       lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -97,7 +95,6 @@ components:
       lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -109,7 +106,6 @@ components:
       lmax: 512
 
   ff:
-    enabled: true
     component_class: "FreeFree"
     params:
       polarization: "I"
@@ -126,7 +122,6 @@ components:
 # ----------------------------------------
 experiments:
   PlanckHFI:
-    enabled: true
     sparse_maps: true
     experiment_id: "planck_hfi"  # Decides expected data format, what TOD reader is used, etc.
     instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v8.h5"
@@ -163,18 +158,19 @@ experiments:
         calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
         downsample_time: 0.5        # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
 
+      sigma0:
+        enabled: True            # Re-estimate sigma0 from the n_corr-subtracted residual.
+        method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
+        decimation: 1          # Block-average factor for the sigma0 estimator.
       corr_noise:
         enabled: true
         from_iter: 1
         sample_psd_params: true     # Resample noise-model params (needs corr_noise.enabled).
-        sample_sigma0: True            # Re-estimate sigma0 from the n_corr-subtracted residual.
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
         psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
         psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: true                 # Fit every Fourier mode (False) or mode-weighted binned PSD.
-        sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
         use_dct: true                 # Evaluate the n_corr Fourier filters as a length-nsamp DCT
                                       # rather than the length-2*nsamp mirrored FFT. Same operator,
                                       # about half the transform cost.
@@ -192,7 +188,6 @@ experiments:
 
     bands:
       Planck100GHz:
-        enabled: true
         eval_nside: 1024
         fwhm: 9.68 # [arcmin]
         freq: 100.0 # [GHz]
@@ -212,7 +207,6 @@ experiments:
           100-4b: {gain: 1.1e+05}
 
       Planck143GHz:
-        enabled: true
         eval_nside: 2048
         fwhm: 7.30 # [arcmin]
         freq: 143.0 # [GHz]
@@ -234,7 +228,6 @@ experiments:
           143-7: {gain: 2.0e+05}
 
       Planck217GHz:
-        enabled: true
         eval_nside: 2048
         fwhm: 5.01 # [arcmin]
         freq: 217.0 # [GHz]
@@ -257,7 +250,6 @@ experiments:
           217-8b: {gain: 1.0e+05}
 
       Planck353GHz:
-        enabled: true
         eval_nside: 2048
         fwhm: 4.9 # [arcmin]
         freq: 353.0 # [GHz]
@@ -280,7 +272,6 @@ experiments:
           353-8: {gain: 2.9e+04}
 
       Planck545GHz:
-        enabled: true
         eval_nside: 2048
         fwhm: 4.8 # [arcmin]
         freq: 545.0 # [GHz]
@@ -302,7 +293,6 @@ experiments:
             calibrate_against: "sky"
 
       Planck857GHz:
-        enabled: true
         eval_nside: 2048
         fwhm: 4.6 # [arcmin]
         freq: 857.0 # [GHz]

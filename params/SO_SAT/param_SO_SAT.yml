@@ -71,7 +71,6 @@ compsep:
 
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       optimize: false
       max_iter: 240
       max_iter_pol: 120
@@ -84,77 +83,62 @@ compsep:
     ### TOD BANDS ###
     SO_SAT_ws0_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws0_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws1_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws1_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws2_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws2_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws3_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws3_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws4_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws4_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws5_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws5_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws6_f090:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     SO_SAT_ws6_f150:
       get_from: SO_SAT
-      enabled: true
       polarization: "IQU"
 
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 1024
       signal_map:
@@ -184,7 +168,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -205,7 +188,6 @@ components:
       lmax: 1500
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -222,7 +204,6 @@ components:
       lmax: 1500
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -239,7 +220,6 @@ components:
       lmax: 1000
 
   ff:
-    enabled: true
     component_class: "FreeFree"
     params:
       polarization: "I"  # Free-free emission is unpolarized.
@@ -260,7 +240,6 @@ components:
 # ----------------------------------------
 experiments:
   SO_SAT:
-    enabled: true
     experiment_id: "SO_SAT"
     sparse_maps: true
     bad_data_bitmask: 0b11111111111111111111111111111111  # Treat all flags as "bad". Is this correct?
@@ -292,19 +271,20 @@ experiments:
         calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
         downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
 
+      sigma0:
+        enabled: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
+        method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
+        decimation: 1          # Block-average factor for the sigma0 estimator.
       corr_noise:
         enabled: True
         from_iter: 1
         sample_psd_params: True     # Resample the noise-model parameters (needs corr_noise.enabled).
-        sample_sigma0: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
         psd_fit_nu_min: 0.02          # Min frequency (Hz) for noise-PSD parameter fitting.
         psd_fit_nu_max: 2.0           # Max frequency (Hz). These files are sampled at ~4.2 Hz, so
                                       # Nyquist is ~2.1 Hz and the LAT's 10 Hz would be out of band.
         psd_bin: true                 # Fit every Fourier mode (False) or a mode-weighted binned PSD.
-        sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
         cg:
           max_iter: 50
           err_tol: 1.0e-5            # Correlated-noise CG convergence tolerance.
@@ -325,7 +305,6 @@ experiments:
 
     bands:
       SO_SAT_ws0_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -340,7 +319,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws0_f090.yml"
 
       SO_SAT_ws0_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -355,7 +333,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws0_f150.yml"
 
       SO_SAT_ws1_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -370,7 +347,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws1_f090.yml"
 
       SO_SAT_ws1_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -385,7 +361,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws1_f150.yml"
 
       SO_SAT_ws2_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -400,7 +375,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws2_f090.yml"
 
       SO_SAT_ws2_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -415,7 +389,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws2_f150.yml"
 
       SO_SAT_ws3_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -430,7 +403,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws3_f090.yml"
 
       SO_SAT_ws3_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -445,7 +417,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws3_f150.yml"
 
       SO_SAT_ws4_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -460,7 +431,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws4_f090.yml"
 
       SO_SAT_ws4_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -475,7 +445,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws4_f150.yml"
 
       SO_SAT_ws5_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -490,7 +459,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws5_f090.yml"
 
       SO_SAT_ws5_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]
@@ -505,7 +473,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws5_f150.yml"
 
       SO_SAT_ws6_f090:
-        enabled: true
         band_weight: "auto"
         eval_nside: 512
         fwhm: 30.0 # [arcmin]
@@ -520,7 +487,6 @@ experiments:
           ? !include "detectors_SAT/detectors_ws6_f090.yml"
 
       SO_SAT_ws6_f150:
-        enabled: true
         band_weight: "auto"
         eval_nside: 1024
         fwhm: 17.0 # [arcmin]

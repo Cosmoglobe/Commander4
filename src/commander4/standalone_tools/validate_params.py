@@ -41,7 +41,7 @@ def _validate_structure(params_dict: dict) -> None:
         raise ValueError("output.chains.write is required.")
 
 
-def _iter_enabled_groups(params) -> Iterator[str]:
+def _iter_sampling_groups(params) -> Iterator[str]:
     if "compsep" not in params:
         return
     for block_name in (
@@ -50,9 +50,7 @@ def _iter_enabled_groups(params) -> Iterator[str]:
         if block_name not in params.compsep:
             continue
         for group_name in params.compsep[block_name]:
-            group = params.compsep[block_name][group_name]
-            if "enabled" not in group or group.enabled:
-                yield f"{block_name}.{group_name}"
+            yield f"{block_name}.{group_name}"
 
 
 def _validate_components(params) -> None:
@@ -264,7 +262,7 @@ def suggest_compsep_thread_counts(
 def validate_parameter_file(
     parameter_file: str, check_paths: bool = False,
 ) -> tuple[str, list[str]]:
-    """Validate one file and return its MPI count summary and enabled sampling groups."""
+    """Validate one file and return its MPI count summary and sampling groups."""
     written, where = load_params(parameter_file)
     params_dict = resolve_params(written, where)
     _validate_structure(params_dict)
@@ -278,13 +276,13 @@ def validate_parameter_file(
 
         read_sampling_groups(params)
     if ntod_bands + ntask_compsep < 1:
-        raise ValueError("The parameter file enables no TOD bands or CompSep polbands.")
+        raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
     if check_paths:
         _check_referenced_paths(params_dict, os.path.dirname(os.path.abspath(parameter_file)))
     # With TOD bands, any further tasks go to them.
     task_summary = (f"{'at least ' if ntod_bands else ''}{ntod_bands + ntask_compsep} = "
                     f"{ntod_bands} TOD + {ntask_compsep} CompSep")
-    return task_summary, list(_iter_enabled_groups(params))
+    return task_summary, list(_iter_sampling_groups(params))
 
 
 def main() -> int:
@@ -311,7 +309,7 @@ def main() -> int:
     task_summary, groups = validate_parameter_file(args.parameter_file, args.check_paths)
     print(f"Valid parameter file: {args.parameter_file}")
     print(f"MPI tasks: {task_summary}")
-    print(f"Enabled sampling groups: {', '.join(groups) if groups else 'none'}")
+    print(f"Sampling groups: {', '.join(groups) if groups else 'none'}")
     written, where = load_params(args.parameter_file)
     params = params_from_dict(resolve_params(written, where))
     suggestion = suggest_compsep_thread_counts(

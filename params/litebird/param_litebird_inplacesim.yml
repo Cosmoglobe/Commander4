@@ -55,7 +55,6 @@ compsep:
   # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       comps: all
       bands: all
       err_tol: 0.0
@@ -63,55 +62,42 @@ compsep:
   bands:
     ### TOD DATA ###
     LiteBIRD40GHz_L1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD61GHz_L1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD50GHz_L2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD77GHz_L2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD94GHz_M1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD145GHz_M1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD118GHz_M2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD182GHz_M2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD217GHz_H1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD334GHz_H1:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD280GHz_H2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD402GHz_H2:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
     LiteBIRD570GHz_H3:
-      enabled: true
       get_from: "LiteBIRD"
       polarization: "IQU"
 
@@ -120,7 +106,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -128,7 +113,6 @@ components:
       lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU" #I Q U
@@ -139,7 +123,6 @@ components:
       lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU" #I Q U
@@ -148,8 +131,7 @@ components:
       nu_ref: 30
       lmax: 1024
 
-  ff:
-    enabled: false
+  ff: !disable
     component_class: "FreeFree"
     params:
       polarization: "I"
@@ -163,7 +145,6 @@ components:
 # ----------------------------------------
 experiments:
   LiteBIRD:
-    enabled: true
     experiment_id: "litebird_sim_spawndetectors"  # Decides expected data format, what TOD reader is used, etc.
     bad_data_bitmask: 0  # Unused: the spawned detectors carry no flags.
     # bad_PIDs_path: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4/badPIDs.npy"
@@ -194,18 +175,18 @@ experiments:
         enabled: false
         from_iter: 2
 
+      sigma0:
+        enabled: true
       corr_noise:
         enabled: true
         from_iter: 2
         sample_psd_params: false
-        sample_sigma0: true
         cg:
           max_iter: 60
           err_tol: 1.0e-4
 
     bands:
       LiteBIRD40GHz_L1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 66.93 # [arcmin]
@@ -218,7 +199,6 @@ experiments:
           ? !include "detectors/LiteBIRD40GHz_L1.yml"
 
       LiteBIRD61GHz_L1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 47.58 # [arcmin]
@@ -231,7 +211,6 @@ experiments:
           ? !include "detectors/LiteBIRD61GHz_L1.yml"
 
       LiteBIRD50GHz_L2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 56.07 # [arcmin]
@@ -244,7 +223,6 @@ experiments:
           ? !include "detectors/LiteBIRD50GHz_L2.yml"
 
       LiteBIRD77GHz_L2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 39.0 # [arcmin]
@@ -257,7 +235,6 @@ experiments:
           ? !include "detectors/LiteBIRD77GHz_L2.yml"
 
       LiteBIRD94GHz_M1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 47.58 # [arcmin]
@@ -270,7 +247,6 @@ experiments:
           ? !include "detectors/LiteBIRD94GHz_M1.yml"
 
       LiteBIRD145GHz_M1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 56.07 # [arcmin]
@@ -283,7 +259,6 @@ experiments:
           ? !include "detectors/LiteBIRD145GHz_M1.yml"
 
       LiteBIRD118GHz_M2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 39.0 # [arcmin]
@@ -296,7 +271,6 @@ experiments:
           ? !include "detectors/LiteBIRD118GHz_M2.yml"
 
       LiteBIRD182GHz_M2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 32.72 # [arcmin]
@@ -309,7 +283,6 @@ experiments:
           ? !include "detectors/LiteBIRD182GHz_M2.yml"
 
       LiteBIRD217GHz_H1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 22.07 # [arcmin]
@@ -322,7 +295,6 @@ experiments:
           ? !include "detectors/LiteBIRD217GHz_H1.yml"
 
       LiteBIRD334GHz_H1:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 26.67 # [arcmin]
@@ -335,7 +307,6 @@ experiments:
           ? !include "detectors/LiteBIRD334GHz_H1.yml"
 
       LiteBIRD280GHz_H2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 18.0 # 17.85 # [arcmin]
@@ -348,7 +319,6 @@ experiments:
           ? !include "detectors/LiteBIRD280GHz_H2.yml"
 
       LiteBIRD402GHz_H2:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 18.0 # 15.12 # [arcmin]
@@ -361,7 +331,6 @@ experiments:
           ? !include "detectors/LiteBIRD402GHz_H2.yml"
 
       LiteBIRD570GHz_H3:
-        enabled: true
         band_weight: 24
         eval_nside: 512
         fwhm: 18.0 # 10.0 # [arcmin]

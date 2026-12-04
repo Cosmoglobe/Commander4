@@ -63,7 +63,6 @@ compsep:
 
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
       comps: [cmb, sync, dust]
       bands: [Band30GHz, Band44GHz, Band70GHz, Band100GHz, Band217GHz, Band353GHz]
 
@@ -72,27 +71,21 @@ compsep:
   bands:
     Band30GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band44GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band70GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band100GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band217GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band353GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
 
 # ----------------------------------------
@@ -100,7 +93,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -111,7 +103,6 @@ components:
       lmax: 191
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -124,7 +115,6 @@ components:
       lmax: 191
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -141,7 +131,6 @@ components:
 # ----------------------------------------
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
 
@@ -166,18 +155,19 @@ experiments:
         from_iter: 4
         downsample_time: 1.0
 
+      sigma0:
+        enabled: True
+        method: pairwise
+        decimation: 1
       corr_noise:
         enabled: False
         from_iter: 1
         sample_psd_params: False
-        sample_sigma0: True
         nomono: False
         onlymono: False
-        sigma0_decimation: 1
         psd_fit_nu_min: 0.0
         psd_fit_nu_max: 2.0
         psd_bin: False
-        sigma0_method: pairwise
         cg:
           max_iter: 60
           err_tol: 1.0e-4
@@ -188,7 +178,6 @@ experiments:
     bands:
       # The band FWHMs must match the simulation's: they are what `common_res_fwhm` smooths from.
       Band30GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 120.0
@@ -204,7 +193,6 @@ experiments:
           det30_d: {gain: 1.0}
 
       Band44GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 100.0
@@ -220,7 +208,6 @@ experiments:
           det44_d: {gain: 1.0}
 
       Band70GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 80.0
@@ -236,7 +223,6 @@ experiments:
           det70_d: {gain: 1.0}
 
       Band100GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 65.0
@@ -252,7 +238,6 @@ experiments:
           det100_d: {gain: 1.0}
 
       Band217GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 50.0
@@ -268,7 +253,6 @@ experiments:
           det217_d: {gain: 1.0}
 
       Band353GHz:
-        enabled: true
         band_weight: 1
         eval_nside: 64
         fwhm: 40.0

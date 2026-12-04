@@ -62,7 +62,6 @@ compsep:
   # each spectral-index proposal.
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
 
       # comps: [cmb, sync, dust, ff]
       # comps: [cmb, sync, dust]
@@ -74,7 +73,6 @@ compsep:
   # both the indices and all amplitudes. `numstep` MH steps are taken per Gibbs sweep.
   mcmc_sampling_groups:
     sample_spectral_indices:
-      enabled: true
       # The components the group samples, and the parameter of each. `proposal_sigma` is the
       # step length in beta. `bounds` are hard limits (a proposal outside is rejected).
       # `prior_mean` and `prior_rms` are an optional Gaussian prior (omit both for a flat prior).
@@ -99,7 +97,6 @@ compsep:
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -128,7 +125,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -141,7 +137,6 @@ components:
       lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -152,7 +147,6 @@ components:
       lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -162,7 +156,6 @@ components:
       lmax: 512
 
   ff:
-    enabled: true
     component_class: "FreeFree"
     params:
       polarization: "I"
@@ -171,16 +164,14 @@ components:
       nu_ref: 40
       lmax: 512
 
-  radsources:
-    enabled: False
+  radsources: !disable
     component_class: "RadioSources"
     params:
       polarization: "I"
       template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
       nu_ref: 30.0  # Ghz
 
-  sdust:
-    enabled: False
+  sdust: !disable
     component_class: "SpinningDust"
     params:
       polarization: "I"

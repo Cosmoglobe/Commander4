@@ -1,4 +1,4 @@
-"""Split MPI ranks between the TOD and CompSep sides and the enabled bands."""
+"""Split MPI ranks between the TOD and CompSep sides and the bands."""
 import itertools
 import os
 import logging
@@ -13,7 +13,6 @@ from commander4.parameters.schema import (
     compsep_enabled,
     enabled_compsep_polbands,
     enabled_tod_bands,
-    has_enabled_sampling_group,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,28 +101,18 @@ def init_mpi(params: Bunch) -> MPIInfo:
         if mpi4py_version < (4,0):
             logger.warning(f"mpi4py version ({mpi4py_version}) is below (4,0)!")
 
-        # Check if compsep.enabled is False (if the compsep group exist at all).
-        turned_off = "compsep" in params and "enabled" in params.compsep \
-            and not params.compsep.enabled
-        # If compsep is turned off, there can't be sampling groups enabled.
-        if has_enabled_sampling_group(params) and turned_off:
-            raise RuntimeError("Enabled compsep sampling groups are configured, but "
-                               "'compsep.enabled' is false, so no CompSep MPI ranks are "
-                               "allocated to run them. Enable compsep, or disable the groups.")
         if world_size < len(tod_bands) + ntask_compsep or (not tod_bands and ntask_tod > 0):
             raise RuntimeError(f"This run needs {'at least ' if tod_bands else ''}"
                                f"{len(tod_bands) + ntask_compsep} = {len(tod_bands)} TOD + "
                                f"{ntask_compsep} CompSep MPI tasks, but was started with "
                                f"{world_size}. The counts follow from the parameter file: one "
-                               "CompSep task per enabled 'compsep.bands' entry and polarization "
-                               "(I, QU), and at least one TOD task per enabled band.")
-        # Otherwise CompSep is simply off (TOD-only) and compsep.bands is ignored.
+                               "CompSep task per 'compsep.bands' entry and polarization (I, QU), "
+                               "and at least one TOD task per band.")
+        # Without sampling groups CompSep is off (TOD-only), and compsep.bands is ignored.
         if not compsep_enabled(params):
-            reason = ("compsep.enabled is false" if turned_off
-                      else "no compsep sampling group is enabled, so compsep ranks would have "
-                           "nothing to sample")
-            logger.info(f"Running TOD-only: {reason}. Any 'compsep.bands' are ignored, and TOD "
-                        "ranks use the initial sky model built from the components.")
+            logger.info("Running TOD-only: there is no compsep sampling group. Any "
+                        "'compsep.bands' are ignored, and TOD ranks use the initial sky model "
+                        "built from the components.")
 
     # The first ntask_tod world ranks are TOD ranks, the rest CompSep ranks.
     if world_rank < ntask_tod:
@@ -251,8 +240,8 @@ def init_mpi_tod(params: Bunch, tod_comm: MPI.Comm, num_threads: int, rank_count
     # the band its sky, or the QU polband if the band has no I polband.
     compsep_receivers = compsep_ranks.get(my_band.band_name, {})
     if compsep_ranks and not compsep_receivers:
-        raise RuntimeError(f"TOD band {my_band.band_name!r} has no enabled entry in "
-                           "'compsep.bands', so no CompSep rank would send it a sky model.")
+        raise RuntimeError(f"TOD band {my_band.band_name!r} has no entry in 'compsep.bands', so "
+                           "no CompSep rank would send it a sky model.")
     compsep_sender = compsep_receivers["I"] if "I" in compsep_receivers \
         else compsep_receivers.get("QU")
 
@@ -271,7 +260,7 @@ def init_mpi_compsep(params: Bunch, compsep_comm: MPI.Comm, num_threads: int,
     polbands = enabled_compsep_polbands(params)
     rank = compsep_comm.Get_rank()
     if len(polbands) != compsep_comm.Get_size():
-        raise RuntimeError(f"The enabled CompSep polbands require {len(polbands)} ranks, but the "
+        raise RuntimeError(f"The CompSep polbands require {len(polbands)} ranks, but the "
                            f"CompSep side has {compsep_comm.Get_size()}.")
     polband = polbands[rank]
     # A band read from file has no TOD side. A band's I polband sends its sky to the TOD side, or
@@ -279,7 +268,7 @@ def init_mpi_compsep(params: Bunch, compsep_comm: MPI.Comm, num_threads: int,
     get_from = params.compsep.bands[polband.band_name].get_from
     if get_from != "file" and polband.band_name not in tod_masters:
         raise RuntimeError(f"'compsep.bands.{polband.band_name}' takes its map from {get_from!r}, "
-                           f"but that experiment has no enabled TOD band {polband.band_name!r}.")
+                           f"but that experiment has no TOD band {polband.band_name!r}.")
     tod_sender = None if get_from == "file" else tod_masters[polband.band_name]
     sends_sky = polband.pol == "I" or "I" not in compsep_ranks[polband.band_name]
     # `pol_comm` holds all I polbands, or all QU polbands; the solver communicators of the

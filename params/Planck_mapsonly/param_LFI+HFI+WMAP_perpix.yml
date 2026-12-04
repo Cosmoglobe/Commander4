@@ -63,14 +63,12 @@ compsep:
   # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
       comps: all
       bands: all
 
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -99,7 +97,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -107,7 +104,6 @@ components:
       lmax: 2048
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -118,7 +114,6 @@ components:
       lmax: 4096
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -127,8 +122,7 @@ components:
       nu_ref: 30
       lmax: 1024
 
-  ff:
-    enabled: false
+  ff: !disable
     component_class: "FreeFree"
     params:
       polarization: "I"

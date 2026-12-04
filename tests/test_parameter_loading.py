@@ -116,7 +116,11 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         "  Haslam: !disable\n"
         "  Planck857GHz:\n"
         "    freq: 857.0\n"
-        "    fwhm: !disable\n",
+        "    fwhm: !disable\n"
+        "  Planck545GHz: !disable   # Its block stays in the file, but is left out.\n"
+        "    freq: 545.0\n"
+        "    tod_processing:\n"
+        "      abs_gain: {calibrate_against: sky}\n",
         encoding="utf-8",
     )
 

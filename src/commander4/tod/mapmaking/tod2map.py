@@ -109,7 +109,7 @@ def tod2map(experiment_data: DetectorGroupTOD, tod_samples: TODSamples, compsep_
         n_corr_est = None
         if corr_noise_active:
             n_corr_est = noise.sample_scan(view, rng)
-        elif noise.cfg.sample_sigma0:
+        elif noise.sigma0_cfg.enabled:
             # No correlated noise this iteration: estimate sigma0 alone.
             noise.sample_sigma0(view)
         # Too few valid samples under the ncorr mask give sigma0 = inf. Reject it.

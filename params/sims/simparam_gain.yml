@@ -59,7 +59,6 @@ compsep:
   # gains would be calibrated against zeros.
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       comps: [cmb, sync, dust]
       bands: [Band30GHz, Band100GHz, Band217GHz]
       optimize: false   # was compsep.sample_amplitudes: true
@@ -73,15 +72,12 @@ compsep:
   bands:
     Band30GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band100GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
     Band217GHz:
       get_from: SimSat
-      enabled: true
       polarization: "IQU"
 
 # ----------------------------------------
@@ -93,7 +89,6 @@ compsep:
 # unconstrained and never shrinks the solution.
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -103,7 +98,6 @@ components:
       lmax: 191
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -116,7 +110,6 @@ components:
       lmax: 191
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -135,7 +128,6 @@ components:
 # ----------------------------------------
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
 
@@ -162,18 +154,19 @@ experiments:
         from_iter: 4
         downsample_time: 1.0  # [s] Averaging chunk for the gain-calibration TODs (0 = off).
 
+      sigma0:
+        enabled: True            # Still re-estimate the white-noise level each iteration.
+        method: pairwise
+        decimation: 1
       corr_noise:
         enabled: False       # White-noise simulation: nothing for n_corr to find.
         from_iter: 1
         sample_psd_params: False
-        sample_sigma0: True            # Still re-estimate the white-noise level each iteration.
         nomono: False
         onlymono: False
-        sigma0_decimation: 1
         psd_fit_nu_min: 0.0
         psd_fit_nu_max: 2.0
         psd_bin: False
-        sigma0_method: pairwise
         cg:
           max_iter: 60
           err_tol: 1.0e-4
@@ -186,7 +179,6 @@ experiments:
       # They override the values simgen wrote into each scan's `scalars` dataset, which is what
       # `simparam_compsep_CG.yml` reads from instead.
       Band30GHz:
-        enabled: true
         band_weight: 2
         eval_nside: 64
         fwhm: 120.0
@@ -202,7 +194,6 @@ experiments:
           det30_d: {gain: 1.05e-9}
 
       Band100GHz:
-        enabled: true
         band_weight: 2
         eval_nside: 64
         fwhm: 70.0
@@ -218,7 +209,6 @@ experiments:
           det100_d: {gain: 1.05e-9}
 
       Band217GHz:
-        enabled: true
         band_weight: 2
         eval_nside: 64
         fwhm: 40.0

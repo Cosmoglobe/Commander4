@@ -135,7 +135,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
         hfi.sample(tod_samples, band_sky.local, rng)
         # sigma0 again, from the demodulated TOD, so that the steps below use this iteration's
         # value. The mapmaking loop estimates it once more. [C3: process_HFI_tod]
-        if noise.cfg.sample_sigma0:
+        if noise.sigma0_cfg.enabled:
             scan_view = TODView(experiment_data, tod_samples, compsep_output=band_sky.local)
             for view in scan_view.iter_focused(accepted_only=True):
                 noise.sample_sigma0(view)

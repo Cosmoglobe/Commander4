@@ -51,7 +51,7 @@ output:
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
-  enabled: false                      # TOD-only: no CompSep ranks are allocated.
+  # No sampling groups: the run is TOD-only, and no CompSep ranks are allocated.
   double_precision: false
 
 
@@ -60,7 +60,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -81,7 +80,6 @@ components:
       lmax: 8000
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -98,7 +96,6 @@ components:
       lmax: 3000
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -115,7 +112,6 @@ components:
       lmax: 1500
 
   ff:
-    enabled: true
     component_class: "FreeFree"
     params:
       polarization: "I"
@@ -137,7 +133,6 @@ components:
 # ----------------------------------------
 experiments:
   SO_LAT:
-    enabled: true
     experiment_id: "SO_LAT"
     sparse_maps: true
     bad_data_bitmask: 0b11111111111111111111111111111111  # Entries in the 32-bit bitmask corresponding to bad data.
@@ -169,25 +164,25 @@ experiments:
         calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
         downsample_time: 0.1   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
 
+      sigma0:
+        enabled: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
+        method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
+        decimation: 1          # Block-average factor for the sigma0 estimator.
       corr_noise:
         enabled: True
         from_iter: 1
         sample_psd_params: True     # Resample the noise-model parameters (needs corr_noise.enabled).
-        sample_sigma0: True           # Re-estimate sigma0 from the n_corr-subtracted residual.
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
         psd_fit_nu_min: 0.02          # Min frequency (Hz) for noise-PSD parameter fitting.
         psd_fit_nu_max: 10.0          # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: true                 # Fit every Fourier mode (False) or a mode-weighted binned PSD.
-        sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
         cg:
           max_iter: 50               # Max CG iterations; 0 -> skip CG and use the stationary fallback.
           err_tol: 1.0e-5            # Correlated-noise CG convergence tolerance.
 
     bands:
       SO_LAT_i1ws0_f090:
-        enabled: true
         eval_nside: 8192
         fwhm: 2.2 # [arcmin]
         freq: 90.0 # [GHz]

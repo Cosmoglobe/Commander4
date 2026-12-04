@@ -92,24 +92,19 @@ def check_written(block: dict, spec: dict, path: tuple, pattern: tuple, where: d
 def apply_levels(written: dict) -> dict:
     """Give every band what is written on its experiment. The band's own value wins.
 
-    Returns a new tree in which an experiment block holds only its bands and its `enabled`, and
-    every band block holds everything written for it, on the band or on its experiment.
+    Returns a new tree in which an experiment block holds only its bands, and every band block
+    holds everything written for it, on the band or on its experiment.
     """
     tree = copy.deepcopy(written)
     for exp_name, experiment in (tree.get("experiments") or {}).items():
         experiment = experiment or {}
-        # `enabled` of an experiment switches off all its bands, whatever they say, so it is not
-        # copied to them.
-        shared = {key: value for key, value in experiment.items()
-                  if key not in ("bands", "enabled")}
+        shared = {key: value for key, value in experiment.items() if key != "bands"}
         bands = {}
         for band_name, band in (experiment.get("bands") or {}).items():
             # A copy for every band, so that no two bands share a block.
             bands[band_name] = copy.deepcopy(shared)
             merge(bands[band_name], band or {})
         tree["experiments"][exp_name] = {"bands": bands}
-        if "enabled" in experiment:
-            tree["experiments"][exp_name]["enabled"] = experiment["enabled"]
     return tree
 
 

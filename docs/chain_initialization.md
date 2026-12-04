@@ -52,7 +52,7 @@ restores and rebuilds its own state.
 
 `file_io/chain_restart.py` decides this once, on the world master, from file names alone:
 
-1. The parts this run reads: one per enabled TOD band, plus the sky if CompSep runs.
+1. The parts this run reads: one per TOD band, plus the sky if CompSep runs.
 2. A saved iteration is complete when every part the source run wrote exists for every chain it
    wrote. The newest complete iteration is used, or the one `init_chain` names.
 3. A chain the source run never wrote (normally chain 2, since `output.chains.write: [1]` saves

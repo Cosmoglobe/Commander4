@@ -182,12 +182,7 @@ def run_commander4(params: Bunch, params_dict: dict):
     if mpi_info.world.rank == 0:
         logger.summary(f"TOD side enabled: {tod_active}.")
         logger.summary(f"CompSep side enabled: {compsep_active}.")
-        component_names: list[str] = []
-        for component_name in params.components:
-            component = params.components[component_name]
-            if "enabled" not in component or component.enabled:
-                component_names.append(component_name)
-        logger.summary(f"Enabled sky components: {', '.join(component_names)}.")
+        logger.summary(f"Sky components: {', '.join(params.components)}.")
 
     if mpi_info.world.side == "tod":
         run_tod_side(mpi_info, params, start)

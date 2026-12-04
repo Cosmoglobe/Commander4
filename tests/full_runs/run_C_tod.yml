@@ -44,12 +44,10 @@ output:
       glitch_events: true
 
 
-compsep:
-  enabled: false
+compsep: {}  # No sampling groups: the run is TOD-only.
 
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "IQU"
@@ -58,7 +56,6 @@ components:
       init_from: "sim_debug/truth_cmb.fits"
       units: "uK_RJ"
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
@@ -70,7 +67,6 @@ components:
       units: "uK_RJ"
       init_from: "sim_debug/truth_dust.fits"
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
@@ -83,7 +79,6 @@ components:
 
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232
     jump_bitmask: 2
@@ -116,13 +111,14 @@ experiments:
         mask_threshold: 0.8
       temporal_gain:
         enabled: false
+      sigma0:
+        enabled: true
+        method: binned_psd
+        decimation: 2
       corr_noise:
         enabled: true
         from_iter: 1
         sample_psd_params: true
-        sample_sigma0: true
-        sigma0_method: binned_psd
-        sigma0_decimation: 2
         nomono: true
         onlymono: false
         psd_fit_nu_min: 0.01
@@ -143,7 +139,6 @@ experiments:
 
     bands:
       Band030:
-        enabled: true
         eval_nside: 16
         fwhm: 300.0
         freq: 30.0
@@ -166,7 +161,6 @@ experiments:
           d030d: {gain: 1.0}
       # No gain or noise parameters given: both come from the scan files' `scalars`.
       Band100:
-        enabled: true
         eval_nside: 16
         fwhm: 240.0
         freq: 100.0

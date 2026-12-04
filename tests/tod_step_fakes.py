@@ -43,12 +43,10 @@ def fake_tod_samples(band, sigma0: float, abs_gain: float = 1.0,
     """A stand-in for `TODSamples` of `band`, a one-scan band on a single rank, for the mapmakers.
 
     Every detector has the gain `abs_gain` and the white-noise level `sigma0`. The steps have their
-    default settings, except that `corr_noise` sets the noise settings, and sigma0 is not sampled
-    unless it says so.
+    default settings, except that `corr_noise` sets the noise settings. sigma0 is not sampled.
     """
     ndet = band.ndet
-    noise = make_step(Noise, 1, ndet,
-                      settings={"corr_noise": {"sample_sigma0": False, **(corr_noise or {})}})
+    noise = make_step(Noise, 1, ndet, settings={"corr_noise": corr_noise or {}})
     noise.noise_params = np.full((1, ndet, 1), sigma0)
     return SimpleNamespace(
         experiment_data=band, band_comm=MPI.COMM_SELF, chain=1, noise=noise,

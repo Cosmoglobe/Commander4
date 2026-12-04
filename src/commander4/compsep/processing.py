@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
         -> tuple[list[AmplitudeGroup], list[MCMCGroup]]:
-    """The enabled amplitude groups and MCMC groups of `compsep`, in the order of the file.
+    """The amplitude groups and MCMC groups of `compsep`, in the order of the file.
 
     The amplitude groups are the CG groups or the per-pixel groups, whichever the run uses. Without
     `mpi_info` the groups are only read and checked (see `AmplitudeGroup` and `MCMCGroup`).
@@ -38,9 +38,6 @@ def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
     amplitude_groups = []
     for section in ("cg_sampling_groups", "per_pixel_sampling_groups"):
         for name in params.compsep[section] if section in params.compsep else ():
-            block = params.compsep[section][name]
-            if "enabled" in block and not block.enabled:
-                continue
             amplitude_groups.append(AmplitudeGroup.init_from_params(params, section, name,
                                                                     mpi_info))
     # CG and per-pixel are two solvers for the same step, and a run uses one of them.
@@ -51,9 +48,6 @@ def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
     mcmc_groups = []
     section = "mcmc_sampling_groups"
     for name in params.compsep[section] if section in params.compsep else ():
-        block = params.compsep[section][name]
-        if "enabled" in block and not block.enabled:
-            continue
         mcmc_groups.append(MCMCGroup.init_from_params(params, name, amplitude_groups, mpi_info))
     return amplitude_groups, mcmc_groups
 
@@ -62,7 +56,7 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     """Report component multipoles that no band can constrain.
 
     `comp2band` truncates a component to the band's lmax, so a component
-    multipole above *every* enabled band's lmax never meets the data. In a constrained realization
+    multipole above *every* band's lmax never meets the data. In a constrained realization
     (`optimize: false`) the CG solver then draws it straight from the C(l) prior, which is usually
     set orders of magnitude above the true signal, so the amplitudes come back dominated by prior
     noise at high l and the chi^2 diagnostic blows up with them.
@@ -80,8 +74,6 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     band_lmaxes = {}
     for band_str in params.compsep.bands:
         band = params.compsep.bands[band_str]
-        if not band.enabled:
-            continue
         experiment = None if band.get_from == "file" else band.get_from
         source = band if experiment is None else params.experiments[experiment].bands[band_str]
         band_lmaxes[band_str] = resolve_band_lmax(params, band_str, experiment, source.eval_nside)
@@ -118,7 +110,7 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
     Returns:
         comp_lists_by_chain: Each chain's full component list, with polarized components split
             into separate I and QU components. Identical on all CompSep ranks.
-        amplitude_groups, mcmc_groups: The enabled sampling groups.
+        amplitude_groups, mcmc_groups: The sampling groups.
     """
     logger.debug(f"CompSep rank {mpi_info.compsep.rank} handles band {mpi_info.compsep.band_name}, "
                  f"{mpi_info.compsep.pol}.")

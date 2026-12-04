@@ -1,4 +1,4 @@
-"""Pure MPI-layout contracts: enabled inventories, band weights and rank assignment."""
+"""Pure MPI-layout contracts: band inventories, band weights and rank assignment."""
 from types import SimpleNamespace
 
 import pytest
@@ -10,26 +10,24 @@ from commander4.mpi.setup import init_mpi, init_mpi_compsep, init_mpi_tod, split
 from commander4.parameters.schema import TODBandConfig, enabled_compsep_polbands, enabled_tod_bands
 
 
-def _tod_band(band_weight: float | str, enabled: bool = True) -> Bunch:
-    return Bunch(enabled=enabled, band_weight=band_weight, detectors=Bunch(detector={}))
+def _tod_band(band_weight: float | str) -> Bunch:
+    return Bunch(band_weight=band_weight, detectors=Bunch(detector={}))
 
 
 def _params() -> Bunch:
     return Bunch(
         experiments=Bunch(
-            First=Bunch(enabled=True, bands=Bunch(
-                BandA=_tod_band(2), Disabled=_tod_band(5, enabled=False),
-            )),
-            Second=Bunch(enabled=True, bands=Bunch(BandB=_tod_band(3))),
+            First=Bunch(bands=Bunch(BandA=_tod_band(2))),
+            Second=Bunch(bands=Bunch(BandB=_tod_band(3))),
         ),
         # Compsep ranks are only allocated when there is a sampling group to run on them.
         compsep=Bunch(
             bands=Bunch(
-                BandA=Bunch(enabled=True, polarization="IQU", get_from="First"),
-                BandB=Bunch(enabled=True, polarization="QU", get_from="Second"),
-                FileBand=Bunch(enabled=True, polarization="I", get_from="file"),
+                BandA=Bunch(polarization="IQU", get_from="First"),
+                BandB=Bunch(polarization="QU", get_from="Second"),
+                FileBand=Bunch(polarization="I", get_from="file"),
             ),
-            cg_sampling_groups=Bunch(amps=Bunch(enabled=True)),
+            cg_sampling_groups=Bunch(amps=Bunch()),
         ),
     )
 
@@ -95,10 +93,8 @@ def test_unknown_compsep_polarization_is_rejected() -> None:
 
 def test_tod_context_has_no_detector_hierarchy() -> None:
     params = Bunch(
-        experiments=Bunch(Experiment=Bunch(
-            enabled=True, bands=Bunch(Band=_tod_band(1)),
-        )),
-        compsep=Bunch(enabled=False),
+        experiments=Bunch(Experiment=Bunch(bands=Bunch(Band=_tod_band(1)))),
+        compsep=Bunch(),
     )
 
     tod, band = init_mpi_tod(params, MPI.COMM_SELF, 1, [1], {})
@@ -115,10 +111,8 @@ def test_band_carries_a_single_node_communicator() -> None:
     shared memory (the far-sidelobe cubes) is band-specific.
     """
     params = Bunch(
-        experiments=Bunch(Experiment=Bunch(
-            enabled=True, bands=Bunch(Band=_tod_band(1)),
-        )),
-        compsep=Bunch(enabled=False),
+        experiments=Bunch(Experiment=Bunch(bands=Bunch(Band=_tod_band(1)))),
+        compsep=Bunch(),
     )
 
     _, band = init_mpi_tod(params, MPI.COMM_SELF, 1, [1], {})
@@ -147,7 +141,7 @@ def test_a_tod_band_gets_its_sky_from_its_i_polband_and_sends_each_map_to_its_po
 
 
 def test_a_tod_band_without_a_compsep_entry_is_rejected_at_start_up() -> None:
-    with pytest.raises(RuntimeError, match="no enabled entry in 'compsep.bands'"):
+    with pytest.raises(RuntimeError, match="no entry in 'compsep.bands'"):
         init_mpi_tod(_params(), MPI.COMM_SELF, 1, [1, 1], {"BandB": {"QU": 5}})
 
 
@@ -173,19 +167,19 @@ def test_a_compsep_rank_knows_its_tod_partners(rank: int, band_name: str, pol: s
 def test_a_compsep_band_without_its_tod_band_is_rejected_at_start_up() -> None:
     compsep_comm = SimpleNamespace(Get_rank=lambda: 0, Get_size=lambda: 4,
                                    Split=lambda color, key: None)
-    with pytest.raises(RuntimeError, match="has no enabled TOD band 'BandA'"):
+    with pytest.raises(RuntimeError, match="has no TOD band 'BandA'"):
         init_mpi_compsep(_params(), compsep_comm, 1, {"BandB": 1}, COMPSEP_RANKS)
 
 
 @pytest.mark.skipif(MPI.COMM_WORLD.Get_size() != 4, reason="requires exactly four MPI ranks")
 def test_four_rank_layout_keeps_experiment_bands_in_separate_communicators() -> None:
-    """The first enabled band of each experiment must not share its old local index-zero color."""
+    """The first band of each experiment must not share its old local index-zero color."""
     params = Bunch(
         experiments=Bunch(
-            First=Bunch(enabled=True, bands=Bunch(BandA=_tod_band(2))),
-            Second=Bunch(enabled=True, bands=Bunch(BandB=_tod_band(2))),
+            First=Bunch(bands=Bunch(BandA=_tod_band(2))),
+            Second=Bunch(bands=Bunch(BandB=_tod_band(2))),
         ),
-        compsep=Bunch(enabled=False),
+        compsep=Bunch(),
         resources=Bunch(
             tod=Bunch(num_threads=1),
             compsep=Bunch(num_threads=1),

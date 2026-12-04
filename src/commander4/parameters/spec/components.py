@@ -90,7 +90,6 @@ COMPONENT_PARAMS = dict(
 COMPONENTS = dict(
     _doc="The sky model: one block per component, under a short name of your choice.",
     _any_name=dict(
-        enabled=P(True, "Use this component."),
         component_class=P(REQUIRED, "The kind of component, which decides its SED.",
                           choices=tuple(COMPONENT_PARAMS)),
         params=Switch(on="component_class", cases=COMPONENT_PARAMS),

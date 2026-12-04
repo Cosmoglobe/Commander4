@@ -11,7 +11,6 @@ PRECONDITIONERS = ("JointPreconditioner", "DiagonalJointPreconditioner", "BeamOn
                    "MixingMatrixPreconditioner", "NoPreconditioner")
 
 CG_SAMPLING_GROUP = dict(
-    enabled=P(True, "Run this group."),
     comps=P("all", "The components whose amplitudes the group solves for: a list of names under "
             "`components`, or 'all'. The others are held fixed and subtracted from the band maps "
             "first.", type=(str, list)),
@@ -30,7 +29,6 @@ CG_SAMPLING_GROUP = dict(
 )
 
 PER_PIXEL_SAMPLING_GROUP = dict(
-    enabled=P(True, "Run this group."),
     comps=P("all", "The components the group solves for: a list of names under `components`, or "
             "'all'.", type=(str, list)),
     bands=P("all", "The bands the group fits to: a list of names under `compsep.bands`, or "
@@ -47,7 +45,6 @@ SAMPLED_PARAMETER = dict(
 )
 
 MCMC_SAMPLING_GROUP = dict(
-    enabled=P(True, "Run this group."),
     sample=dict(
         _doc="The components the group samples, by name, and for each the parameters it samples. "
              "Only the spectral index `beta` can be sampled yet. All parameters of the group are "
@@ -75,7 +72,6 @@ COMPSEP_BAND = dict(
     _doc="One band that CompSep sees. `get_from: <experiment>` takes the map TOD processing made, "
          "and needs nothing more. `get_from: file` reads a map from disk, and must describe it: "
          "eval_nside, signal_map, rms_map, fwhm, freq and polarization.",
-    enabled=P(True, "Use this band."),
     get_from=P(REQUIRED, "An experiment name, or 'file'.", type=str),
     polarization=P(None, "Which Stokes parameters CompSep uses. An IQU band takes two CompSep "
                    "ranks, an I or QU band one. Not set: the experiment band's `polarization`.",
@@ -105,7 +101,6 @@ COMPSEP_BAND = dict(
 COMPSEP = dict(
     _doc="What the component-separation side does with the band maps. Without any sampling group "
          "the run is TOD-only, against the fixed initial sky model.",
-    enabled=P(True, "Run component separation. false: the run is TOD-only."),
     double_precision=P(False, "Work in double precision: the alms of the diffuse components and "
                        "the solvers. The band maps are always single precision. Doubles the "
                        "memory of the components."),

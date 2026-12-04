@@ -38,7 +38,10 @@ class CompSepPolBandConfig:
 
 
 def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
-    """Returns the enabled TOD bands of all experiments, as a tuple of `TODBandConfig`s.
+    """Returns the TOD bands of all experiments, as a tuple of `TODBandConfig`s.
+
+    A band or experiment that is not wanted is left out of the parameter file, or written as
+    `<name>: !disable`.
     """
     bands = []
     seen_names: dict[str, str] = {}
@@ -47,18 +50,14 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
 
     for experiment_name in params.experiments:
         experiment = params.experiments[experiment_name]
-        if not experiment.enabled:
-            continue
         for band_name in experiment.bands:
             band = experiment.bands[band_name]
-            if not band.enabled:
-                continue
             if band_name in seen_names:
                 first_experiment = seen_names[band_name]
                 raise ValueError(
-                    f"Enabled TOD band name {band_name!r} occurs in both {first_experiment!r} and "
+                    f"TOD band name {band_name!r} occurs in both {first_experiment!r} and "
                     f"{experiment_name!r}. Band names route MPI messages and must be globally "
-                    "unique across enabled experiments."
+                    "unique across experiments."
                 )
             weight = band.band_weight if "band_weight" in band else "auto"
             if weight != "auto" and not (isinstance(weight, (int, float)) and weight > 0):
@@ -71,7 +70,7 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
                 weight=None if weight == "auto" else float(weight),
             ))
     if len({band.weight is None for band in bands}) > 1:
-        raise ValueError("Some enabled TOD bands set a number as band_weight, and others use "
+        raise ValueError("Some TOD bands set a number as band_weight, and others use "
                          "'auto'. Set a number on every band, or on none.")
     return tuple(bands)
 
@@ -84,8 +83,6 @@ def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
     polbands_by_pol: dict[str, list[CompSepPolBandConfig]] = {"I": [], "QU": []}
     for band_name in params.compsep.bands:
         band = params.compsep.bands[band_name]
-        if not band.enabled:
-            continue
         if band.polarization not in SPLIT_POLS:
             raise ValueError(
                 f"compsep.bands.{band_name}.polarization is {band.polarization!r}; expected "
@@ -179,7 +176,8 @@ def read_settings(params: Bunch, name: str, scopes: Sequence[str],
             block = block[part] if part in block else Bunch()
         if name not in block:
             continue
-        for key, value in block[name].items():
+        # A block written with nothing below it (`name:`) is None in YAML, and sets nothing.
+        for key, value in (block[name] or {}).items():
             location = f"{scope}.{name}.{key}" if scope else f"{name}.{key}"
             if key not in defaults:
                 raise ValueError(f"Unknown setting '{location}'. The known settings of '{name}' "
@@ -235,31 +233,18 @@ def resolve_band_lmax(params: Bunch, band_name: str, experiment: str | None, nsi
 
 
 # The three method-specific sections a sampling group can live in. Compsep exists to run these, so
-# with none of them enabled there is nothing for a compsep rank to do.
+# without any group there is nothing for a compsep rank to do.
 SAMPLING_GROUP_SECTIONS = ("cg_sampling_groups", "per_pixel_sampling_groups",
                            "mcmc_sampling_groups")
 
 
-def has_enabled_sampling_group(params: Bunch) -> bool:
-    """Whether any sampling group in any of the three method sections is enabled."""
+def compsep_enabled(params: Bunch) -> bool:
+    """Whether component separation runs at all: whether there is any sampling group.
+
+    False means TOD-only mode: no compsep ranks are allocated, and the TOD side runs against the
+    fixed initial sky model it builds from `components`.
+    """
     if "compsep" not in params:
         return False
-    for section in SAMPLING_GROUP_SECTIONS:
-        if section not in params.compsep:
-            continue
-        groups = params.compsep[section]
-        for group_name in groups:
-            group = groups[group_name]
-            if "enabled" not in group or group.enabled:
-                return True
-    return False
-
-
-def compsep_enabled(params: Bunch) -> bool:
-    """Whether component separation runs at all (default true)."""
-    if "compsep" not in params:  # Block missing from parameter file entirely.
-        return False
-    if "enabled" in params.compsep and not params.compsep.enabled:  # enbaled = False in param-file.
-        return False
-    # Even if both checks above pass, compsep is implicitly disabled if there are no sampling groups
-    return has_enabled_sampling_group(params)
+    return any(section in params.compsep and bool(params.compsep[section])
+               for section in SAMPLING_GROUP_SECTIONS)

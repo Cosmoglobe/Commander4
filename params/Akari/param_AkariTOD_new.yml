@@ -68,8 +68,7 @@ compsep:
   # CG amplitude sampling groups: each is a conditional constrained realization of its
   # components' amplitudes, conditioning on the components it does not list.
   cg_sampling_groups:
-    sample_amps_CG:
-      enabled: false
+    sample_amps_CG: !disable
       comps: "all"
       bands: "all"
       optimize: false   # constrained realization (was the sample_amplitudes default)
@@ -83,14 +82,12 @@ compsep:
   bands:
     ### TOD BANDS ###
     # These are bands received from the TOD processing, and listed under `experiments`.
-    AKARI065:
+    AKARI065: !disable
       get_from: Akari
-      enabled: false
       polarization: "I"
 
     AKARI090:
       get_from: Akari
-      enabled: true
       polarization: "I"
 
     ### MAP BANDS ###
@@ -106,7 +103,6 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
     params:
       polarization: "I"
@@ -115,7 +111,6 @@ components:
       lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
     params:
       polarization: "I"
@@ -128,7 +123,6 @@ components:
       lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
     params:
       polarization: "I"
@@ -140,7 +134,6 @@ components:
       lmax: 512
 
   ff:
-    enabled: true
     component_class: "FreeFree"
     params:
       polarization: "I"
@@ -151,16 +144,14 @@ components:
       units: "uK_RJ"
       lmax: 512
 
-  radsources:
-    enabled: False
+  radsources: !disable
     component_class: "RadioSources"
     params:
       polarization: "I"
       template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
       nu_ref: 30.0  # Ghz
 
-  sdust:
-    enabled: False
+  sdust: !disable
     component_class: "SpinningDust"
     params:
       polarization: "I"
@@ -175,7 +166,6 @@ components:
 # ----------------------------------------
 experiments:
   Akari:
-    enabled: true
     experiment_id: "akari"  # Decides expected data format, what TOD reader is used, etc.
     bad_data_bitmask: 2097149 #0b1111111111111111111111111111101
     min_unmasked_fraction: 0.05  # Read-time cut: drop detector-scans with less unflagged data.
@@ -200,18 +190,19 @@ experiments:
         calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
         downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
 
+      sigma0:
+        enabled: False            # Re-estimate sigma0 from the n_corr-subtracted residual.
+        method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
+        decimation: 1          # Block-average factor for the sigma0 estimator.
       corr_noise:
         enabled: False
         from_iter: 2
         sample_psd_params: False     # Resample noise-model params (needs corr_noise.enabled).
-        sample_sigma0: False            # Re-estimate sigma0 from the n_corr-subtracted residual.
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
         psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
         psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: False                # Fit every Fourier mode (False) or mode-weighted binned PSD.
-        sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
         cg:
           max_iter: 60                # Max CG iterations; 0 -> skip CG, use stationary fallback.
           err_tol: 1.0e-4             # Correlated-noise CG convergence tolerance.
@@ -221,8 +212,7 @@ experiments:
         err_tol: 1.0e-10
 
     bands:
-      AKARI065:
-        enabled: false
+      AKARI065: !disable
         band_weight: 64
         eval_nside: 512
         fwhm: 0.6166 # [arcmin]
@@ -274,7 +264,6 @@ experiments:
           AKARI_065-40: {}
             #bandpass_shift: 0.28  # Ghz
       AKARI090:
-        enabled: true
         band_weight: 64
         eval_nside: 512
         fwhm: 1 # [arcmin]

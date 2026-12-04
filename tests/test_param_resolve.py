@@ -111,11 +111,12 @@ def test_the_result_shares_no_block_with_its_input_or_between_bands() -> None:
     assert bands["B"]["tod_processing"]["abs_gain"]["enabled"] is True
 
 
-def test_a_disabled_experiment_stays_disabled_whatever_its_bands_say() -> None:
-    """`enabled` of an experiment switches off all its bands, so it is not copied to them."""
-    written = _written({"enabled": False}, A=_band(enabled=True))
-
-    experiment = apply_levels(written)["experiments"]["EXP"]
-
-    assert experiment["enabled"] is False
-    assert experiment["bands"]["A"]["enabled"] is True
+@pytest.mark.parametrize("written", [
+    _written({"enabled": False}),
+    _written(A=_band(enabled=True)),
+    {"components": {"cmb": {"enabled": True, "component_class": "CMB", "params": {}}}},
+    {"compsep": {"enabled": False}},
+])
+def test_enabled_of_an_entry_names_disable_instead(written: dict) -> None:
+    with pytest.raises(ValueError, match=r"enabled .*no longer a parameter.*!disable"):
+        resolve_params(written, {})

@@ -31,8 +31,7 @@ class MCMCGroup:
     update_amplitude_groups: list[AmplitudeGroup]  # The amplitude groups it re-solves when sampled.
 
     # The settings of a group in `compsep.mcmc_sampling_groups`.
-    DEFAULTS = {"enabled": True,
-                "sample": None,                   # Component -> parameter -> settings. Required.
+    DEFAULTS = {"sample": None,                   # Component -> parameter -> settings. Required.
                 "update_amplitude_groups": [],    # Amplitude groups re-solved at each step.
                 "numstep": 1,                     # Metropolis steps per Gibbs iteration.
                 "chisq_bands": None,              # Bands of the chi-squared; None/"all" -> all.
@@ -50,20 +49,19 @@ class MCMCGroup:
                          mpi_info: MPIInfo | None = None) -> "MCMCGroup":
         """Read and check the group `compsep.mcmc_sampling_groups.<name>`.
 
-        `amplitude_groups` are the enabled amplitude groups, which `update_amplitude_groups` may
-        name. Every CompSep rank must build every group, because the chi-squared mask is read on
-        the master and broadcast. Without `mpi_info` the group is only read and checked, and
+        `amplitude_groups` are the amplitude groups, which `update_amplitude_groups` may name.
+        Every CompSep rank must build every group, because the chi-squared mask is read on the
+        master and broadcast. Without `mpi_info` the group is only read and checked, and
         `chisq_pixels` keeps every pixel.
         """
         section = f"mcmc_sampling_groups.{name}"
         cfg = read_settings(params, name, ("compsep.mcmc_sampling_groups",), cls.DEFAULTS)
-        comp_names = [comp for comp in params.components if params.components[comp].enabled]
-        band_names = [band for band in params.compsep.bands if params.compsep.bands[band].enabled]
         # `sample` with the defaults filled in. A new dict, so the parameter file is left as it is.
         if not cfg.sample:
             raise ValueError(f"'{section}.sample' must name the components to sample.")
         sample = {}
-        for comp_name in names_or_all(list(cfg.sample), comp_names, f"{section}.sample"):
+        for comp_name in names_or_all(list(cfg.sample), list(params.components),
+                                      f"{section}.sample"):
             location = f"{section}.sample.{comp_name}"
             sample[comp_name] = read_settings(params, comp_name, (f"compsep.{section}.sample",),
                                               cls.COMP_DEFAULTS)
@@ -78,14 +76,15 @@ class MCMCGroup:
                                  "or neither.")
             sample[comp_name].beta = settings
         cfg.sample = sample
-        cfg.chisq_bands = names_or_all(cfg.chisq_bands, band_names, f"{section}.chisq_bands")
-        enabled_groups = {group.name: group for group in amplitude_groups}
-        unknown = sorted(set(cfg.update_amplitude_groups) - set(enabled_groups))
+        cfg.chisq_bands = names_or_all(cfg.chisq_bands, list(params.compsep.bands),
+                                       f"{section}.chisq_bands")
+        groups_by_name = {group.name: group for group in amplitude_groups}
+        unknown = sorted(set(cfg.update_amplitude_groups) - set(groups_by_name))
         if unknown:
-            raise ValueError(f"'{section}.update_amplitude_groups' names unknown or disabled "
-                             f"amplitude group(s) {unknown}. The enabled amplitude groups are "
-                             f"{list(enabled_groups)}.")
-        update_amplitude_groups = [enabled_groups[n] for n in cfg.update_amplitude_groups]
+            raise ValueError(f"'{section}.update_amplitude_groups' names unknown amplitude "
+                             f"group(s) {unknown}. The amplitude groups are "
+                             f"{list(groups_by_name)}.")
+        update_amplitude_groups = [groups_by_name[n] for n in cfg.update_amplitude_groups]
         # The band map arrives at the band's `eval_nside` (TOD bands: in the experiment block; map
         # bands: in the compsep block).
         chisq_pixels = slice(None)
