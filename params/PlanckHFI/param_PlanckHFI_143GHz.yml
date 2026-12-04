@@ -33,7 +33,7 @@ resources:
 output:
   # All output goes here, in the subdirectories logs/, chains_bands/,
   # chains_compsep/ and plots/.
-  dir: "../c4_chains/HFI_143GHz/"
+  dir: "../c4_chains/HFI_143GHz_test_beams/"
 
   logging:
     console:
@@ -121,6 +121,10 @@ tod_processing:
     mmax: 256          # Beam azimuthal limit; drives the cube size hardest.
     epsilon: 1.0e-4    # ducc0 interpolation accuracy.
     beam_norm: 2.0     # C3's LevelS-comparison factor on the sidelobe beams.
+  
+  planet_beams:
+    enabled: True
+    from_iter: 1
 
 
 # ----------------------------------------
@@ -194,6 +198,7 @@ experiments:
     # 880-882, whose tod_v2 files hold no data.
     scan_id_start: 51
     scan_id_stop: 23939
+    planets_bitmask: 1024
     bad_data_bitmask: 767  # 767 stolen from C3. Previously used flag 515:
                            # Chunk-boundary filler (bit 0) + DPC glitches (bit 1, 100/143 GHz
                            # only) + NPIPE glitches (bit 9, all bands). Masks 10-20% of all
@@ -211,16 +216,22 @@ experiments:
         polarization: "IQU"
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
         # The filelist Commander3's HFI runs use (hke's param_hfi_multi_v3).
-        filelist: "/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
+        filelist: "/mn/stornext/u3/leoab/HFI/planets_filelist_from_comm_v3.txt" #"/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
+        planet_beams:
+          planets: ["jupiter"]
+          scanlist_path: "/mn/stornext/u3/leoab/HFI/planets_filelist_v4.txt"
+          stepsize: 1.0
+          npixels: 60
+          start: 0.0
         detectors:
           143-1a: {gain: 0.1609}
           143-1b: {gain: 0.1462}
-          143-2a: {gain: 0.1599}
-          143-2b: {gain: 0.1591}
-          143-3a: {gain: 0.1559}
-          143-3b: {gain: 0.1484}
-          143-4a: {gain: 0.1493}
-          143-4b: {gain: 0.1458}
-          143-5: {gain: 0.2156}   # 143-5/6/7 are unpolarized SWBs (RIMO polEff 1.7-6.6%).
-          143-6: {gain: 0.1794}
-          143-7: {gain: 0.2050}
+          # 143-2a: {gain: 0.1599}
+          # 143-2b: {gain: 0.1591}
+          # 143-3a: {gain: 0.1559}
+          # 143-3b: {gain: 0.1484}
+          # 143-4a: {gain: 0.1493}
+          # 143-4b: {gain: 0.1458}
+          # 143-5: {gain: 0.2156}   # 143-5/6/7 are unpolarized SWBs (RIMO polEff 1.7-6.6%).
+          # 143-6: {gain: 0.1794}
+          # 143-7: {gain: 0.2050}
