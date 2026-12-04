@@ -53,7 +53,7 @@ Note that Commander4 cannot be run as a standalone script (e.g. python src/comma
 There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [5. Standalone Tools](#5-standalone-tools).
 
 ### 2.1 Parameter file
-See [params/param_explanation.yml](params/param_explanation.yml) for an exhaustive overview of the parameter file layout.
+See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-params explain <path>` prints one of them, e.g. `c4-params explain experiments.<name>.tod_processing.mapmaker`.
 
 A parameter file is six top-level blocks, each named after the part of the program that reads them: `gibbs`, `resources`, `output`, `components`, `experiments` and `compsep`. What the TOD side does with a band is its `tod_processing` block. Any key of a band, `tod_processing` included, may be written on its experiment instead, and then holds for all bands of the experiment; a band's own value wins, key by key through nested blocks. Every parameter is listed in the registry under `src/commander4/parameters/spec/`, and a run stops at start on a key the registry does not know.
 
@@ -335,6 +335,8 @@ Commander4 comes with some tools that all follow the `c4-[tool-name]` pattern. T
 mpirun -n 4 c4-simgen -p simgen/params/param_default.yml  # Generate simulated TOD scan files.
 
 c4-validate-params path/to/param.yml  # Gives you some info about the param-file, including how many MPI ranks it needs.
+
+c4-params explain gibbs.seed  # Prints the default and explanation of one parameter. Also: c4-params check path/to/param.yml, c4-params template.
 
 c4-plot-chain path/to/output-dir/  # Produces a ton of plots from a given chain.
 

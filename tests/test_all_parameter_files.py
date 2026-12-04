@@ -8,6 +8,9 @@ from commander4.standalone_tools.validate_params import validate_parameter_file
 def test_all_commander_parameter_files_validate() -> None:
     parameter_files = []
     for path in Path("params").rglob("*.yml"):
+        # The reference lists every parameter, with REQUIRED for values; it is not a file to run.
+        if path.name == "param_reference.yml":
+            continue
         if any(line.startswith("gibbs:") for line in path.read_text().splitlines()):
             parameter_files.append(path)
 

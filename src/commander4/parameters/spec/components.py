@@ -15,18 +15,18 @@ INIT_FROM_DOC = ("Start the amplitudes from a FITS map or a CompSep chain file. 
                  "gibbs.init_chain for this component. Written as null, it keeps the start of the "
                  "parameter file even when gibbs.init_chain is set.")
 
-# The settings of every component whose amplitudes are spherical-harmonic coefficients. The
-# `Cl_prior_*` keys describe the Gaussian prior on the amplitudes, as a power spectrum (C3's
-# power_law_gauss): D_l = amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from
-# the FWHM.
+# The settings of every component whose amplitudes are spherical-harmonic coefficients.
 DIFFUSE = dict(
     polarization=P(REQUIRED, "The Stokes parameters the component is defined in.",
                    choices=POLARIZATIONS),
     init_from=P(None, INIT_FROM_DOC, type=str, path=True),
     lmax=P(REQUIRED, "Band limit of the amplitudes. Keep it at or below the highest band lmax, or "
            "the multipoles above are set by the prior alone.", type=int),
-    Cl_prior_amplitude=P(None, "D_l of the prior at l_pivot, in `units` squared. Not set: no "
-                         "prior on this component (C3's CL_TYPE = none).", type=float,
+    Cl_prior_amplitude=P(None, "D_l of the prior at l_pivot, in `units` squared. The prior on the "
+                         "amplitudes is Gaussian, with the power spectrum of C3's "
+                         "power_law_gauss: D_l = Cl_prior_amplitude * (l/Cl_prior_l_pivot)^"
+                         "Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM. Not "
+                         "set: no prior on this component (C3's CL_TYPE = none).", type=float,
                          per_pol=True),
     Cl_prior_beta=P([0.0, 0.0], "Slope of the prior D_l.", type=float, per_pol=True),
     Cl_prior_FWHM=P([0.0, 0.0], "Gaussian roll-off of the prior D_l [arcmin]. 0: none.",
@@ -43,8 +43,7 @@ DIFFUSE = dict(
                          "COMP_AMP_PRIOR_MAP). Not set: zero mean.", type=str, path=True),
 )
 
-NU_REF = P(REQUIRED, "Reference frequency of the amplitudes [GHz]: one number or an [I, QU] pair.",
-           type=float, per_pol=True)
+NU_REF = P(REQUIRED, "Reference frequency of the amplitudes [GHz].", type=float, per_pol=True)
 
 COMPONENT_PARAMS = dict(
     CMB=dict(
