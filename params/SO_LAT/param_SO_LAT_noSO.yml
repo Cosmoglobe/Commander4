@@ -85,13 +85,13 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "../Planck_mapsonly/maps_LFI.yml"
+    ? !include "../Planck_mapsonly/maps_LFI.yml"
 
     ###### HFI MAPS ######
-    !import "../Planck_mapsonly/maps_HFI.yml"
+    ? !include "../Planck_mapsonly/maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS

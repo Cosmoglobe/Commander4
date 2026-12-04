@@ -121,13 +121,13 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "maps_WMAP.yml"
+    ? !include "maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "maps_LFI.yml"
+    ? !include "maps_LFI.yml"
 
     ###### HFI MAPS ######
-    !import "maps_HFI.yml"
+    ? !include "maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS

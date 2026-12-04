@@ -138,10 +138,10 @@ compsep:
     ### MAP BANDS ###
     # These are map-only bands, read directly from file.
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
     ###### HFI MAPS ######
-    !import "../Planck_mapsonly/maps_HFI.yml"
+    ? !include "../Planck_mapsonly/maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS

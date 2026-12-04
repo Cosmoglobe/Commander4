@@ -234,7 +234,7 @@ experiments:
                 - {amp: 0.53, tau_ms: 50.0}
                 - {amp: 0.08, tau_ms: 1.0}
 
-      # Detector dictionaries can be included from a YAML file with the same !import mechanism
+      # Detector dictionaries can be included from a YAML file with the same `? !include` mechanism
       # used by Commander4 parameter files. This band also demonstrates a band-level noise
       # override.
       Band100GHz:
@@ -251,7 +251,7 @@ experiments:
           oof: {enabled: false}
         crosstalk: {enabled: true, coupling: 0.02}
         detectors:
-          !import "detectors_example/band100.yml"
+          ? !include "detectors_example/band100.yml"
 
       # Disabled but valid examples of the other polarization modes and an explicit cross-talk
       # matrix. Enabling either creates another simulated band.

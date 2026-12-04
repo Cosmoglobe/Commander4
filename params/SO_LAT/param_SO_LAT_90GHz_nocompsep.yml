@@ -200,7 +200,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors/detectors_i1ws0_f090.yml"
+          ? !include "detectors/detectors_i1ws0_f090.yml"
         abs_gain:
           calibrate_against: "sky"
         rel_gain:

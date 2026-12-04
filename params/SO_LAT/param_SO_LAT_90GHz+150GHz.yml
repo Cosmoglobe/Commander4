@@ -137,13 +137,13 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "../Planck_mapsonly/maps_LFI.yml"
+    ? !include "../Planck_mapsonly/maps_LFI.yml"
 
     ###### HFI MAPS ######
-    !import "../Planck_mapsonly/maps_HFI.yml"
+    ? !include "../Planck_mapsonly/maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS
@@ -249,8 +249,8 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          # !import detectors/detectors.yml
-          !import "detectors/detectors_i1ws0_f090.yml"
+          # ? !include detectors/detectors.yml
+          ? !include "detectors/detectors_i1ws0_f090.yml"
         abs_gain:
           calibrate_against: "sky"
         rel_gain:
@@ -271,7 +271,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors/detectors_i1ws0_f150.yml"
+          ? !include "detectors/detectors_i1ws0_f150.yml"
         abs_gain:
           calibrate_against: "sky"
         rel_gain:

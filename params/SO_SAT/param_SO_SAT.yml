@@ -226,13 +226,13 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "../Planck_mapsonly/maps_LFI.yml"
+    ? !include "../Planck_mapsonly/maps_LFI.yml"
 
     ###### HFI MAPS ######
-    !import "../Planck_mapsonly/maps_HFI.yml"
+    ? !include "../Planck_mapsonly/maps_HFI.yml"
 
 
 # ----------------------------------------
@@ -339,7 +339,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws0_f090.yml"
+          ? !include "detectors_SAT/detectors_ws0_f090.yml"
 
       SO_SAT_ws0_f150:
         enabled: true
@@ -354,7 +354,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws0_f150.yml"
+          ? !include "detectors_SAT/detectors_ws0_f150.yml"
 
       SO_SAT_ws1_f090:
         enabled: true
@@ -369,7 +369,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws1_f090.yml"
+          ? !include "detectors_SAT/detectors_ws1_f090.yml"
 
       SO_SAT_ws1_f150:
         enabled: true
@@ -384,7 +384,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws1_f150.yml"
+          ? !include "detectors_SAT/detectors_ws1_f150.yml"
 
       SO_SAT_ws2_f090:
         enabled: true
@@ -399,7 +399,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws2_f090.yml"
+          ? !include "detectors_SAT/detectors_ws2_f090.yml"
 
       SO_SAT_ws2_f150:
         enabled: true
@@ -414,7 +414,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws2_f150.yml"
+          ? !include "detectors_SAT/detectors_ws2_f150.yml"
 
       SO_SAT_ws3_f090:
         enabled: true
@@ -429,7 +429,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws3_f090.yml"
+          ? !include "detectors_SAT/detectors_ws3_f090.yml"
 
       SO_SAT_ws3_f150:
         enabled: true
@@ -444,7 +444,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws3_f150.yml"
+          ? !include "detectors_SAT/detectors_ws3_f150.yml"
 
       SO_SAT_ws4_f090:
         enabled: true
@@ -459,7 +459,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws4_f090.yml"
+          ? !include "detectors_SAT/detectors_ws4_f090.yml"
 
       SO_SAT_ws4_f150:
         enabled: true
@@ -474,7 +474,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws4_f150.yml"
+          ? !include "detectors_SAT/detectors_ws4_f150.yml"
 
       SO_SAT_ws5_f090:
         enabled: true
@@ -489,7 +489,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws5_f090.yml"
+          ? !include "detectors_SAT/detectors_ws5_f090.yml"
 
       SO_SAT_ws5_f150:
         enabled: true
@@ -504,7 +504,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws5_f150.yml"
+          ? !include "detectors_SAT/detectors_ws5_f150.yml"
 
       SO_SAT_ws6_f090:
         enabled: true
@@ -519,7 +519,7 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws6_f090.yml"
+          ? !include "detectors_SAT/detectors_ws6_f090.yml"
 
       SO_SAT_ws6_f150:
         enabled: true
@@ -534,4 +534,4 @@ experiments:
           ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
           gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
         detectors:
-          !import "detectors_SAT/detectors_ws6_f150.yml"
+          ? !include "detectors_SAT/detectors_ws6_f150.yml"

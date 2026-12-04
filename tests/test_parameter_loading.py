@@ -21,10 +21,10 @@ def test_load_params_resolves_includes_relative_to_their_own_main_file(tmp_path)
     (first_dir / "included.yml").write_text("name: first\n", encoding="utf-8")
     (second_dir / "included.yml").write_text("name: second\n", encoding="utf-8")
     (first_dir / "params.yml").write_text(
-        "included:\n  !import included.yml\n", encoding="utf-8",
+        "included:\n  ? !include included.yml\n", encoding="utf-8",
     )
     (second_dir / "params.yml").write_text(
-        "included:\n  !import included.yml\n", encoding="utf-8",
+        "included:\n  ? !include included.yml\n", encoding="utf-8",
     )
 
     first_params, first_dict, first_yaml = load_params(str(first_dir / "params.yml"))
@@ -36,60 +36,118 @@ def test_load_params_resolves_includes_relative_to_their_own_main_file(tmp_path)
     assert yaml.safe_load(second_yaml) == second_dict
 
 
-def test_import_adds_its_keys_to_the_surrounding_mapping(tmp_path) -> None:
-    """An !import among the entries of a mapping must merge into that mapping, not replace it."""
+def test_include_adds_its_keys_at_its_place_in_the_block(tmp_path) -> None:
+    """The keys of an included file join the surrounding block where the include stands."""
     (tmp_path / "wmap.yml").write_text("WMAPKa:\n  freq: 33.0\n", encoding="utf-8")
     (tmp_path / "lfi.yml").write_text("# LFI\nLFI30:\n  freq: 28.4\n\n", encoding="utf-8")
     (tmp_path / "params.yml").write_text(
         "bands:\n"
         "  Haslam:\n"
         "    freq: 0.408\n"
-        "  !import wmap.yml\n"
-        "  !import 'lfi.yml'  # quoted, with a trailing comment\n",
+        "  ? !include wmap.yml\n"
+        "  Planck857GHz:\n"
+        "    freq: 857.0\n"
+        "  ? !include 'lfi.yml'  # quoted, with a trailing comment\n",
         encoding="utf-8",
     )
 
     _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"Haslam": {"freq": 0.408}, "WMAPKa": {"freq": 33.0},
-                                     "LFI30": {"freq": 28.4}}}
+                                     "Planck857GHz": {"freq": 857.0}, "LFI30": {"freq": 28.4}}}
+    assert list(params_dict["bands"]) == ["Haslam", "WMAPKa", "Planck857GHz", "LFI30"]
 
 
-def test_a_key_given_twice_in_one_mapping_is_rejected(tmp_path) -> None:
-    """PyYAML alone keeps the last of two equal keys. Here the second `WMAPKa` comes from an
-    imported file, and the error names that file and line."""
-    (tmp_path / "wmap.yml").write_text("WMAPKa:\n  freq: 33.0\n", encoding="utf-8")
+@pytest.mark.parametrize("local_first", [True, False])
+def test_a_local_key_beats_an_included_one_wherever_the_include_stands(tmp_path,
+                                                                       local_first: bool) -> None:
+    """A key written in the block replaces the included one, key by key through nested blocks."""
+    (tmp_path / "hfi.yml").write_text(
+        "experiment_id: planck_hfi\n"
+        "bands:\n"
+        "  Planck100GHz:\n"
+        "    freq: 100.0\n"
+        "    fwhm: 9.68\n"
+        "  Planck143GHz:\n"
+        "    freq: 143.0\n",
+        encoding="utf-8",
+    )
+    include = "  ? !include hfi.yml\n"
+    local = "  bands:\n    Planck100GHz:\n      fwhm: 10.0\n"
     (tmp_path / "params.yml").write_text(
-        "bands:\n  WMAPKa:\n    freq: 32.0\n  !import wmap.yml\n", encoding="utf-8")
+        "experiments:\n PlanckHFI:\n" + (local + include if local_first else include + local),
+        encoding="utf-8",
+    )
 
-    with pytest.raises(ValueError, match=r"key 'WMAPKa' is given twice, in .*wmap.yml line 1"):
+    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    hfi = params_dict["experiments"]["PlanckHFI"]
+    assert hfi["bands"] == {"Planck100GHz": {"freq": 100.0, "fwhm": 10.0},
+                            "Planck143GHz": {"freq": 143.0}}
+    assert list(hfi) == (["bands", "experiment_id"] if local_first else ["experiment_id", "bands"])
+
+
+def test_a_key_written_twice_or_set_by_two_included_files_is_rejected(tmp_path) -> None:
+    """PyYAML alone keeps the last of two equal keys; here both are errors that name the lines."""
+    (tmp_path / "twice.yml").write_text(
+        "bands:\n  WMAPKa:\n    freq: 32.0\n  WMAPKa:\n    freq: 33.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"'bands.WMAPKa' is set twice in .*twice.yml: lines 2 "
+                                         r"and 4"):
+        load_params(str(tmp_path / "twice.yml"))
+
+    (tmp_path / "wmap.yml").write_text("WMAPKa:\n  freq: 33.0\n", encoding="utf-8")
+    (tmp_path / "wmap_copy.yml").write_text("# A copy.\nWMAPKa:\n  freq: 32.0\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text(
+        "bands:\n  ? !include wmap.yml\n  ? !include wmap_copy.yml\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"'bands.WMAPKa' is set in two included files: "
+                                         r"wmap.yml:1 and wmap_copy.yml:2"):
         load_params(str(tmp_path / "params.yml"))
 
 
-def test_nested_imports_resolve_relative_to_their_own_file(tmp_path) -> None:
-    """A file pulled in by !import may itself !import, using paths relative to its own directory."""
+def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path) -> None:
+    (tmp_path / "maps.yml").write_text(
+        "WMAPKa:\n  freq: 33.0\nWMAPQ:\n  freq: 41.0\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text(
+        "bands:\n"
+        "  WMAPKa: !disable\n"
+        "  ? !include maps.yml\n"
+        "  Haslam: !disable\n"
+        "  Planck857GHz:\n"
+        "    freq: 857.0\n"
+        "    fwhm: !disable\n",
+        encoding="utf-8",
+    )
+
+    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    assert params_dict == {"bands": {"WMAPQ": {"freq": 41.0}, "Planck857GHz": {"freq": 857.0}}}
+
+
+def test_nested_includes_resolve_relative_to_their_own_file(tmp_path) -> None:
+    """An included file may itself include, with paths relative to its own directory."""
     (tmp_path / "sub").mkdir()
     (tmp_path / "shared").mkdir()
     (tmp_path / "shared" / "detectors.yml").write_text("det_1:\n  gain: 1.0\n", encoding="utf-8")
     (tmp_path / "sub" / "band.yml").write_text(
-        'freq: 30.0\ndetectors:\n  !import "../shared/detectors.yml"\n', encoding="utf-8",
+        'freq: 30.0\ndetectors:\n  ? !include "../shared/detectors.yml"\n', encoding="utf-8",
     )
-    (tmp_path / "params.yml").write_text('band:\n  !import "sub/band.yml"\n', encoding="utf-8")
+    (tmp_path / "params.yml").write_text('band:\n  ? !include "sub/band.yml"\n', encoding="utf-8")
 
     _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"band": {"freq": 30.0, "detectors": {"det_1": {"gain": 1.0}}}}
 
 
-def test_import_paths_expand_home_and_environment_variables(tmp_path, monkeypatch) -> None:
-    """An !import path may start with `~` or `$HOME`, which must point to the home directory."""
+def test_include_paths_expand_home_and_environment_variables(tmp_path, monkeypatch) -> None:
+    """An include path may start with `~` or `$HOME`, which must point to the home directory."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     home_params = tmp_path / "home" / "params"
     home_params.mkdir(parents=True)
     (home_params / "wmap.yml").write_text("WMAPKa:\n  freq: 33.0\n", encoding="utf-8")
     (home_params / "lfi.yml").write_text("LFI30:\n  freq: 28.4\n", encoding="utf-8")
     (tmp_path / "params.yml").write_text(
-        'bands:\n  !import "~/params/wmap.yml"\n  !import $HOME/params/lfi.yml\n', encoding="utf-8",
+        'bands:\n  ? !include "~/params/wmap.yml"\n  ? !include $HOME/params/lfi.yml\n',
+        encoding="utf-8",
     )
 
     _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
@@ -97,39 +155,74 @@ def test_import_paths_expand_home_and_environment_variables(tmp_path, monkeypatc
     assert params_dict == {"bands": {"WMAPKa": {"freq": 33.0}, "LFI30": {"freq": 28.4}}}
 
 
-def test_yaml_errors_are_reported_against_the_file_the_line_came_from(tmp_path) -> None:
-    """A syntax error inside an imported file must name that file and its line, not the main one."""
+def test_yaml_errors_name_the_included_file_and_its_line(tmp_path) -> None:
+    """A syntax error inside an included file must name that file and its line, not the main one."""
     (tmp_path / "bands.yml").write_text(
         "# Two bands.\nWMAPKa:\n  freq: 33.0\n   fwhm: 39.6\n", encoding="utf-8",
     )
     (tmp_path / "params.yml").write_text(
-        "general:\n  nside: 512\nbands:\n  !import \"bands.yml\"\n", encoding="utf-8",
+        "general:\n  nside: 512\nbands:\n  ? !include \"bands.yml\"\n", encoding="utf-8",
     )
 
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(yaml.YAMLError) as err:
         load_params(str(tmp_path / "params.yml"))
 
-    # Line 4 of bands.yml is the over-indented `fwhm`, which sits on line 6 of the expanded text.
-    assert f"in {tmp_path / 'bands.yml'} line 4" in str(err.value)
-    assert "fwhm: 39.6" in str(err.value)
+    # PyYAML counts lines from 1 in its messages; line 4 is the over-indented `fwhm`.
+    assert f'in "{tmp_path / "bands.yml"}", line 4' in str(err.value)
 
 
-def test_load_params_rejects_inline_import_and_import_cycles(tmp_path) -> None:
+def test_numbers_with_an_exponent_are_read_as_numbers(tmp_path) -> None:
+    """Plain PyYAML reads `1e6` and `1.0e4` as text, since YAML 1.1 needs a dot and a sign."""
+    (tmp_path / "params.yml").write_text(
+        "a: 1e6\nb: 1e-6\nc: 1.0e4\nd: 2.5E+3\ndetector: 100-1a\nversion: '1e6'\n",
+        encoding="utf-8")
+
+    _, params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    assert params_dict == {"a": 1e6, "b": 1e-6, "c": 1e4, "d": 2.5e3, "detector": "100-1a",
+                           "version": "1e6"}
+    assert all(isinstance(params_dict[key], float) for key in "abcd")
+
+
+def test_unknown_tags_and_the_old_import_line_are_rejected(tmp_path) -> None:
     (tmp_path / "sub.yml").write_text("name: sub\n", encoding="utf-8")
-    inline = tmp_path / "inline.yml"
-    inline.write_text("included: !import sub.yml\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="alone on its own line"):
-        load_params(str(inline))
+    cases = {
+        "old.yml": ("bands:\n  !import sub.yml\n", ValueError, r"is now '\? !include <path>'"),
+        "scalar.yml": ("nside: !int 512\n", yaml.YAMLError, "!int"),
+        "block.yml": ("bands: !band\n  freq: 30.0\n", yaml.YAMLError, "unknown tag !band"),
+        "inline.yml": ("included: !include sub.yml\n", yaml.YAMLError, "!include"),
+        "in_list.yml": ("poles:\n  - !disable\n", yaml.YAMLError, "!disable"),
+    }
+    for name, (text, error, message) in cases.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        with pytest.raises(error, match=message):
+            load_params(str(tmp_path / name))
 
-    old_syntax = tmp_path / "old.yml"
-    old_syntax.write_text("included: !inc sub.yml\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="renamed to '!import'"):
-        load_params(str(old_syntax))
+    # An unknown tag in an included file is an error too.
+    (tmp_path / "params.yml").write_text("a:\n  ? !include block.yml\n", encoding="utf-8")
+    with pytest.raises(yaml.YAMLError, match="unknown tag !band"):
+        load_params(str(tmp_path / "params.yml"))
 
-    (tmp_path / "a.yml").write_text("a:\n  !import b.yml\n", encoding="utf-8")
-    (tmp_path / "b.yml").write_text("b:\n  !import a.yml\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Circular !import chain"):
+
+def test_circular_includes_are_rejected(tmp_path) -> None:
+    (tmp_path / "a.yml").write_text("a:\n  ? !include b.yml\n", encoding="utf-8")
+    (tmp_path / "b.yml").write_text("b:\n  ? !include a.yml\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Circular !include chain"):
         load_params(str(tmp_path / "a.yml"))
+
+
+def test_load_params_rejects_missing_files_and_non_mapping_roots(tmp_path) -> None:
+    with pytest.raises(FileNotFoundError, match="nothere.yml"):
+        load_params(str(tmp_path / "nothere.yml"))
+
+    (tmp_path / "params.yml").write_text("a:\n  ? !include nothere.yml\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="nothere.yml"):
+        load_params(str(tmp_path / "params.yml"))
+
+    parameter_file = tmp_path / "list.yml"
+    parameter_file.write_text("- not\n- a\n- mapping\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a YAML mapping"):
+        load_params(str(parameter_file))
 
 
 def test_params_from_dict_preserves_block_names_and_metadata() -> None:
@@ -139,16 +232,6 @@ def test_params_from_dict_preserves_block_names_and_metadata() -> None:
 
     assert params.experiments.Example._name == "Example"
     assert yaml.safe_load(params.parameter_file_as_string) == params_dict
-
-
-def test_load_params_rejects_missing_file_and_non_mapping_root(tmp_path) -> None:
-    with pytest.raises(FileNotFoundError, match="Could not find parameter file"):
-        load_params(str(tmp_path / "missing.yml"))
-
-    parameter_file = tmp_path / "list.yml"
-    parameter_file.write_text("- not\n- a\n- mapping\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="YAML mapping at its root"):
-        load_params(str(parameter_file))
 
 
 @pytest.mark.parametrize("option", ["--parameter-file", "--parameter_file"])

@@ -190,10 +190,10 @@ compsep:
       units: "uK_CMB"
 
     ###### LFI MAPS ######
-    !import "../Planck_mapsonly/maps_LFI.yml"
+    ? !include "../Planck_mapsonly/maps_LFI.yml"
 
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
 
 # ----------------------------------------

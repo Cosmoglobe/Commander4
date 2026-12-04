@@ -218,7 +218,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD40GHz_L1.yml"
+          ? !include "detectors/LiteBIRD40GHz_L1.yml"
 
       LiteBIRD61GHz_L1:
         enabled: true
@@ -231,7 +231,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD61GHz_L1.yml"
+          ? !include "detectors/LiteBIRD61GHz_L1.yml"
 
       LiteBIRD50GHz_L2:
         enabled: true
@@ -244,7 +244,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD50GHz_L2.yml"
+          ? !include "detectors/LiteBIRD50GHz_L2.yml"
 
       LiteBIRD77GHz_L2:
         enabled: true
@@ -257,7 +257,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD77GHz_L2.yml"
+          ? !include "detectors/LiteBIRD77GHz_L2.yml"
 
       LiteBIRD94GHz_M1:
         enabled: true
@@ -270,7 +270,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD94GHz_M1.yml"
+          ? !include "detectors/LiteBIRD94GHz_M1.yml"
 
       LiteBIRD145GHz_M1:
         enabled: true
@@ -283,7 +283,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD145GHz_M1.yml"
+          ? !include "detectors/LiteBIRD145GHz_M1.yml"
 
       LiteBIRD118GHz_M2:
         enabled: true
@@ -296,7 +296,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD118GHz_M2.yml"
+          ? !include "detectors/LiteBIRD118GHz_M2.yml"
 
       LiteBIRD182GHz_M2:
         enabled: true
@@ -309,7 +309,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD182GHz_M2.yml"
+          ? !include "detectors/LiteBIRD182GHz_M2.yml"
 
       LiteBIRD217GHz_H1:
         enabled: true
@@ -322,7 +322,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD217GHz_H1.yml"
+          ? !include "detectors/LiteBIRD217GHz_H1.yml"
 
       LiteBIRD334GHz_H1:
         enabled: true
@@ -335,7 +335,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD334GHz_H1.yml"
+          ? !include "detectors/LiteBIRD334GHz_H1.yml"
 
       LiteBIRD280GHz_H2:
         enabled: true
@@ -348,7 +348,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD280GHz_H2.yml"
+          ? !include "detectors/LiteBIRD280GHz_H2.yml"
 
       LiteBIRD402GHz_H2:
         enabled: true
@@ -361,7 +361,7 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD402GHz_H2.yml"
+          ? !include "detectors/LiteBIRD402GHz_H2.yml"
 
       LiteBIRD570GHz_H3:
         enabled: true
@@ -374,4 +374,4 @@ experiments:
         processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
         filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
-          !import "detectors/LiteBIRD570GHz_H3.yml"
+          ? !include "detectors/LiteBIRD570GHz_H3.yml"

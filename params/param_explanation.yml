@@ -496,12 +496,12 @@ compsep:
       units: "uK_CMB"
 
     ### MAP BANDS, IMPORTED ###
-    # `!import <path>` splices the named file's text in at exactly this point and at this
-    # indentation, so the five band definitions inside maps_WMAP.yml become five more
-    # entries of this `bands:` mapping. The path is relative to THIS file's directory.
-    # An !import must sit alone on its own line. Sharing one file across parameter files
-    # is why the WMAP, LFI and HFI map sets are defined once and imported everywhere.
-    !import "Planck_mapsonly/maps_WMAP.yml"
+    # `? !include <path>` puts the keys of the named file into the block it stands in, so the
+    # five band definitions inside maps_WMAP.yml become five more entries of this `bands:`
+    # mapping. The path is relative to THIS file's directory. A key written in this block
+    # replaces the included one, key by key. Sharing one file across parameter files is why
+    # the WMAP, LFI and HFI map sets are defined once and included everywhere.
+    ? !include "Planck_mapsonly/maps_WMAP.yml"
 
 # ----------------------------------------
 # COMPONENTS
