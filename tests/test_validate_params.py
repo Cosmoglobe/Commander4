@@ -31,12 +31,18 @@ def _valid_params() -> dict:
         "components": {
             "CMB": {
                 "component_class": "CMB",
-                "params": {"polarization": "I"},
+                "params": {"polarization": "I", "lmax": 10},
             },
         },
         "experiments": {
             "Example": {
                 "experiment_id": "general",
+                "filelist": "filelist.txt",
+                "bad_data_bitmask": 1,
+                "freq": 30.0,
+                "fwhm": 30.0,
+                "polarization": "I",
+                "eval_nside": 16,
                 "bands": {
                     "Band": {
                         "detectors": {"detector": {}},
@@ -80,7 +86,7 @@ def _thread_suggestion_params(num_threads: int | list[int] = 4) -> Bunch:
 def test_valid_file_reports_task_count_and_sampling_groups(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "bands": {"Band": {"polarization": "I"}},
+        "bands": {"Band": {"get_from": "Example"}},
         "cg_sampling_groups": {"amplitudes": {}},
     }
 
@@ -224,11 +230,11 @@ def test_sampling_group_unknown_keys_are_rejected(tmp_path) -> None:
         validate_parameter_file(_write_params(tmp_path, params))
 
 
-def test_missing_required_top_level_block_is_rejected(tmp_path) -> None:
+def test_a_missing_required_parameter_is_rejected(tmp_path) -> None:
     params = _valid_params()
-    del params["components"]
+    del params["gibbs"]["num_iterations"]
 
-    with pytest.raises(ValueError, match="Missing.*components"):
+    with pytest.raises(ValueError, match="'gibbs.num_iterations' is required"):
         validate_parameter_file(_write_params(tmp_path, params))
 
 
@@ -237,14 +243,6 @@ def test_empty_top_level_block_must_be_a_mapping(tmp_path) -> None:
     params["experiments"] = []
 
     with pytest.raises(ValueError, match="experiments.*must be a block of parameters"):
-        validate_parameter_file(_write_params(tmp_path, params))
-
-
-def test_chain_selection_is_required(tmp_path) -> None:
-    params = _valid_params()
-    del params["output"]["chains"]["write"]
-
-    with pytest.raises(ValueError, match="output.chains.write"):
         validate_parameter_file(_write_params(tmp_path, params))
 
 

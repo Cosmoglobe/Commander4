@@ -96,7 +96,7 @@ class Noise(TODStep):
         rep_det = next((det for _, det in experiment_data.iter_detector_scans()), None)
 
         if rep_det is not None:
-            if "initial_noise_params" in my_band:
+            if getattr(my_band, "initial_noise_params", None) is not None:
                 # Option 1: They are specified in the parameter file.
                 self.noise_params[:] = np.array(my_band.initial_noise_params)
             elif rep_det.init_scalars is not None:

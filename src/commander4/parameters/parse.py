@@ -14,8 +14,10 @@ The rules for combining files are:
   * Any other YAML tag is an error.
 """
 
+import importlib.metadata
 import os
 import re
+import subprocess
 
 import yaml
 from pixell.bunch import Bunch
@@ -40,91 +42,24 @@ ParamLoader.add_implicit_resolver(
     re.compile(r"^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][-+]?[0-9]+$"), list("-+0123456789."))
 
 
-# TODO: Below is code for finding either the Commander4 PIP version number, or the git hash in case
-# of an editable install. I don't want to introduce this code yet because I'm unsure about having
-# tons of MPI tasks thrashing the file system just to get a git hash. Ideally this should be done
-# only by the master rank.
+def code_version() -> str:
+    """The git commit of the C4 source in use, or else the version of the installed package.
 
-# from importlib.metadata import version, PackageNotFoundError
-# def get_version_info(package_name, script_location):
-#     """
-#     Retrieves a unique identifier for the current version of the package.
-    
-#     Priority:
-#     1. Current Git Commit Hash (if running from a git repo/editable install).
-#     2. Installed Package Version (if standard pip install).
-#     3. "unknown"
-#     """
-    
-#     # Helper function (without git dependency) which manually parses the `.git` folder to find the
-#     # current git hash of Commander4.
-#     def _get_git_hash(start_path):
-#         # 1. Find the .git directory
-#         root_path = os.path.abspath(start_path)
-#         git_dir = None
+    Call it on one rank only: it starts a `git` process.
+    """
+    try:
+        result = subprocess.run(["git", "-C", os.path.dirname(__file__), "rev-parse", "HEAD"],
+                                capture_output=True, text=True)
+        if result.returncode == 0:
+            return f"git {result.stdout.strip()}"
+    except OSError:  # No git on this machine.
+        pass
+    return f"version {importlib.metadata.version('commander4')}"
 
-#         while True:
-#             possible_git = os.path.join(root_path, ".git")
-#             if os.path.isdir(possible_git):
-#                 git_dir = possible_git
-#                 break
-#             parent = os.path.dirname(root_path)
-#             if parent == root_path: 
-#                 return None
-#             root_path = parent
-
-#         # 2. Read HEAD
-#         head_path = os.path.join(git_dir, "HEAD")
-#         if not os.path.exists(head_path):
-#             return None
-            
-#         with open(head_path, "r") as f:
-#             head_content = f.read().strip()
-
-#         # 3. Handle Detached HEAD (It's already a hash)
-#         if not head_content.startswith("ref:"):
-#             return head_content
-
-#         # 4. Handle Branch Ref (Follow the path)
-#         target_ref = head_content.split(" ", 1)[1] # e.g. "refs/heads/main"
-        
-#         # Check loose file
-#         loose_ref_path = os.path.join(git_dir, target_ref)
-#         if os.path.exists(loose_ref_path):
-#             with open(loose_ref_path, "r") as f:
-#                 return f.read().strip()
-
-#         # Check packed-refs
-#         packed_refs_path = os.path.join(git_dir, "packed-refs")
-#         if os.path.exists(packed_refs_path):
-#             with open(packed_refs_path, "r") as f:
-#                 for line in f:
-#                     if line.startswith("#") or not line.strip(): continue
-#                     parts = line.split()
-#                     if len(parts) >= 2 and parts[1] == target_ref:
-#                         return parts[0]
-                        
-#         return None
-
-#     # 1. Try to get the Git Hash (Editable / Dev Install)
-#     git_hash = _get_git_hash(script_location)
-#     if git_hash:
-#         return f"git-{git_hash}"
-
-#     # 2. Fallback to Pip Version (Standard Install)
-#     try:
-#         # Note: 'package_name' must match the name in pyproject.toml
-#         return f"v{version(package_name)}"
-#     except PackageNotFoundError:
-#         pass
-
-#     return "unknown"
 
 def params_from_dict(params_dict: dict) -> Bunch:
-    """Build the parameter ``Bunch`` used by Commander4 from an already-resolved dictionary."""
-    params = as_bunch_recursive(params_dict)
-    params.parameter_file_as_string = yaml.dump(params_dict, sort_keys=False)
-    return params
+    """The parameter ``Bunch`` the code reads, from the resolved tree (`resolve_params`)."""
+    return as_bunch_recursive(params_dict)
 
 
 def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
@@ -227,17 +162,27 @@ def _drop_disabled(block: dict) -> None:
             _drop_disabled(value)
 
 
-def load_params(parameter_file: str) -> tuple[dict, dict]:
-    """Read a parameter file and the files it includes.
+def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> tuple[dict, dict]:
+    """Read a parameter file, the files it includes, and the `--set` values of the command line.
 
     Args:
         parameter_file: Path of the run's parameter file.
+        overrides: Command-line values, each as "dotted.path=value". They win over the files.
 
     Returns:
-        The parameter tree exactly as written (nested dicts), and `where`, which maps the path of
-        every key (a tuple of names) to the "file:line" that set it.
+        The parameter tree exactly as written (nested dicts; no defaults), and `where`, which
+        maps the path of every key (a tuple of names) to the "file:line" that set it.
     """
     where: dict[tuple, str] = {}
     tree = _read_file(parameter_file, (), where)
     _drop_disabled(tree)
+
+    for override in overrides:
+        dotted, _, text = override.partition("=")
+        path = tuple(dotted.split("."))
+        block = tree
+        for name in path[:-1]:
+            block = block.setdefault(name, {})
+        block[path[-1]] = yaml.load(text, Loader=ParamLoader)
+        where[path] = "command line"
     return tree, where

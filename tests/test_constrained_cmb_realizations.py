@@ -715,7 +715,7 @@ def saved_component_sample(request: pytest.FixtureRequest, tmp_path: Path) -> tu
     config = {"components": components, "compsep": {"double_precision": True},
               "output": {"dir": str(tmp_path), "chains": {"write": [1]}}}
     params = as_bunch_recursive(config)
-    params.parameter_file_as_string = yaml.safe_dump(config)
+    params.resolved_text, params.code_version = yaml.safe_dump(config), "test"
     (tmp_path / "chains_compsep").mkdir()
     comp_list = cr.CompList.init_from_params(params)
     intrinsic = {}

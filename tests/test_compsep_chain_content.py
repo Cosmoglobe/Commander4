@@ -19,7 +19,7 @@ from commander4.sky.comp_list import CompList
 
 def _params(output_dir: str) -> Bunch:
     params = Bunch(output=Bunch(dir=output_dir, chains=Bunch(write=[1], maps_nside=2)))
-    params.parameter_file_as_string = "parameters"
+    params.resolved_text, params.code_version = "parameters", "test"
     return params
 
 

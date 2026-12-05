@@ -153,8 +153,11 @@ class NoisePSD:
             expname, bandname: Keys of this band's experiment and band blocks in `params`.
         """
         band_scope = f"experiments.{expname}.bands.{bandname}"
-        bounds = resolve_param(params, "noise_prior_bounds", (band_scope,), default={})
-        prior = resolve_param(params, "noise_prior", (band_scope,), default={})
+        # A parameter whose bounds or prior are not set (None) keeps the value of the reader.
+        bounds = {name: value for name, value in resolve_param(
+            params, "noise_prior_bounds", (band_scope,), default={}).items() if value is not None}
+        prior = {name: value for name, value in resolve_param(
+            params, "noise_prior", (band_scope,), default={}).items() if value is not None}
         # A misspelled name would otherwise leave its default silently in force, and a parameter
         # stuck at a wrong default looks exactly like a converged one in the chain.
         for name in [*bounds, *prior]:

@@ -119,7 +119,10 @@ def write_band_chain_to_file(params: Bunch, chain: int, iter: int, exp_name: str
 
     with h5py.File(chain_file + ".tmp", "w") as file:
         file["metadata/datetime"] = datetime.datetime.now().isoformat()
-        file["metadata/parameter_file_as_string"] = params.parameter_file_as_string
+        # The record of the run: every parameter value in force with its origin (the text of
+        # `params_resolved.yml`, itself a complete parameter file), and the code version.
+        file["metadata/parameter_file_as_string"] = params.resolved_text
+        file["metadata/code_version"] = params.code_version
         if write_maps and map_fwhm_arcmin is not None:
             file["metadata/map_fwhm_arcmin"] = map_fwhm_arcmin
         for key, value in tod_arrays.items():
@@ -167,7 +170,8 @@ def write_compsep_chain_to_file(comp_list: CompList, params: Bunch, chain: int, 
     chain_file = paths.compsep_chain_file(paths.resolve_output_dir(params.output), chain, iter)
     with h5py.File(chain_file + ".tmp", "w") as file:
         file["metadata/datetime"] = datetime.datetime.now().isoformat()
-        file["metadata/parameter_file_as_string"] = params.parameter_file_as_string
+        file["metadata/parameter_file_as_string"] = params.resolved_text
+        file["metadata/code_version"] = params.code_version
         _write_nested(file, diagnostics or {})
         comp_list.write_chain(file, band_frequencies or {})
     os.replace(chain_file + ".tmp", chain_file)

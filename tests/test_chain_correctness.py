@@ -36,7 +36,7 @@ def _params(output_dir: str | None = None, interval: dict | None = None,
     if output_dir is not None:
         output.dir = output_dir
     params = Bunch(output=output)
-    params.parameter_file_as_string = "parameters"
+    params.resolved_text, params.code_version = "parameters", "test"
     return params
 
 

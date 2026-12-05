@@ -247,7 +247,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
@@ -284,7 +284,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
@@ -324,7 +324,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
@@ -362,7 +362,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
@@ -400,7 +400,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
@@ -440,7 +440,7 @@ components:
       # The Stokes parameters the component is defined in. One of: I, QU, IQU.
       polarization: REQUIRED
       # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. Written as null, it keeps the start of the parameter file even when
+      # this component. The word 'none' keeps the start of the parameter file even when
       # gibbs.init_chain is set.
       init_from: null
       # The source catalogue: position and flux per source.

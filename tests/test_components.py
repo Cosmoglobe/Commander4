@@ -252,18 +252,19 @@ def test_load_initial_state_missing_component_logs_error_and_continues(tmp_path,
     assert "not found" in caplog.text
 
 
-def test_init_from_null_keeps_the_parameter_file_start(tmp_path) -> None:
-    """`init_from: null` opts one component out of the chain a new run starts from."""
+def test_init_from_none_keeps_the_parameter_file_start(tmp_path) -> None:
+    """`init_from: none` opts one component out of the chain a new run starts from; null (not
+    set) follows it."""
     source = _make_list(("cmb", "IQU"))
     for comp in source:
         comp.amps[:] = 5.0
     chain = _write_chain(tmp_path / "chain.h5", source)
 
-    comp_list = _make_list(("cmb", "IQU"), init_from=None)
-    for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
-
-    assert all(np.all(comp.amps == 0) for comp in comp_list)
+    for init_from, expected in (("none", 0.0), (None, 5.0)):
+        comp_list = _make_list(("cmb", "IQU"), init_from=init_from)
+        for comp in comp_list:
+            comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
+        assert all(np.all(comp.amps == expected) for comp in comp_list)
 
 
 def _dust_params(**overrides) -> Bunch:

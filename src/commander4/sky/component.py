@@ -55,9 +55,6 @@ class Component:
         # The component's `params` block of the parameter file, with the `DEFAULTS` filled in.
         self.cfg: Bunch = read_settings(params, "params", (f"components.{comp_name}",),
                                         self.DEFAULTS)
-        # `init_from: null` and a left-out `init_from` mean different things (see
-        # `load_initial_state`), and `self.cfg` holds None for both.
-        self.has_init_from = "init_from" in params.components[comp_name].params
         self.double_precision = resolve_param(params, "double_precision", ("compsep",),
                                               default=False, legal_types=bool)
         # The SED parameters are attributes, because a sampler can change them. SpinningDust sets
@@ -156,7 +153,7 @@ class Component:
         """Set the starting state from `init_from`, or else from `chain_file`.
 
         `init_from` is used if `apply_init_from` is set and the component has one, so
-        `init_from: null` keeps the parameter-file values and zero amplitudes. A `.h5`/`.hd5` file
+        `init_from: none` keeps the parameter-file values and zero amplitudes. A `.h5`/`.hd5` file
         is read as a chain, a `.fits` file as a sky map.
 
         Args:
@@ -166,9 +163,11 @@ class Component:
             restore_beta: Also restore `beta` from a chain file (when the run samples it).
         """
         source = chain_file
-        if apply_init_from and self.has_init_from:
+        if apply_init_from and self.cfg.init_from is not None:
             source = self.cfg.init_from
-        if not source:
+        # In the resolved parameters a left-out key and a key set to null are the same (None). So
+        # "keep the parameter-file start, whatever gibbs.init_chain says" has a word of its own.
+        if not source or source == "none":
             return
         if str(source).lower().endswith(".fits"):
             self.read_amps_from_map(source)

@@ -87,7 +87,7 @@ class TODReader:
         self.det_names = list(band.detectors)
         self.lmax = resolve_band_lmax(params, band._name, experiment._name, band.eval_nside)
         # The unit the band quotes its gains and maps in (see `DetectorGroupTOD.band_unit`).
-        if "band_unit" in band:
+        if getattr(band, "band_unit", None) is not None:
             self.band_unit = band.band_unit
         else:
             self.band_unit = "uK_RJ"
@@ -169,7 +169,8 @@ class TODReader:
                                 self.band.eval_nside, self.band.freq, self.band.fwhm, fsamp,
                                 len(self.det_names), self.band.polarization, self.noise_model,
                                 tf=(_build_from_node(self.band.transfer_function)
-                                    if "transfer_function" in self.band else None),
+                                    if getattr(self.band, "transfer_function", None) is not None
+                                    else None),
                                 instrument_filepath=getattr(self.band, "instrument_file", None),
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
                                 lmax=self.lmax)
@@ -399,8 +400,9 @@ def read_processing_masks(band_comm: MPI.Comm,
         filename = getattr(band_params, "processing_mask", None)
         if filename is not None:
             default_mask = hp.read_map(filename, field=0, dtype=bool)
-        for name in getattr(band_params, "processing_masks", []) or []:
-            named_masks[name] = hp.read_map(band_params.processing_masks[name], field=0, dtype=bool)
+        for name, mask_file in (getattr(band_params, "processing_masks", None) or {}).items():
+            if mask_file is not None:  # Not set: the step uses `processing_mask`.
+                named_masks[name] = hp.read_map(mask_file, field=0, dtype=bool)
     # bcast returns the broadcast object (it does not fill in place), so capture the return value.
     default_mask = band_comm.bcast(default_mask, root=0)
     named_masks = band_comm.bcast(named_masks, root=0)

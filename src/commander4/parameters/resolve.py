@@ -1,17 +1,23 @@
-"""From the parameter tree as written to the tree the code reads.
+"""From the parameter tree as written to the complete tree the code reads.
 
-`resolve_params` does two things, in this order:
+`resolve_params` does four things, in this order:
 
   1. Check what is written against the registry (`parameters/spec/`): unknown keys, types and
-     allowed values.
+     allowed values. No defaults are used yet.
   2. Apply the levels. Every band gets what is written on its experiment, and its own value wins,
      key by key through nested blocks such as `tod_processing`.
+  3. Fill in the defaults, and fail for a required parameter that is missing.
+  4. Compute the defaults that follow from other parameters (`derive`).
+
+Afterwards every key of the registry is present. `origins` records, for every value, where it
+came from; `document.dump_resolved` prints it.
 """
 import copy
 import difflib
+import os
 
 from commander4.parameters.parse import merge
-from commander4.parameters.spec import RENAMED, WRITTEN
+from commander4.parameters.spec import RENAMED, RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
 
 
@@ -108,11 +114,92 @@ def apply_levels(written: dict) -> dict:
     return tree
 
 
-def resolve_params(written: dict, where: dict) -> dict:
-    """The parameter tree the code reads, from the tree as written (`parse.load_params`).
+def fill_defaults(block: dict, spec: dict, path: tuple, where: dict, origins: dict) -> dict:
+    """One complete block: every key of `spec`, from `block` or else its default.
+
+    Args:
+        block, spec: The block after `apply_levels`, and its registry block.
+        path: The names leading to the block.
+        where: The "file:line" of every key as written, from `load_params`.
+        origins: Filled with where each value came from: its "file:line", or "default".
+    """
+    filled = {}
+    for key, entry in spec.items():
+        key_path = path + (key,)
+        if key == DOC:
+            continue
+        if key == ANY_NAME:
+            for name, named_block in block.items():
+                filled[name] = fill_defaults(named_block or {}, entry, path + (name,), where,
+                                             origins)
+        elif isinstance(entry, P):
+            if key in block:
+                filled[key] = block[key]
+                # A band key that is not written on the band was written on its experiment:
+                # ("experiments", exp, "bands", band, ...) -> ("experiments", exp, ...).
+                origins[key_path] = where.get(key_path) or \
+                    where.get(key_path[:2] + key_path[4:], "unknown") + ", from the experiment"
+            elif entry.default is REQUIRED:
+                raise ValueError(f"'{dotted(key_path)}' is required, but not set. "
+                                 f"It is: {entry.doc}")
+            else:
+                filled[key] = copy.deepcopy(entry.default)
+                origins[key_path] = "default"
+            if entry.path and isinstance(filled[key], str):
+                filled[key] = os.path.expanduser(os.path.expandvars(filled[key]))
+        else:
+            if isinstance(entry, Switch):
+                entry = entry.cases[filled[entry.on]]
+            filled[key] = fill_defaults(block.get(key) or {}, entry, key_path, where, origins)
+    return filled
+
+
+def derive(tree: dict, origins: dict) -> None:
+    """The defaults that follow from other parameters. One place holds them all."""
+    def set_derived(block: dict, key: str, value, path: tuple, how: str) -> None:
+        if block[key] is None:
+            block[key] = value
+            origins[path + (key,)] = f"derived: {how}"
+
+    for exp_name, experiment in tree["experiments"].items():
+        for band_name, band in experiment["bands"].items():
+            path = ("experiments", exp_name, "bands", band_name)
+            set_derived(band, "lmax", 3*band["eval_nside"] - 1, path, "3*eval_nside - 1")
+
+    for band_name, band in tree["compsep"]["bands"].items():
+        path = ("compsep", "bands", band_name)
+        if band["get_from"] == "file":
+            if band["eval_nside"] is not None:
+                set_derived(band, "lmax", 3*band["eval_nside"] - 1, path, "3*eval_nside - 1")
+            continue
+        # A band from TOD processing takes these from its experiment band, unless it sets them.
+        experiment = tree["experiments"].get(band["get_from"], {"bands": {}})
+        tod_band = experiment["bands"].get(band_name)
+        if tod_band is not None:
+            how = f"experiments.{band['get_from']}.bands.{band_name}"
+            for key in ("polarization", "lmax"):
+                set_derived(band, key, tod_band[key], path, how)
+
+    for comp_name, component in tree["components"].items():
+        params = component["params"]
+        if "Cl_prior_l_apod" in params:
+            set_derived(params, "Cl_prior_l_apod", params["lmax"],
+                        ("components", comp_name, "params"), "lmax")
+
+
+def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
+    """The complete parameter tree, from the tree as written (`parse.load_params`).
 
     Args:
         written, where: The tree as written, and the "file:line" of every key.
+
+    Returns:
+        The resolved tree (nested dicts, every registry key present), and `origins`, which maps
+        the path of every value to where it came from.
     """
     check_written(written, WRITTEN, (), (), where)
-    return apply_levels(written)
+    tree = apply_levels(written)
+    origins: dict[tuple, str] = {}
+    tree = fill_defaults(tree, RESOLVED, (), where, origins)
+    derive(tree, origins)
+    return tree, origins

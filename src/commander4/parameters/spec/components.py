@@ -12,7 +12,7 @@ from commander4.parameters.spec_types import P, REQUIRED, Switch
 from commander4.parameters.spec.compsep import MAP_UNITS, POLARIZATIONS
 
 INIT_FROM_DOC = ("Start the amplitudes from a FITS map or a CompSep chain file. Wins over "
-                 "gibbs.init_chain for this component. Written as null, it keeps the start of the "
+                 "gibbs.init_chain for this component. The word 'none' keeps the start of the "
                  "parameter file even when gibbs.init_chain is set.")
 
 # The settings of every component whose amplitudes are spherical-harmonic coefficients.

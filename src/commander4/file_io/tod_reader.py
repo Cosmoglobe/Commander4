@@ -114,7 +114,7 @@ def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[li
                 if (scan_id_start is None or int(columns[0]) >= scan_id_start)
                 and (scan_id_stop is None or int(columns[0]) < scan_id_stop)]
     bad_scan_ids = set()
-    if "bad_PIDs_path" in my_band:
+    if getattr(my_band, "bad_PIDs_path", None) is not None:
         bad_scan_ids = {int(scan_id) for scan_id in np.load(my_band.bad_PIDs_path)}
     # Commander3's newer converters write ntod 0 for a scan without data in its file, such as the
     # HFI converter's placeholder scans.

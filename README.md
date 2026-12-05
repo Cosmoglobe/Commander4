@@ -55,6 +55,8 @@ There exist several standalone helper modules in Commander4 that can be useful f
 ### 2.1 Parameter file
 See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-params explain <path>` prints one of them, e.g. `c4-params explain experiments.<name>.tod_processing.mapmaker`.
 
+At start, a run writes `<output_dir>/params_resolved.yml`: every parameter with the value in force, and where that value came from (a file and line, `default`, or `derived`). It is itself a complete parameter file. `c4-params resolve path/to/params.yml` prints it without starting a run. A value given on the command line wins over the file: `commander4 -p params.yml --set gibbs.num_iterations=2`.
+
 A parameter file is six top-level blocks, each named after the part of the program that reads them: `gibbs`, `resources`, `output`, `components`, `experiments` and `compsep`. What the TOD side does with a band is its `tod_processing` block. Any key of a band, `tod_processing` included, may be written on its experiment instead, and then holds for all bands of the experiment; a band's own value wins, key by key through nested blocks. Every parameter is listed in the registry under `src/commander4/parameters/spec/`, and a run stops at start on a key the registry does not know.
 
 The MPI task counts are **derived**, not stated: component separation takes one task per `compsep.bands` view (one for I, one for QU), and every other task goes to TOD processing, with at least one per band. Without any sampling group under `compsep`, the run is TOD-only and takes no CompSep tasks. The TOD tasks are split between the bands in proportion to each band's `band_weight`: by default (`"auto"`) its number of detector-samples (ntod × detectors, from the filelists), or a number set on every band. Any `mpirun -n` that leaves each band at least one task works.
@@ -68,6 +70,7 @@ A run writes everything below the single directory named by `output.dir`, which 
 <output_dir>/chains_bands/      # per-band TOD samples and output maps
 <output_dir>/chains_compsep/    # sky components and the fit against the band maps
 <output_dir>/plots/             # figures
+<output_dir>/params_resolved.yml  # every parameter value in force, and where it came from
 ```
 
 A log with the name `logs/run-<run-id>.log` is placed in the logs directory each run, where `<rund-id>` is a unique string starting with the current date-time. A similar failure log is also written if the program crashes.
@@ -220,7 +223,7 @@ Commander4 uses Python's logging system instead of `print`. A record has the for
 16:32:06 - rank   1 - tod.samples - INFO - Band Band44GHz, chain 2: continuing from run/chains_bands/LFI_Band44GHz_chain02_iter0010.h5.
 ```
 
-The console handler writes to `stderr`, while the file handler writes to `<output_dir>/logs/run-<run-id>.log`. Console and file levels are configured independently under `output.logging`. Each level also includes every level below it in this table:
+The console handler writes to `stderr`, while the file handler writes to `<output_dir>/logs/run-<run-id>.log`. Console and file levels are configured independently under `output.logging`, and `off` switches one off. Each level also includes every level below it in this table:
 | Level | Contents |
 |---|---|
 | `DEBUG` | Developer and per-rank diagnostics. |
@@ -336,7 +339,7 @@ mpirun -n 4 c4-simgen -p simgen/params/param_default.yml  # Generate simulated T
 
 c4-validate-params path/to/param.yml  # Gives you some info about the param-file, including how many MPI ranks it needs.
 
-c4-params explain gibbs.seed  # Prints the default and explanation of one parameter. Also: c4-params check path/to/param.yml, c4-params template.
+c4-params explain gibbs.seed  # Prints the default and explanation of one parameter. Also: c4-params check|resolve path/to/param.yml, c4-params template.
 
 c4-plot-chain path/to/output-dir/  # Produces a ton of plots from a given chain.
 

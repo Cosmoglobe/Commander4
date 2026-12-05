@@ -7,7 +7,6 @@ Splits the world communicator into TOD-processing and component-separation sides
 Gibbs loop that alternates between them, with two chains always in flight.
 """
 import os
-import yaml
 import faulthandler
 from argparse import ArgumentParser
 from mpi4py import MPI
@@ -27,14 +26,18 @@ from commander4.mpi.setup import MPIInfo, init_mpi
 logger = logging.getLogger(__name__)
 
 
-def parse_command_line() -> str:
-    """Return the parameter-file path selected on the command line."""
+def parse_command_line():
+    """Return the command-line arguments: the parameter file, and values that override it."""
     parser = ArgumentParser(prog="commander4")
     parser.add_argument(
         "-p", "--parameter-file", "--parameter_file", required=True,
         help="Path to a Commander4 YAML parameter file.",
     )
-    return parser.parse_args().parameter_file
+    parser.add_argument(
+        "--set", action="append", default=[], metavar="PATH=VALUE",
+        help="Set one parameter, e.g. --set gibbs.num_iterations=2. Wins over the file.",
+    )
+    return parser.parse_args()
 
 
 def gibbs_schedule(first_iteration: int, num_iterations: int) -> list[tuple[int, int]]:
@@ -134,7 +137,7 @@ def run_compsep_side(mpi_info: MPIInfo, params: Bunch, start: ChainStart) -> Non
                      f"{chain}, iter {iteration} (waiting+receiving = {time.time()-t0:.1f}s).")
 
 
-def run_commander4(params: Bunch, params_dict: dict):
+def run_commander4(params: Bunch):
     """Set up MPI and the chain start, then run this rank's side (TOD or CompSep) of the Gibbs loop.
 
     Commander4 splits the Gibbs chain in two: (i) TOD processing and (ii) component separation.
@@ -143,8 +146,7 @@ def run_commander4(params: Bunch, params_dict: dict):
     are always working on one of the two chains, and swapping them back and forth.
 
     Args:
-        params: The Commander4 parameter file, as a 'Bunch' object.
-        params_dict: The exact same parameter file, but as a dictionary.
+        params: The resolved parameters (see `parameters/resolve.py`): every key is present.
     """
     if MPI.COMM_WORLD.Get_rank() == 0:
         logger.summary(f"Run date: {date.today().isoformat()}.")
@@ -153,10 +155,8 @@ def run_commander4(params: Bunch, params_dict: dict):
     mpi_info = init_mpi(params)
 
     if mpi_info.world.rank == 0:
-        # Print the entire parameter file to log.
-        if logger.isEnabledFor(logging.DEBUG):  # Avoiding the yaml.dump if debug is off.
-            logger.debug("### PARAMETERS ###\n%s", yaml.dump(
-                params_dict, allow_unicode=True, default_flow_style=False))
+        # Print every parameter value in force, and where it came from, to the log.
+        logger.debug("### PARAMETERS ###\n%s", params.resolved_text)
         # Print Commander4 text. Color chosen from hashed username.
         logger.summary(f"\033[{((5+sum(ord(char) for char in getpass.getuser()))%6) + 91}m" + r"""
            ______                                          __             __ __
@@ -206,26 +206,35 @@ def main() -> None:
         # 0 creates it once; this startup broadcast happens while MPI is still healthy.
         run_id = world_comm.bcast(log.make_run_id() if world_rank == 0 else None, root=0)
 
-        # Rank 0 reads the parameter file, checks it against the registry, gives every band what
-        # is written on its experiment (`resolve_params`), and broadcasts the resulting tree.
-        from commander4.parameters.parse import load_params, params_from_dict
+        # Rank 0 reads the parameter file and its includes as one tree (`load_params`), checks it
+        # against the registry and completes it with the defaults (`resolve_params`), before any
+        # data is read. The other ranks receive the finished tree.
+        from commander4.parameters.document import dump_resolved
+        from commander4.parameters.parse import code_version, load_params, params_from_dict
         from commander4.parameters.resolve import resolve_params
-        parameter_file = parse_command_line()
+        args = parse_command_line()
+        params_dict, resolved_text, version = None, None, None
         if world_rank == 0:
-            written, where = load_params(parameter_file)
-            params_dict = resolve_params(written, where)
-        else:
-            params_dict = None
-        params_dict = world_comm.bcast(params_dict, root=0)
-        params = params_from_dict(params_dict)
+            written, where = load_params(args.parameter_file, tuple(args.set))
+            params_dict, origins = resolve_params(written, where)
+            version = code_version()
+            resolved_text = (f"# Commander4 {version}, run {run_id}\n"
+                             f"# Every parameter value in force, and where it came from.\n"
+                             + dump_resolved(params_dict, origins))
+        params = params_from_dict(world_comm.bcast(params_dict, root=0))
+        # The record of the run: written to the output directory below, and to every chain file.
+        params.resolved_text = world_comm.bcast(resolved_text, root=0)
+        params.code_version = world_comm.bcast(version, root=0)
 
         output_dir = paths.resolve_output_dir(params.output)
         traceback_dir = os.path.join(output_dir, paths.LOGS)
         log_file = None
-        if "file" in params.output.logging:
+        if params.output.logging.file.level.lower() != "off":
             log_file = paths.log_file_path(params.output, run_id)
         if world_rank == 0:
             paths.create_output_dirs(params.output)
+            with open(os.path.join(output_dir, "params_resolved.yml"), "w") as file:
+                file.write(params.resolved_text + "\n")
         world_comm.Barrier()
         log.init_loggers(params.output.logging, log_file, world_rank=world_rank)
         if world_rank == 0:
@@ -236,7 +245,7 @@ def main() -> None:
         if params.output.profiling:
             profiler = cProfile.Profile()
             profiler.enable()
-        ret = run_commander4(params, params_dict)
+        ret = run_commander4(params)
         if params.output.profiling:
             profiler.disable()
             stats = pstats.Stats(profiler).sort_stats('tottime')

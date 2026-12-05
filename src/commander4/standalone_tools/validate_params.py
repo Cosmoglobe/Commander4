@@ -13,32 +13,11 @@ from commander4.parameters.schema import (
     enabled_compsep_polbands,
     enabled_tod_bands,
 )
-from commander4.parameters.spec import RESOLVED
 
 
 SHT_NSIDE_FLOOR = 512
 SHT_NSIDE_EXPONENT = 2.7
 SHT_SPIN2_FACTOR = 2.0
-
-
-def _validate_structure(params_dict: dict) -> None:
-    """Validate blocks that every Commander4 startup reads before accessing data."""
-    missing = [name for name in RESOLVED if name not in params_dict]
-    if missing:
-        raise ValueError(f"Missing required top-level parameter block(s) {missing}.")
-
-    for name in RESOLVED:
-        if not isinstance(params_dict[name], dict):
-            raise ValueError(
-                f"Top-level parameter block {name!r} must be a YAML mapping, not "
-                f"{type(params_dict[name]).__name__}. Use '{{}}' for an empty block."
-            )
-
-    chains = params_dict["output"].get("chains")
-    if not isinstance(chains, dict):
-        raise ValueError("output.chains is required and must be a YAML mapping.")
-    if "write" not in chains:
-        raise ValueError("output.chains.write is required.")
 
 
 def _iter_sampling_groups(params) -> Iterator[str]:
@@ -51,19 +30,6 @@ def _iter_sampling_groups(params) -> Iterator[str]:
             continue
         for group_name in params.compsep[block_name]:
             yield f"{block_name}.{group_name}"
-
-
-def _validate_components(params) -> None:
-    # The registry check of `resolve_params` has already refused unknown component classes and
-    # unknown keys; what it does not check yet is that the required keys are there.
-    for component_name in params.components:
-        component = params.components[component_name]
-        if "component_class" not in component or "params" not in component:
-            raise ValueError(
-                f"components.{component_name} requires 'component_class' and 'params'."
-            )
-        if "polarization" not in component.params:
-            raise ValueError(f"components.{component_name}.params.polarization is required.")
 
 
 def _validate_experiments(params) -> None:
@@ -264,10 +230,8 @@ def validate_parameter_file(
 ) -> tuple[str, list[str]]:
     """Validate one file and return its MPI count summary and sampling groups."""
     written, where = load_params(parameter_file)
-    params_dict = resolve_params(written, where)
-    _validate_structure(params_dict)
+    params_dict, _ = resolve_params(written, where)
     params = params_from_dict(params_dict)
-    _validate_components(params)
     _validate_experiments(params)
     ntod_bands = len(enabled_tod_bands(params))
     ntask_compsep = len(enabled_compsep_polbands(params))
@@ -311,7 +275,7 @@ def main() -> int:
     print(f"MPI tasks: {task_summary}")
     print(f"Sampling groups: {', '.join(groups) if groups else 'none'}")
     written, where = load_params(args.parameter_file)
-    params = params_from_dict(resolve_params(written, where))
+    params = params_from_dict(resolve_params(written, where)[0])
     suggestion = suggest_compsep_thread_counts(
         params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
     )

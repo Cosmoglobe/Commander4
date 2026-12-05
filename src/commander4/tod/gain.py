@@ -253,7 +253,7 @@ class Gain(TODStep):
         # NaN so detector-scans with no data are excluded from the gain means below.
         all_det_gains = np.full((nscans, ndet), np.nan)
         if rep_det is not None:
-            if "gain" in my_band.detectors[rep_det.name]:
+            if getattr(my_band.detectors[rep_det.name], "gain", None) is not None:
                 for iscan, det in experiment_data.iter_detector_scans():
                     all_det_gains[iscan, det.det_idx_fullband] = my_band.detectors[det.name].gain
             elif rep_det.init_scalars is not None:

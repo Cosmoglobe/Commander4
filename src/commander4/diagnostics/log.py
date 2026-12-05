@@ -9,6 +9,8 @@ import time
 import traceback
 from datetime import datetime
 
+from pixell.bunch import Bunch
+
 # A recommended user setup is SUMMARY or INFO on the console and VERBOSE in the log file, so the
 # file retains detailed sampling and performance diagnostics without overwhelming terminal output.
 
@@ -128,7 +130,7 @@ def init_loggers(logger_params, log_file_path: str | None = None,
             logging. Each entry configures a separate logger, and currently,
             the two entry names supported are
                 console: Needs a 'level' entry which can be one of the seven
-                    logging levels (in lower or upper case)
+                    logging levels (in lower or upper case), or 'off'.
                 file: Needs a 'level' parameter like console.
         log_file_path (str): Where the file logger writes. The caller resolves it
             (see file_io.paths.log_file_path, which names it from the run ID and places it inside
@@ -136,6 +138,10 @@ def init_loggers(logger_params, log_file_path: str | None = None,
             here opens it.
         world_rank: MPI world rank included in every record. ``None`` is used by non-MPI callers.
     """
+
+    # A logger at level "off" is left out, as if it were not configured.
+    logger_params = Bunch({name: block for name, block in logger_params.items()
+                           if block.level.lower() != "off"})
 
     # --- DETETERMINE LOWEST LOGGING LEVEL ---
     # Determine the most verbose logging level among the loggers, so that we capture all loggings

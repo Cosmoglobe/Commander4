@@ -1,5 +1,6 @@
-"""Text produced from the parameter registry.
+"""Text produced from the parameter registry and from a resolved parameter tree.
 
+    dump_resolved   the values a run uses, each with where it came from (params_resolved.yml)
     template        the reference parameter file: every parameter, its default, its explanation
     explain         the registry entry of one parameter
 """
@@ -23,6 +24,25 @@ def _inline(value) -> str:
     """One value as YAML on one line."""
     text = yaml.safe_dump(value, default_flow_style=True, width=10000)
     return text.removesuffix("\n...\n").strip()
+
+
+def dump_resolved(tree: dict, origins: dict, path: tuple = ()) -> str:
+    """The resolved parameter tree as YAML, with the origin of every value as a comment.
+
+    The text is a valid, complete parameter file: every band block holds all its settings, so
+    reading it back gives the same run without any default or override being used.
+    """
+    lines = []
+    for key, value in tree.items():
+        indent = INDENT * len(path)
+        # A block has no origin of its own; a parameter whose value is a mapping does.
+        if isinstance(value, dict) and value and path + (key,) not in origins:
+            lines.append(f"{indent}{key}:")
+            lines.append(dump_resolved(value, origins, path + (key,)))
+        else:
+            entry = f"{indent}{key}: {_inline(value)}"
+            lines.append(f"{entry:<50}  # {origins.get(path + (key,), '')}".rstrip(" #"))
+    return "\n".join(lines)
 
 
 def _describe(entry: P) -> str:

@@ -11,7 +11,7 @@ follows Commander3 wherever C4's design allows it.
 | `chain_status: new` | `CHAIN_STATUS = new` | Start at iteration 1. Existing chain files are overwritten as the run reaches them, with a warning (C3 deletes the old chain file). |
 | `chain_status: append` | `CHAIN_STATUS = append` | Continue the chains in `output.dir` after their newest complete iteration. If there is none, start new chains, so the same parameter file can be resubmitted until the chains are done. |
 | `init_chain: "<dir>"` | `INIT_CHAIN = file:iter` | Start new chains from another run's newest complete iteration; `"<dir>:<iter>"` picks one. Used when no append happens. |
-| component `init_from` | `COMP_INIT_FROM_HDF` | A FITS map or a `chains_compsep/` file for one component. Beats `init_chain`, but not an appended chain's own saved state. `init_from: null` keeps the parameter-file start. |
+| component `init_from` | `COMP_INIT_FROM_HDF` | A FITS map or a `chains_compsep/` file for one component. Beats `init_chain`, but not an appended chain's own saved state. `init_from: none` keeps the parameter-file start. |
 
 Seeds are set per (chain, iteration, rank), so an appended run with the same number of ranks uses
 the same random numbers as an unbroken run.

@@ -25,9 +25,10 @@ def _get_map_info(band: Bunch, maptype: str):
 
     map_config = band[map_key]
     map_data_type = map_config.type if "type" in map_config else maptype
-    if "path" not in map_config and not (maptype == "rms" and map_data_type != "rms"):
+    if (getattr(map_config, "path", None) is None
+            and not (maptype == "rms" and map_data_type != "rms")):
         raise ValueError(f"Band {band._name} must specify a path for {map_key}.")
-    if "dataset_names" not in map_config or len(map_config.dataset_names) != 3:
+    if getattr(map_config, "dataset_names", None) is None or len(map_config.dataset_names) != 3:
         raise ValueError(f"Band {band._name} must specify exactly three dataset_names for "\
                          f"{map_key}, even if all three do not exist (use None or '').")
     filename = map_config.path if "path" in map_config else None
@@ -71,7 +72,7 @@ def retrieve_map_from_fits_file(band: Bunch, pol: str, maptype: str):
 
         ### FIND ORDERING ###
         ordering_file = hdul[1].header.get("ORDERING")
-        ordering_param = band.ordering.upper() if "ordering" in band else None
+        ordering_param = band.ordering.upper() if getattr(band, "ordering", None) else None
         if ordering_param == "NESTED":
             ordering_param = "NEST"
         if ordering_file == "NESTED":
@@ -136,7 +137,7 @@ def read_data_map_from_file(my_band: Bunch, pols: str, params: Bunch) -> BandMap
         else:
             raise ValueError(f"Unrecognized rms map type {rms_map_type} for band {my_band._name}.")
 
-        if "add_signal_fraction_to_rms" in my_band:
+        if getattr(my_band, "add_signal_fraction_to_rms", 0.0):  # Not set, or 0: nothing to add.
             map_rms = np.sqrt(map_rms**2 \
                               + (my_band.add_signal_fraction_to_rms*np.nanmean(np.abs(map_sky)))**2)
         # TODO: Figure out how to read covariance maps as opposed to RMS maps.
@@ -155,7 +156,7 @@ def read_data_map_from_file(my_band: Bunch, pols: str, params: Bunch) -> BandMap
             raise ValueError(f"Map for band {my_band._name} has invalid HEALPix pixel count "
                              f"{map_sky.size}.") from error
 
-        if "eval_nside" in my_band and nside != my_band.eval_nside:
+        if getattr(my_band, "eval_nside", None) is not None and nside != my_band.eval_nside:
             logger.info(f"Converting map {my_band._name} from nside {nside} to "\
                         f"{my_band.eval_nside}.")
             # Merged pixels are combined in their inverse-variance-weighted mean, whose inverse

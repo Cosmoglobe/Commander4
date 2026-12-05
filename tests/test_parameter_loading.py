@@ -231,13 +231,10 @@ def test_load_params_rejects_missing_files_and_non_mapping_roots(tmp_path) -> No
         load_params(str(parameter_file))
 
 
-def test_params_from_dict_preserves_block_names_and_metadata() -> None:
-    params_dict = {"experiments": {"Example": {"enabled": True}}}
-
-    params = params_from_dict(params_dict)
+def test_params_from_dict_preserves_block_names() -> None:
+    params = params_from_dict({"experiments": {"Example": {"bands": {}}}})
 
     assert params.experiments.Example._name == "Example"
-    assert yaml.safe_load(params.parameter_file_as_string) == params_dict
 
 
 @pytest.mark.parametrize("option", ["--parameter-file", "--parameter_file"])
@@ -248,7 +245,7 @@ def test_commander_command_line_accepts_both_parameter_option_spellings(
 
     monkeypatch.setattr(sys, "argv", ["commander4", option, "params.yml"])
 
-    assert parse_command_line() == "params.yml"
+    assert parse_command_line().parameter_file == "params.yml"
 
 
 def test_simgen_uses_the_shared_loader_without_rewriting_component_fields(tmp_path) -> None:

@@ -13,7 +13,7 @@ from pixell.bunch import Bunch
 import numpy as np
 
 from commander4.parameters.parse import load_params, params_from_dict
-from commander4.parameters.resolve import resolve_params
+from commander4.parameters.resolve import apply_levels
 from commander4.tod.noise.psd import NoisePSDOof
 from commander4.tod.noise.sampling import Noise
 from tod_step_fakes import make_step
@@ -71,7 +71,7 @@ def test_a_disabled_band_contributes_nothing(tmp_path):
         "  bands:\n"
         "    BandA: {get_from: EXP, polarization: IQU}\n"
         "    BandB: !disable\n")
-    params = params_from_dict(resolve_params(*load_params(str(tmp_path / "params.yml"))))
+    params = params_from_dict(apply_levels(load_params(str(tmp_path / "params.yml"))[0]))
 
     assert [band.band_name for band in enabled_tod_bands(params)] == ["BandA"]
     assert len(enabled_compsep_polbands(params)) == 2

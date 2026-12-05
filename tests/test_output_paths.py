@@ -72,3 +72,17 @@ def test_init_loggers_needs_a_path_for_a_configured_file_logger():
     output = _output("unused")
     with pytest.raises(ValueError, match="log_file_path"):
         log.init_loggers(output.logging, None)
+
+
+def test_a_logger_at_level_off_is_left_out():
+    """`off` switches the file logger off, so it needs no path."""
+    import logging
+
+    from commander4.diagnostics import log
+
+    output = _output("unused")
+    output.logging.file.level = "off"
+    log.init_loggers(output.logging, None)
+
+    handlers = logging.getLogger().handlers
+    assert not any(isinstance(handler, logging.FileHandler) for handler in handlers)
