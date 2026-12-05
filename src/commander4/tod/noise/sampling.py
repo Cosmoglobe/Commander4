@@ -17,8 +17,7 @@ from pixell.bunch import Bunch
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import read_settings
-from commander4.tod.noise.sample_ncorr import sample_correlated_noise, SIGMA0_METHODS
+from commander4.tod.noise.sample_ncorr import sample_correlated_noise
 from commander4.tod.noise.sigma0 import calc_sigma0_binned_psd, calc_sigma0_robust
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
 from commander4.tod.view import TODView
@@ -63,21 +62,8 @@ class Noise(TODStep):
         `my_band.initial_noise_params` comes first, then the data files' `init_scalars`, then the
         noise model's defaults.
         """
-        scope = (f"experiments.{experiment_data.experiment_name}.bands."
-                 f"{experiment_data.band_name}.tod_processing")
-        self.cfg = read_settings(params, "corr_noise", (scope,),
-                                 {"enabled": False, "from_iter": 1, "sample_psd_params": False,
-                                  "nomono": False, "onlymono": False, "psd_bin": False,
-                                  "use_dct": False, "cg": None, "psd_fit_nu_min": None,
-                                  "psd_fit_nu_max": None})
-        self.cfg.cg = read_settings(params, "cg", (f"{scope}.corr_noise",),
-                                    {"max_iter": 0, "err_tol": 1.0e-4})
-        self.sigma0_cfg = read_settings(params, "sigma0", (scope,),
-                                        {"enabled": False, "method": "pairwise", "decimation": 1})
-        # The sigma0 estimate without n_corr takes any other method as pairwise, so a misspelled
-        # method would otherwise be ignored without a word.
-        if self.sigma0_cfg.method not in SIGMA0_METHODS:
-            raise ValueError(f"sigma0.method must be one of {SIGMA0_METHODS}.")
+        self.cfg = my_band.tod_processing.corr_noise
+        self.sigma0_cfg = my_band.tod_processing.sigma0
 
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         self.noise_model = experiment_data.noise_model
@@ -96,7 +82,7 @@ class Noise(TODStep):
         rep_det = next((det for _, det in experiment_data.iter_detector_scans()), None)
 
         if rep_det is not None:
-            if getattr(my_band, "initial_noise_params", None) is not None:
+            if my_band.initial_noise_params is not None:
                 # Option 1: They are specified in the parameter file.
                 self.noise_params[:] = np.array(my_band.initial_noise_params)
             elif rep_det.init_scalars is not None:

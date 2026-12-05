@@ -14,7 +14,6 @@ from pixell.bunch import Bunch
 
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart
-from commander4.parameters.schema import resolve_param
 from commander4.data_models.band_map import BandMap
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import DistributedMap, PixelDomain
@@ -71,13 +70,9 @@ def init_tod_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart) \
     # If we're using dense per-rank maps nothing of note is done here.
     # If we're using sparse maps we here pre-calculate the global->local pixel hash table. This
     # table needs only the pixels hit, so it can be calculated prior to the main Gibbs loop.
-    sparse_maps = resolve_param(params, "sparse_maps",
-                                (f"experiments.{experiment_data.experiment_name}.bands."
-                                 f"{experiment_data.band_name}",),
-                                default=True, legal_types=bool)
     experiment_data.pixel_domain = PixelDomain.from_view(
         TODView(experiment_data, tod_samples_by_chain[1]), band_comm,
-        "sparse" if sparse_maps else "full", experiment_data.nside)
+        "sparse" if my_band.sparse_maps else "full", experiment_data.nside)
     return experiment_data, tod_samples_by_chain
 
 

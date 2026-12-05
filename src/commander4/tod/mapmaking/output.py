@@ -44,7 +44,7 @@ def finalize_band_maps(map_signal: NDArray, map_inv_var: NDArray,
         compsep actually used, and `map_fwhm_arcmin` records the beam they are at.
     """
     pols = experiment_data.pols
-    include_cov_maps = getattr(params.output.chains.include, "cov_maps", False)
+    include_cov_maps = params.output.chains.include.cov_maps
     band_lmax = resolve_band_lmax(params, experiment_data.band_name,
                                   experiment_data.experiment_name, experiment_data.nside)
     map_signal = map_signal.astype(np.float32, copy=False)
@@ -62,7 +62,7 @@ def finalize_band_maps(map_signal: NDArray, map_inv_var: NDArray,
 
     band_maps = {}
     # Degrading to a common analysis resolution happens after mapmaking; 0 leaves the native beam.
-    common_res_fwhm = float(getattr(params.compsep, "common_res_fwhm", 0.0))
+    common_res_fwhm = params.compsep.common_res_fwhm
     if "I" in pols:
         band_map_I = BandMap(map_signal[0,:], map_inv_var[0,:], experiment_data.nu,
                              experiment_data.fwhm_arcmin, experiment_data.nside, lmax=band_lmax)

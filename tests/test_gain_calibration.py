@@ -101,8 +101,8 @@ def test_the_initial_gain_split_uses_the_whole_band():
     other_rank = iter([np.array([7.0, 0.0]), np.array([1, 0])])
     band_comm = SimpleNamespace(Get_rank=lambda: 0,
                                 allreduce=lambda value: value + next(other_rank))
-    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(
-        detectors=Bunch(d0=Bunch(), d1=Bunch()))))))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"BAND": {
+        "detectors": {"d0": {}, "d1": {}}}}}}})
 
     gain = Gain(experiment, params, params.experiments.EXP.bands.BAND, band_comm, chain=1)
 

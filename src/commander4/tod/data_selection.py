@@ -21,7 +21,6 @@ from pixell.bunch import Bunch
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.mpi.helpers import gather_scan_distributed_array
-from commander4.parameters.schema import read_settings
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
 
 if TYPE_CHECKING:
@@ -52,11 +51,7 @@ class DataSelection(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        exp, band = experiment_data.experiment_name, experiment_data.band_name
-        self.cfg = read_settings(params, "data_selection",
-                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
-                                 {"enabled": False, "from_iter": 1, "until_iter": None,
-                                  "chisq_abs_threshold": 1.0e4, "min_good_fraction": 0.1})
+        self.cfg = my_band.tod_processing.data_selection
         # The cuts would otherwise silently never apply.
         if self.cfg.until_iter is not None and self.cfg.until_iter < self.cfg.from_iter:
             raise ValueError("data_selection.until_iter cannot be before from_iter.")

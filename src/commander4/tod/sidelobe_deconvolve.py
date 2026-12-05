@@ -19,7 +19,6 @@ from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
 from commander4.math_utils.alm import alm_real2complex_commander3
 from commander4.mpi.shared_memory import SharedArray
-from commander4.parameters.schema import read_settings
 from commander4.tod.step import TODStep
 
 
@@ -56,11 +55,7 @@ class FarSidelobes(TODStep):
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
         """Read and check the settings and, when the step is enabled, the band's detectors."""
-        exp, band = experiment_data.experiment_name, experiment_data.band_name
-        self.cfg = read_settings(params, "far_beam_deconvolution",
-                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
-                                 {"enabled": False, "from_iter": 1, "lmax": 100, "mmax": 100,
-                                  "epsilon": 1.0e-4, "beam_norm": 2.0})
+        self.cfg = my_band.tod_processing.far_beam_deconvolution
         if not self.cfg.enabled:
             return
         # The T beam always sees the intensity sky, so a band without it cannot be convolved.

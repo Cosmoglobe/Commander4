@@ -72,7 +72,7 @@ class TODDiagnostics(TODStep):
         include = params.output.chains.include
         self.tod_ps_freqs = self.tod_ps_ncorr = self.tod_ps_raw = None
         self.tod_ps_ncorrsub = self.tod_ps_residual = None
-        if bool(getattr(include, "tod_power_spectra", True)):
+        if include.tod_power_spectra:
             ps_shape = (nscans, ndet, self.TOD_PS_NBIN)
             self.tod_ps_freqs = np.full(ps_shape, np.nan, dtype=np.float32)
             self.tod_ps_ncorr = np.full(ps_shape, np.nan, dtype=np.float32)
@@ -81,10 +81,10 @@ class TODDiagnostics(TODStep):
             self.tod_ps_residual = np.full(ps_shape, np.nan, dtype=np.float32)
 
         self.ncorr_tods: list[list[NDArray | None]] | None = None
-        if bool(getattr(include, "ncorr_tods", False)):
+        if include.ncorr_tods:
             self.ncorr_tods = [[None] * ndet for _ in range(nscans)]
         self.residual_tods: list[list[NDArray | None]] | None = None
-        if bool(getattr(include, "residual_tods", False)):
+        if include.residual_tods:
             self.residual_tods = [[None] * ndet for _ in range(nscans)]
 
         self.scan_runtime = np.zeros(nscans, dtype=np.float64)

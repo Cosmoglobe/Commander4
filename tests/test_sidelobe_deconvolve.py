@@ -6,9 +6,10 @@ import healpy as hp
 import numpy as np
 import pytest
 from mpi4py import MPI
-from pixell.bunch import Bunch
 
 import commander4.tod.sidelobe_deconvolve as sidelobe
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from tod_step_fakes import make_step
 
 
@@ -150,18 +151,19 @@ def test_startup_rejects_a_band_without_intensity_and_a_detector_without_polang(
     band = SimpleNamespace(pols="IQU", nside=1, instrument_filepath="instrument.h5", ndet=1,
                            experiment_name="EXP", band_name="B",
                            iter_detector_scans=lambda: [(0, det)])
-    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(tod_processing=Bunch(
-        far_beam_deconvolution=Bunch(enabled=enabled)))))))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"B": {
+        "tod_processing": {"far_beam_deconvolution": {"enabled": enabled}}}}}}})
+    my_band = params.experiments.EXP.bands.B
     if not enabled:
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
         band.pols = "QU"
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
         return
     with pytest.raises(ValueError, match="27M has no polang"):
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
     band.pols = "QU"
     with pytest.raises(ValueError, match="needs an I or I/Q/U band"):
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
 
 
 def test_build_requires_the_T_beam(monkeypatch) -> None:

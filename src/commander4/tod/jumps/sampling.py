@@ -16,7 +16,6 @@ from pixell.bunch import Bunch
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark, log_memory
-from commander4.parameters.schema import read_settings, resolve_param
 from commander4.tod.jumps.events import JumpEvents, empty_jump_grid, JUMP_EVENT_FIELDS
 from commander4.tod.step import ChainArrays, TODStep
 from commander4.tod.view import TODView
@@ -39,7 +38,8 @@ class Jumps(TODStep):
     Attributes:
         cfg: The `tod_processing.jump_detection` settings: whether and from which iteration jumps
             are detected, and the number of samples on each side of a jump its offset is measured
-            from (`window`); plus the band's `jump_bitmask`, the flag bits that mark a jump.
+            from (`window`).
+        jump_bitmask: The band's flag bits that mark a jump.
         write_events: Whether the chain file gets the jumps themselves, as optional debug output
             (`output.chains.include.jump_events`). The number of jumps per detector-scan is always
             written while detection is on (c4-plot-chain shows it).
@@ -47,18 +47,15 @@ class Jumps(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        band_scope = (f"experiments.{experiment_data.experiment_name}.bands."
-                      f"{experiment_data.band_name}")
-        self.cfg = read_settings(params, "jump_detection", (f"{band_scope}.tod_processing",),
-                                 {"enabled": False, "from_iter": 1, "window": 10})
+        self.cfg = my_band.tod_processing.jump_detection
         if not self.cfg.enabled:
             return
-        self.cfg.jump_bitmask = resolve_param(params, "jump_bitmask", (band_scope,), default=None)
-        if self.cfg.jump_bitmask is None or self.cfg.jump_bitmask < 1:
+        self.jump_bitmask = my_band.jump_bitmask
+        if self.jump_bitmask is None or self.jump_bitmask < 1:
             raise ValueError("Jump detection is enabled, but the band has no jump_bitmask.")
 
         self.events = empty_jump_grid(experiment_data.nscans, experiment_data.ndet)
-        self.write_events = bool(getattr(params.output.chains.include, "jump_events", False))
+        self.write_events = params.output.chains.include.jump_events
 
 
     def chain_arrays(self) -> ChainArrays:
@@ -96,7 +93,7 @@ class Jumps(TODStep):
         whenever a TOD is requested through ``TODView``.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
-        jump_bitmask = self.cfg.jump_bitmask
+        jump_bitmask = self.jump_bitmask
         scan_view = TODView(experiment_data, tod_samples, compsep_output=compsep_output)
         num_applied_local = 0
         num_skipped_local = 0

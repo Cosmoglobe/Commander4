@@ -104,9 +104,10 @@ class TODStep:
     beginning of the Gibbs iteration. The defaults below do nothing, so a step overrides only what
     it uses.
 
-    The constructor reads the step's settings into ``self.cfg`` (`parameters.schema.read_settings`)
-    and checks them, so a bad setting fails at startup. A step's docstring lists the quantities the
-    chain samples under "Sampled", and everything else it holds under "Attributes".
+    The constructor takes the step's block of the band's ``tod_processing`` as ``self.cfg``
+    (every key is present; the defaults are in the parameter registry) and checks the rules that
+    tie its settings to others. A step's docstring lists the quantities the chain samples under
+    "Sampled", and everything else it holds under "Attributes".
 
     The sampling methods are called explicitly, in the Gibbs order, by whoever decides from
     ``step.cfg`` whether they run in this iteration:
@@ -143,8 +144,8 @@ class TODStep:
 
         Args:
             experiment_data: The band's static TOD on this rank (shapes, detectors, noise model).
-            params: The full parameter file.
-            my_band: The band's block of the parameter file.
+            params: The resolved parameters.
+            my_band: The band's block of the resolved parameters.
             band_comm: The ranks that hold the band's scans.
             chain: The Gibbs chain (1 or 2) the state belongs to.
         """

@@ -21,7 +21,6 @@ from scipy.fft import rfftfreq
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark, log_memory
 from commander4.math_utils.fft import forward_dct, backward_dct
-from commander4.parameters.schema import read_settings
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
 from commander4.tod.view import TODView
@@ -35,8 +34,6 @@ logger = logging.getLogger(__name__)
 
 # Gives a warning if asked to calibrate again CMB dipole above this frequency.
 ORBITAL_DIPOLE_MAX_FREQ_GHZ = 400.0
-# The signals a gain term can be fitted against (`calibrate_against`; see `Gain`).
-CALIBRATORS = ("orbital_dipole", "sky", "sky_no_dipole")
 
 
 def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel_gain: NDArray,
@@ -214,29 +211,19 @@ class Gain(TODStep):
         entries of the parameter file come first, then the data files' `init_scalars`. Either is
         quoted in band_unit, and is split here into the three terms.
         """
-        exp, band = experiment_data.experiment_name, experiment_data.band_name
-        self.cfg = Bunch()
-        for term, default_calibrator in (("abs_gain", "orbital_dipole"), ("rel_gain", "sky"),
-                                         ("temporal_gain", "sky")):
-            defaults = {"enabled": False, "from_iter": 1, "calibrate_against": default_calibrator,
-                        "downsample_time": 1.0, "mask_threshold": 0.5, "white_noise_weights": False}
-            if term == "temporal_gain":
-                # The slope and knee frequency [Hz] of the Wiener prior.
-                defaults.update(prior_alpha=-1.0, prior_fknee=None)  # None = 1/[scan-length] Hz
-            cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}.tod_processing",),
-                                defaults)
-            if cfg.calibrate_against not in CALIBRATORS:
-                raise ValueError(f"{term}.calibrate_against must be one of {CALIBRATORS}, not "
-                                 f"{cfg.calibrate_against!r}.")
+        tod_processing = my_band.tod_processing
+        self.cfg = Bunch(abs_gain=tod_processing.abs_gain, rel_gain=tod_processing.rel_gain,
+                         temporal_gain=tod_processing.temporal_gain)
+        for term, cfg in self.cfg.items():
             if (cfg.enabled and cfg.calibrate_against == "orbital_dipole"
                     and experiment_data.nu > ORBITAL_DIPOLE_MAX_FREQ_GHZ
                     and band_comm.Get_rank() == 0):
-                logger.warning(f"{term} for band {band} ({experiment_data.nu} GHz) is calibrated "
-                               "against the orbital dipole, but above "
-                               f"{ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the dipole is faint "
-                               "compared with the foregrounds and makes a poor calibrator; "
-                               "consider 'sky', or an externally determined gain for this band.")
-            self.cfg[term] = cfg
+                logger.warning(f"{term} for band {experiment_data.band_name} "
+                               f"({experiment_data.nu} GHz) is calibrated against the orbital "
+                               f"dipole, but above {ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the "
+                               "dipole is faint compared with the foregrounds and makes a poor "
+                               "calibrator; consider 'sky', or an externally determined gain "
+                               "for this band.")
 
         self.nu = experiment_data.nu
         self.band_unit_factor = experiment_data.band_unit_factor
@@ -253,7 +240,7 @@ class Gain(TODStep):
         # NaN so detector-scans with no data are excluded from the gain means below.
         all_det_gains = np.full((nscans, ndet), np.nan)
         if rep_det is not None:
-            if getattr(my_band.detectors[rep_det.name], "gain", None) is not None:
+            if my_band.detectors[rep_det.name].gain is not None:
                 for iscan, det in experiment_data.iter_detector_scans():
                     all_det_gains[iscan, det.det_idx_fullband] = my_band.detectors[det.name].gain
             elif rep_det.init_scalars is not None:

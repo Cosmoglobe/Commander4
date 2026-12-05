@@ -15,9 +15,7 @@ import numpy as np
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
-from commander4.tod.noise.psd import NoisePSDOof
-from commander4.tod.noise.sampling import Noise
-from tod_step_fakes import make_step
+from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
 from commander4.parameters.schema import (compsep_enabled, enabled_compsep_polbands,
                                      enabled_tod_bands, resolve_param, resolve_band_lmax)
 
@@ -267,12 +265,11 @@ def test_a_file_band_takes_its_lmax_from_its_compsep_entry():
 # Noise-PSD priors and fit range from the parameter file (NoisePSD.apply_param_file)
 # ===================================================================
 
-def _noise_params(band=None):
-    """A parameter Bunch with band BandA, carrying `band` as its `noise_prior_bounds`."""
-    band_block = Bunch(enabled=True, tod_processing=Bunch())
-    if band is not None:
-        band_block.noise_prior_bounds = Bunch(**band)
-    return Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BandA=band_block))))
+def _noise_band(**band_keys) -> Bunch:
+    """The resolved block of band BandA, with the band keys `band_keys`."""
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {
+        "BandA": band_keys}}}})
+    return params.experiments.EXP.bands.BandA
 
 
 @pytest.mark.parametrize("limits, expected", [
@@ -282,58 +279,35 @@ def _noise_params(band=None):
     ({"psd_fit_nu_min": 0.5, "psd_fit_nu_max": 2.0}, [[0.5, 2.0], [0.5, 2.0]]),
 ])
 def test_noise_fit_limits_are_applied_to_model(limits: dict, expected: list[list[float]]) -> None:
-    """YAML limits override only the specified endpoints and pass the noise settings check."""
-    params = _noise_params()
-    tod_processing = params.experiments.EXP.bands.BandA.tod_processing
-    tod_processing.corr_noise = Bunch(enabled=True, **limits)
+    """YAML limits override only the specified endpoints."""
+    band = _noise_band(tod_processing={"corr_noise": {"enabled": True, **limits}})
     model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [0.1, 3.0], [0.2, 4.0]])
-    model.apply_param_file(params, "EXP", "BandA")
-    assert make_step(Noise, settings=tod_processing).cfg.enabled
+    model.apply_param_file(band)
     np.testing.assert_array_equal(model.nu_fit[1:], expected)
     assert np.isnan(model.nu_fit[0]).all()
-    for key, value in limits.items():
-        assert tod_processing.corr_noise[key] == value
-
-
-def test_noise_fit_limits_default_when_corr_noise_block_absent() -> None:
-    model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [0, 3.0], [0, 3.0]])
-    model.apply_param_file(_noise_params(), "EXP", "BandA")
-    np.testing.assert_array_equal(model.nu_fit[1:], [[0, 3.0], [0, 3.0]])
-
-
-def test_unknown_noise_fit_key_still_rejected() -> None:
-    with pytest.raises(ValueError, match="psd_fit_nu_mxa"):
-        make_step(Noise, settings={"corr_noise": {"psd_fit_nu_mxa": 2.0}})
 
 
 def test_noise_prior_bounds_left_alone_when_the_parameter_file_is_silent():
     """A reader's instrument-appropriate defaults must survive an unconfigured parameter file."""
-    model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.03, 40.0], [-4.0, -2.0]])
-    model.apply_param_file(_noise_params(), "EXP", "BandA")
+    model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.03, 40.0], [-4.0, -2.0]],
+                        nu_fit=[[np.nan, np.nan], [0, 3.0], [0, 3.0]])
+    model.apply_param_file(_noise_band())
     np.testing.assert_allclose(model.P_uni[1], [0.03, 40.0])
     np.testing.assert_allclose(model.P_uni[2], [-4.0, -2.0])
+    np.testing.assert_array_equal(model.nu_fit[1:], [[0, 3.0], [0, 3.0]])
 
 
 def test_noise_prior_bounds_override_only_the_named_parameters():
     model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.03, 40.0], [-4.0, -2.0]])
-    model.apply_param_file(_noise_params(band={"fknee": [0.001, 5.0]}), "EXP", "BandA")
+    model.apply_param_file(_noise_band(noise_prior_bounds={"fknee": [0.001, 5.0]}))
     np.testing.assert_allclose(model.P_uni[1], [0.001, 5.0])
     np.testing.assert_allclose(model.P_uni[2], [-4.0, -2.0])  # untouched
-
-
-def test_noise_prior_bounds_reject_an_unknown_parameter_name():
-    """A typo here would otherwise leave the default bounds silently in force."""
-    model = NoisePSDOof()
-    with pytest.raises(ValueError, match="fkne"):
-        model.apply_param_file(_noise_params(band={"fkne": [0.1, 1.0]}), "EXP", "BandA")
 
 
 def test_noise_prior_sets_the_informative_prior_from_the_parameter_file():
     """`noise_prior: {name: [mean, rms]}` must land in P_active, which the sampler reads."""
     model = NoisePSDOof()
-    params = _noise_params()
-    params.experiments.EXP.bands.BandA.noise_prior = Bunch(fknee=[5.0, 0.25], alpha=[-2.0, 0.4])
-    model.apply_param_file(params, "EXP", "BandA")
+    model.apply_param_file(_noise_band(noise_prior={"fknee": [5.0, 0.25], "alpha": [-2.0, 0.4]}))
 
     np.testing.assert_allclose(model.P_active[1], [5.0, 0.25])
     np.testing.assert_allclose(model.P_active[2], [-2.0, 0.4])
@@ -344,17 +318,13 @@ def test_noise_prior_sets_the_informative_prior_from_the_parameter_file():
 def test_a_nonpositive_prior_rms_in_the_parameter_file_freezes_that_parameter():
     """The parameter-file route must reach C3's "hold this one fixed" switch, not just the prior."""
     model = NoisePSDOof()
-    params = _noise_params()
-    params.experiments.EXP.bands.BandA.noise_prior = Bunch(fknee=[10.0, -1.0])
-    model.apply_param_file(params, "EXP", "BandA")
+    model.apply_param_file(_noise_band(noise_prior={"fknee": [10.0, -1.0]}))
 
     assert not model.is_sampled(1)
     assert model.is_sampled(2)
 
 
-def test_noise_prior_rejects_an_unknown_parameter_name():
-    model = NoisePSDOof()
-    params = _noise_params()
-    params.experiments.EXP.bands.BandA.noise_prior = Bunch(alfa=[1.0, 1.0])
-    with pytest.raises(ValueError, match="alfa"):
-        model.apply_param_file(params, "EXP", "BandA")
+def test_a_noise_prior_for_a_parameter_the_model_lacks_is_rejected():
+    """A white model has no fknee, so its prior would be ignored without a word."""
+    with pytest.raises(ValueError, match="fknee"):
+        NoisePSDWhite().apply_param_file(_noise_band(noise_prior={"fknee": [1.0, 1.0]}))

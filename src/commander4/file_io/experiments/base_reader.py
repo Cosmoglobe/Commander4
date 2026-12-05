@@ -106,7 +106,7 @@ class TODReader:
 
         self.default_mask, self.specific_masks = read_processing_masks(band_comm, band)
         self.noise_model = NoisePSDOof() if noise_model is None else noise_model
-        self.noise_model.apply_param_file(params, experiment._name, band._name)
+        self.noise_model.apply_param_file(band)
 
         # (ndet,) polarization efficiency per detector from the instrument file, or None if unused.
         self.pol_eff = None

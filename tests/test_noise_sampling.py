@@ -13,8 +13,16 @@ from commander4.tod.noise.psd import NoisePSD2Oof, NoisePSDOof, NoisePSDWhite
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.noise.sample_ncorr import (sample_correlated_noise,
                                                     corr_noise_realization_with_gaps)
+from commander4.parameters.resolve import params_from_dict
 from commander4.tod.noise.sampling import Noise
+from param_fakes import BAND, BASE
 from tod_step_fakes import make_step
+
+
+def _band_params(**tod_processing) -> Bunch:
+    """Parameters with band BAND of experiment EXP, with the `tod_processing` blocks given."""
+    return params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {
+        "BAND": {"tod_processing": tod_processing}}}}})
 
 
 def _synth_noise_from_psd(P: np.ndarray, ntod: int, seed: int) -> np.ndarray:
@@ -115,12 +123,12 @@ def test_the_white_model_starts_from_the_file_sigma0_and_refuses_correlated_nois
     band = SimpleNamespace(nscans=1, ndet=1, experiment_name="EXP", band_name="BAND",
                            noise_model=NoisePSDWhite(),
                            iter_detector_scans=lambda: iter([(0, det)]))
-    noise = Noise(band, Bunch(), Bunch(), MPI.COMM_SELF, 1)
+    my_band = _band_params().experiments.EXP.bands.BAND
+    noise = Noise(band, None, my_band, MPI.COMM_SELF, 1)
     np.testing.assert_array_equal(noise.noise_params, [[[3.0]]])
-    params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(tod_processing=Bunch(
-        corr_noise=Bunch(enabled=True)))))))
+    my_band = _band_params(corr_noise={"enabled": True}).experiments.EXP.bands.BAND
     with pytest.raises(ValueError, match="corr_noise.enabled"):
-        Noise(band, params, Bunch(), MPI.COMM_SELF, 1)
+        Noise(band, None, my_band, MPI.COMM_SELF, 1)
 
 
 def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
@@ -445,10 +453,9 @@ class TestNoisePSD2Oof:
     def test_fit_range_from_the_parameter_file_sets_every_sampled_window(self):
         """The shared fit limits must reach all four sampled parameters, not just fknee/alpha."""
         m = NoisePSD2Oof()
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(
-            tod_processing=Bunch(corr_noise=Bunch(
-                enabled=True, psd_fit_nu_min=0.5, psd_fit_nu_max=4.0)))))))
-        m.apply_param_file(params, "EXP", "B")
+        params = _band_params(corr_noise={"enabled": True, "psd_fit_nu_min": 0.5,
+                                          "psd_fit_nu_max": 4.0})
+        m.apply_param_file(params.experiments.EXP.bands.BAND)
         np.testing.assert_array_equal(m.nu_fit[1:], np.tile([0.5, 4.0], (4, 1)))
         assert np.all(np.isnan(m.nu_fit[0]))   # the sigma0 row is left alone
 
@@ -607,15 +614,12 @@ class TestSampleCorrelatedNoise:
     @pytest.mark.parametrize("psd_bin", [False, True])
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
-        tod_processing = Bunch(corr_noise=Bunch(
-            enabled=True, sample_psd_params=True,
-            psd_bin=psd_bin, psd_fit_nu_min=1.0, psd_fit_nu_max=2.0))
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch(
-            tod_processing=tod_processing)))))
-        noise = make_step(Noise, settings=tod_processing)
+        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin,
+                                   "psd_fit_nu_min": 1.0, "psd_fit_nu_max": 2.0}}
+        noise = make_step(Noise, settings=settings)
         config = noise.cfg
         model = NoisePSDOof()
-        model.apply_param_file(params, "EXP", "B")
+        model.apply_param_file(_band_params(**settings).experiments.EXP.bands.BAND)
         tod = np.random.default_rng(4).normal(size=4096)
         time = np.arange(tod.size) / 8.0
         contaminated = tod + 100 * np.cos(2 * np.pi * 0.5 * time)

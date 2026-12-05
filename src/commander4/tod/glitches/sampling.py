@@ -31,7 +31,6 @@ from pixell.bunch import Bunch
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import read_settings
 from commander4.tod.glitches.events import GlitchEvents, empty_glitch_grid,\
     GLITCH_TEMPLATE_TYPES, GLITCH_TEMPLATE_NEXP, GLITCH_EVENT_FIELDS
 from commander4.tod.step import ChainArrays, TODStep
@@ -65,10 +64,7 @@ class Glitches(TODStep):
 
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
-        exp, band = experiment_data.experiment_name, experiment_data.band_name
-        self.cfg = read_settings(params, "glitches",
-                                 (f"experiments.{exp}.bands.{band}.tod_processing",),
-                                 {"enabled": False, "from_iter": 1})
+        self.cfg = my_band.tod_processing.glitches
         if not self.cfg.enabled:
             return
         if band_comm.Get_rank() == 0 and chain == 1:
@@ -81,7 +77,7 @@ class Glitches(TODStep):
         self.template_amps = np.full(template_shape, np.nan)
         self.template_taus = np.full(template_shape, np.nan)
         self.detected = False
-        self.write_events = bool(getattr(params.output.chains.include, "glitch_events", False))
+        self.write_events = params.output.chains.include.glitch_events
 
 
     def chain_arrays(self) -> ChainArrays:

@@ -12,7 +12,6 @@ from scipy.fft import rfftfreq
 from scipy.integrate import cumulative_trapezoid
 from numpy.typing import ArrayLike, NDArray
 from commander4.math_utils.fft import forward_rfft, forward_rfft_mirrored, backward_rfft_mirrored
-from commander4.parameters.schema import resolve_param
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +125,7 @@ class NoisePSD:
         """Number of free parameters."""
         return len(self.params)
 
-    def apply_param_file(self, params: Bunch, expname: str, bandname: str) -> None:
+    def apply_param_file(self, band: Bunch) -> None:
         """Override the instrument defaults this model was built with by the parameter file.
 
         Two optional blocks of the band, each a mapping from noise-parameter name to its setting.
@@ -149,35 +148,31 @@ class NoisePSD:
         its default.
 
         Args:
-            params: The full parameter file.
-            expname, bandname: Keys of this band's experiment and band blocks in `params`.
+            band: The band's block of the parameters.
         """
-        band_scope = f"experiments.{expname}.bands.{bandname}"
         # A parameter whose bounds or prior are not set (None) keeps the value of the reader.
-        bounds = {name: value for name, value in resolve_param(
-            params, "noise_prior_bounds", (band_scope,), default={}).items() if value is not None}
-        prior = {name: value for name, value in resolve_param(
-            params, "noise_prior", (band_scope,), default={}).items() if value is not None}
+        bounds = {name: value for name, value in band.noise_prior_bounds.items()
+                  if value is not None}
+        prior = {name: value for name, value in band.noise_prior.items() if value is not None}
         # A misspelled name would otherwise leave its default silently in force, and a parameter
         # stuck at a wrong default looks exactly like a converged one in the chain.
         for name in [*bounds, *prior]:
             if name not in self.param_names:
-                raise ValueError(f"Band {bandname}: the noise prior names {name!r}, which is not a "
-                                 f"parameter of {type(self).__name__}: {list(self.param_names)}.")
+                raise ValueError(f"Band {band._name}: the noise prior names {name!r}, which is not "
+                                 f"a parameter of {type(self).__name__}: {list(self.param_names)}.")
         for name, limits in bounds.items():
             self.P_uni[self.param_names.index(name)] = limits
         for name, (mean, rms) in prior.items():
             self.P_active[self.param_names.index(name)] = (mean, rms)
         for column, key in enumerate(("psd_fit_nu_min", "psd_fit_nu_max")):
-            value = resolve_param(params, key, (f"{band_scope}.tod_processing.corr_noise",),
-                                  default=None, raise_on_missing_scope=False)
+            value = band.tod_processing.corr_noise[key]
             if value is not None:
                 self.nu_fit[1:, column] = value
         if len(bounds) > 0 or len(prior) > 0:
             # `sampled` is spelled out because an rms <= 0 switching a parameter off is easy to
             # miss in the [mean, rms] pairs, and an unsampled parameter looks like a converged one.
             sampled = [name for i, name in enumerate(self.param_names) if self.is_sampled(i)]
-            logger.info(f"Band {bandname}: noise priors overridden from the parameter file. "
+            logger.info(f"Band {band._name}: noise priors overridden from the parameter file. "
                         f"bounds={dict(zip(self.param_names, self.P_uni.tolist()))}, "
                         f"[mean, rms]={dict(zip(self.param_names, self.P_active.tolist()))}, "
                         f"sampled={sampled}.")

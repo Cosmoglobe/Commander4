@@ -17,6 +17,7 @@ from commander4.data_models.detector_tod import DetectorTOD
 from commander4.data_models.pixel_domain import DistributedMap, PixelDomain
 from commander4.data_models.pointing import PixelPointing
 from commander4.data_models.scan_tod import ScanTOD
+from commander4.parameters.resolve import params_from_dict
 from commander4.parameters.schema import read_settings
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.gain import Gain
@@ -25,33 +26,17 @@ from commander4.tod.hfi_demodulation import HFIModulation
 from commander4.tod.jumps.sampling import Jumps
 from commander4.tod.noise.sampling import Noise
 from commander4.tod.sidelobe_deconvolve import FarSidelobes
+from param_fakes import BAND, BASE
 
 
-def _params(**steps) -> Bunch:
-    tod_values = {
-        "mapmaker": "bin",
-        "cg_mapmaker": Bunch(max_iter=10, err_tol=1.0e-10),
-        "abs_gain": Bunch(downsample_time=1.0),
-        "rel_gain": Bunch(downsample_time=1.0),
-        "temporal_gain": Bunch(downsample_time=1.0),
-    }
-    for name, values in steps.items():
-        if name in ("abs_gain", "rel_gain", "temporal_gain") and isinstance(values, dict):
-            merged = dict(tod_values[name])
-            merged.update(values)
-            tod_values[name] = Bunch(**merged)
-        else:
-            tod_values[name] = Bunch(**values) if isinstance(values, dict) else values
-    return Bunch(
-        experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(tod_processing=Bunch(**tod_values))))),
-        compsep=Bunch(common_res_fwhm=0.0),
-        resources=Bunch(tod=Bunch(num_threads=1)),
-        output=Bunch(chains=Bunch(include=Bunch(
-            orbital_dipole_maps=True,
-            corr_noise_maps=False,
-            sky_model_maps=False,
-        ))),
-    )
+def _params(band: dict | None = None, **steps) -> Bunch:
+    """Band BAND of experiment EXP with the `tod_processing` blocks `steps` and the other band
+    keys `band`. The chain gets the orbital-dipole maps."""
+    tod_processing = {"cg_mapmaker": {"max_iter": 10, "err_tol": 1.0e-10}, **steps}
+    return params_from_dict({
+        **BASE, "output": {**BASE["output"], "chains": {"include": {"orbital_dipole_maps": True}}},
+        "experiments": {"EXP": {**BAND, "bands": {"BAND": {**(band or {}),
+                                                           "tod_processing": tod_processing}}}}})
 
 
 # Band BAND of experiment EXP, on a rank without scans: what the steps read when they are built.
@@ -115,71 +100,7 @@ def test_read_settings_rejects_an_unknown_setting() -> None:
 # --------------------------------------------------------------------------------------
 # The settings of each step
 # --------------------------------------------------------------------------------------
-def test_documented_defaults_are_set_by_the_steps():
-    steps = _steps(_params())
-
-    assert steps.jumps.cfg.window == 10
-    assert steps.gain.cfg.abs_gain.calibrate_against == "orbital_dipole"
-    assert steps.gain.cfg.rel_gain.calibrate_against == "sky"
-    assert steps.gain.cfg.temporal_gain.calibrate_against == "sky"
-    assert steps.gain.cfg.abs_gain.downsample_time == 1.0
-    assert steps.gain.cfg.abs_gain.mask_threshold == 0.5
-    assert steps.gain.cfg.abs_gain.white_noise_weights is False
-    sigma0 = steps.noise.sigma0_cfg
-    assert not sigma0.enabled
-    assert sigma0.method == "pairwise"
-    assert sigma0.decimation == 1
-    noise = steps.noise.cfg
-    assert not noise.psd_bin
-    assert noise.cg.max_iter == 0
-    assert noise.cg.err_tol == 1.0e-4
-    assert steps.selection.cfg.chisq_abs_threshold == 1.0e4
-    assert steps.selection.cfg.min_good_fraction == 0.1
-
-    # Glitch sampling is a placeholder, so it stays off unless asked for.
-    assert not steps.glitches.cfg.enabled
-    assert steps.glitches.cfg.from_iter == 1
-
-    # The far-beam defaults are the Commander3 convolution limits and its LevelS scale factor.
-    far_beam = steps.far_sidelobes.cfg
-    assert not far_beam.enabled
-    assert far_beam.lmax == 100
-    assert far_beam.mmax == 100
-    assert far_beam.epsilon == 1.0e-4
-    assert far_beam.beam_norm == 2.0
-
-
 @pytest.mark.parametrize("block, settings, error", [
-    ("abs_gain", {"enabled": True, "calibrate_aganist": "sky"}, "calibrate_aganist"),
-    ("jump_detection", {"windw": 3}, "windw"),
-    ("data_selection", {"minimum_good_fraction": 0.2}, "minimum_good_fraction"),
-    # `npoints` was an early far-beam setting that ducc0 makes unnecessary; it must not survive
-    # unnoticed in a parameter file.
-    ("far_beam_deconvolution", {"npoints": [100, 80, 30]}, "npoints"),
-    ("glitches", {"threshold": 30}, "threshold"),
-    ("corr_noise", {"cg": Bunch(maxiter=4)}, "maxiter"),
-    # The gains do not end, and nothing optimizes them.
-    ("abs_gain", {"enabled": True, "until_iter": 3}, "until_iter"),
-    ("abs_gain", {"enabled": True, "optimize": True}, "optimize"),
-    # Experiment metadata is not a setting of a step.
-    ("abs_gain", {"sampling_rate": 10.0}, "sampling_rate"),
-    ("jump_detection", {"jump_bitmask": 4}, "jump_bitmask"),
-])
-def test_each_step_rejects_unknown_settings_in_its_own_block(block, settings, error) -> None:
-    with pytest.raises(ValueError, match=f"Unknown setting.*{error}"):
-        _steps(_params(**{block: settings}))
-
-
-@pytest.mark.parametrize("block", ["abs_gain", "jump_detection", "corr_noise", "data_selection",
-                                   "far_beam_deconvolution", "glitches"])
-def test_each_step_rejects_a_non_boolean_enabled(block: str) -> None:
-    """A quoted "false" is a non-empty string, so without this check the step would run."""
-    with pytest.raises(ValueError, match="enabled"):
-        _steps(_params(**{block: {"enabled": "false"}}))
-
-
-@pytest.mark.parametrize("block, settings, error", [
-    ("sigma0", {"method": "bogus"}, "sigma0.method"),
     ("jump_detection", {"enabled": True}, "jump_bitmask"),
     ("data_selection", {"from_iter": 4, "until_iter": 3}, "until_iter"),
 ])
@@ -208,9 +129,8 @@ def test_a_switched_off_step_holds_only_its_settings_and_writes_nothing(name, bl
 
 
 def test_enabled_jump_detection_takes_the_bands_bitmask() -> None:
-    params = _params(jump_detection={"enabled": True})
-    params.experiments.EXP.bands.BAND.jump_bitmask = 4
-    assert _steps(params).jumps.cfg.jump_bitmask == 4
+    params = _params({"jump_bitmask": 4}, jump_detection={"enabled": True})
+    assert _steps(params).jumps.jump_bitmask == 4
 
 
 def test_each_gain_term_owns_its_settings():
@@ -302,11 +222,10 @@ def _pipeline(monkeypatch: pytest.MonkeyPatch, params: Bunch,
 def test_iteration_gates_keep_the_scientific_order(monkeypatch, mapmaker: str) -> None:
     """The inclusive start applies to jumps, glitches, all three gains, and the far beam, which is
     built before every sampling step, since they all have it removed from their TOD."""
-    params = _params(mapmaker=mapmaker)
-    params.experiments.EXP.bands.BAND.jump_bitmask = 1
-    for name in ("jump_detection", "glitches", "abs_gain", "rel_gain", "temporal_gain",
-                 "far_beam_deconvolution"):
-        params.experiments.EXP.bands.BAND.tod_processing[name] = Bunch(enabled=True, from_iter=3)
+    steps = {name: {"enabled": True, "from_iter": 3}
+             for name in ("jump_detection", "glitches", "abs_gain", "rel_gain", "temporal_gain",
+                          "far_beam_deconvolution")}
+    params = _params({"jump_bitmask": 1}, mapmaker=mapmaker, **steps)
     pipeline = _pipeline(monkeypatch, params)
 
     pipeline.run(2)
@@ -361,8 +280,8 @@ def test_hfi_gain_sees_the_sigma0_of_the_demodulated_tod(monkeypatch, hfi_enable
     the previous sigma0 (here the starting value 1)."""
     noise_rms = 3.0
     tod = np.random.default_rng(1).normal(0.0, noise_rms, 20000).astype(np.float32)
-    params = _params(abs_gain={"enabled": True}, sigma0={"enabled": True})
-    params.experiments.EXP.bands.BAND.detectors = Bunch(det=Bunch(gain=1.0))
+    params = _params({"detectors": {"det": {"gain": 1.0}}}, abs_gain={"enabled": True},
+                     sigma0={"enabled": True})
     pipeline = _pipeline(monkeypatch, params, _one_modulated_scan(tod))
     pipeline.samples.hfi.cfg.enabled = hfi_enabled
     noise_params = pipeline.samples.noise.noise_params
