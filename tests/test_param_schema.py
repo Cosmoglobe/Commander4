@@ -12,8 +12,9 @@ from pixell.bunch import Bunch
 
 import numpy as np
 
-from commander4.parameters.parse import load_params, params_from_dict
-from commander4.parameters.resolve import apply_levels
+from commander4.parameters.parse import load_params
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof
 from commander4.tod.noise.sampling import Noise
 from tod_step_fakes import make_step
@@ -71,7 +72,9 @@ def test_a_disabled_band_contributes_nothing(tmp_path):
         "  bands:\n"
         "    BandA: {get_from: EXP, polarization: IQU}\n"
         "    BandB: !disable\n")
-    params = params_from_dict(apply_levels(load_params(str(tmp_path / "params.yml"))[0]))
+    written, _ = load_params(str(tmp_path / "params.yml"))
+    written["experiments"]["EXP"].update(BAND)
+    params = params_from_dict({**BASE, **written})
 
     assert [band.band_name for band in enabled_tod_bands(params)] == ["BandA"]
     assert len(enabled_compsep_polbands(params)) == 2
@@ -250,7 +253,7 @@ def test_band_lmax_defaults_to_the_full_healpix_bandlimit():
 
 
 def test_band_lmax_is_the_bands_own():
-    """An lmax written on the experiment reaches the band through `apply_levels`."""
+    """A band's own lmax wins over 3*nside - 1."""
     assert resolve_band_lmax(_lmax_params(band_lmax=150), "BandA", "EXP", 64) == 150
 
 

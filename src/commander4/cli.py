@@ -209,8 +209,9 @@ def main() -> None:
         # Rank 0 reads the parameter file and its includes as one tree (`load_params`), checks it
         # against the registry and completes it with the defaults (`resolve_params`), before any
         # data is read. The other ranks receive the finished tree.
+        from commander4.parameters.bunch import as_bunch_recursive
         from commander4.parameters.document import dump_resolved
-        from commander4.parameters.parse import code_version, load_params, params_from_dict
+        from commander4.parameters.parse import code_version, load_params
         from commander4.parameters.resolve import resolve_params
         args = parse_command_line()
         params_dict, resolved_text, version = None, None, None
@@ -221,7 +222,7 @@ def main() -> None:
             resolved_text = (f"# Commander4 {version}, run {run_id}\n"
                              f"# Every parameter value in force, and where it came from.\n"
                              + dump_resolved(params_dict, origins))
-        params = params_from_dict(world_comm.bcast(params_dict, root=0))
+        params = as_bunch_recursive(world_comm.bcast(params_dict, root=0))
         # The record of the run: written to the output directory below, and to every chain file.
         params.resolved_text = world_comm.bcast(resolved_text, root=0)
         params.code_version = world_comm.bcast(version, root=0)

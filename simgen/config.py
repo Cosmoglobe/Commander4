@@ -3,7 +3,7 @@
 from pixell.bunch import Bunch
 
 from commander4.parameters.bunch import as_bunch_recursive
-from commander4.parameters.parse import load_params as load_commander_params, params_from_dict
+from commander4.parameters.parse import load_params as load_commander_params
 
 
 def bget(bunch, key: str, default=None):
@@ -14,9 +14,12 @@ def bget(bunch, key: str, default=None):
 
 
 def load_params(parameter_file: str) -> tuple[Bunch, dict]:
-    """Load simgen parameters with Commander4's normal YAML and ``? !include`` handling."""
+    """Load simgen parameters with Commander4's normal YAML and ``? !include`` handling.
+
+    simgen has its own format, so its file is not checked against Commander4's registry.
+    """
     params_dict, _ = load_commander_params(parameter_file)
-    return params_from_dict(params_dict), params_dict
+    return as_bunch_recursive(params_dict), params_dict
 
 
 __all__ = ["as_bunch_recursive", "bget", "load_params"]

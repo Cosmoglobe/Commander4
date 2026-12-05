@@ -7,29 +7,28 @@ from pixell.bunch import Bunch
 
 from commander4.diagnostics import log as _log  # noqa: F401 (registers logger.summary etc.)
 from commander4.mpi.setup import init_mpi, init_mpi_compsep, init_mpi_tod, split_tod_ranks
+from commander4.parameters.resolve import params_from_dict
 from commander4.parameters.schema import TODBandConfig, enabled_compsep_polbands, enabled_tod_bands
+from param_fakes import BAND, BASE
 
 
-def _tod_band(band_weight: float | str) -> Bunch:
-    return Bunch(band_weight=band_weight, detectors=Bunch(detector={}))
+def _tod_band(band_weight: float | str) -> dict:
+    return {"band_weight": band_weight, "detectors": {"detector": {}}}
 
 
-def _params() -> Bunch:
-    return Bunch(
-        experiments=Bunch(
-            First=Bunch(bands=Bunch(BandA=_tod_band(2))),
-            Second=Bunch(bands=Bunch(BandB=_tod_band(3))),
-        ),
-        # Compsep ranks are only allocated when there is a sampling group to run on them.
-        compsep=Bunch(
-            bands=Bunch(
-                BandA=Bunch(polarization="IQU", get_from="First"),
-                BandB=Bunch(polarization="QU", get_from="Second"),
-                FileBand=Bunch(polarization="I", get_from="file"),
-            ),
-            cg_sampling_groups=Bunch(amps=Bunch()),
-        ),
-    )
+# Compsep ranks are only allocated when there is a sampling group to run on them.
+COMPSEP = {"bands": {"BandA": {"polarization": "IQU", "get_from": "First"},
+                     "BandB": {"polarization": "QU", "get_from": "Second"},
+                     "FileBand": {"polarization": "I", "get_from": "file"}},
+           "cg_sampling_groups": {"amps": {}}}
+
+
+def _params(experiments: dict | None = None, compsep: dict = COMPSEP) -> Bunch:
+    """`experiments` maps each experiment to its bands; by default two experiments of one band."""
+    experiments = experiments or {"First": {"BandA": _tod_band(2)},
+                                  "Second": {"BandB": _tod_band(3)}}
+    return params_from_dict({**BASE, "compsep": compsep, "experiments": {
+        name: {**BAND, "bands": bands} for name, bands in experiments.items()}})
 
 
 def test_tod_inventory_has_global_band_indices_and_weights() -> None:
@@ -59,8 +58,7 @@ def test_compsep_inventory_places_intensity_before_polarization() -> None:
 
 
 def test_duplicate_tod_band_names_across_experiments_are_rejected() -> None:
-    params = _params()
-    params.experiments.Second.bands = Bunch(BandA=_tod_band(3))
+    params = _params({"First": {"BandA": _tod_band(2)}, "Second": {"BandA": _tod_band(3)}})
 
     with pytest.raises(ValueError, match="globally unique"):
         enabled_tod_bands(params)
@@ -92,10 +90,7 @@ def test_unknown_compsep_polarization_is_rejected() -> None:
 
 
 def test_tod_context_has_no_detector_hierarchy() -> None:
-    params = Bunch(
-        experiments=Bunch(Experiment=Bunch(bands=Bunch(Band=_tod_band(1)))),
-        compsep=Bunch(),
-    )
+    params = _params({"Experiment": {"Band": _tod_band(1)}}, compsep={})
 
     tod, band = init_mpi_tod(params, MPI.COMM_SELF, 1, [1], {})
 
@@ -110,10 +105,7 @@ def test_band_carries_a_single_node_communicator() -> None:
     Two bands sharing a node must not share a node communicator, since anything they put in
     shared memory (the far-sidelobe cubes) is band-specific.
     """
-    params = Bunch(
-        experiments=Bunch(Experiment=Bunch(bands=Bunch(Band=_tod_band(1)))),
-        compsep=Bunch(),
-    )
+    params = _params({"Experiment": {"Band": _tod_band(1)}}, compsep={})
 
     _, band = init_mpi_tod(params, MPI.COMM_SELF, 1, [1], {})
 
@@ -174,17 +166,8 @@ def test_a_compsep_band_without_its_tod_band_is_rejected_at_start_up() -> None:
 @pytest.mark.skipif(MPI.COMM_WORLD.Get_size() != 4, reason="requires exactly four MPI ranks")
 def test_four_rank_layout_keeps_experiment_bands_in_separate_communicators() -> None:
     """The first band of each experiment must not share its old local index-zero color."""
-    params = Bunch(
-        experiments=Bunch(
-            First=Bunch(bands=Bunch(BandA=_tod_band(2))),
-            Second=Bunch(bands=Bunch(BandB=_tod_band(2))),
-        ),
-        compsep=Bunch(),
-        resources=Bunch(
-            tod=Bunch(num_threads=1),
-            compsep=Bunch(num_threads=1),
-        ),
-    )
+    params = _params({"First": {"BandA": _tod_band(2)}, "Second": {"BandB": _tod_band(2)}},
+                     compsep={})
 
     mpi_info = init_mpi(params)
     world_rank = MPI.COMM_WORLD.Get_rank()

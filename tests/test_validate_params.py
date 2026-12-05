@@ -1,12 +1,14 @@
 """Tests for the MPI-free Commander4 parameter validator."""
 
+import copy
 import sys
 
 import pytest
 import yaml
 from pixell.bunch import Bunch
 
-from commander4.parameters.parse import params_from_dict
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from commander4.standalone_tools.validate_params import (
     estimate_compsep_sht_work,
     main,
@@ -17,39 +19,10 @@ from commander4.standalone_tools.validate_params import (
 
 def _valid_params() -> dict:
     return {
-        "gibbs": {"num_iterations": 1},
-        "resources": {
-            "tod": {"num_threads": 1},
-            "compsep": {"num_threads": 1},
-        },
-        "output": {
-            "dir": "output",
-            "logging": {},
-            "profiling": False,
-            "chains": {"write": [1], "include": {}},
-        },
-        "components": {
-            "CMB": {
-                "component_class": "CMB",
-                "params": {"polarization": "I", "lmax": 10},
-            },
-        },
-        "experiments": {
-            "Example": {
-                "experiment_id": "general",
-                "filelist": "filelist.txt",
-                "bad_data_bitmask": 1,
-                "freq": 30.0,
-                "fwhm": 30.0,
-                "polarization": "I",
-                "eval_nside": 16,
-                "bands": {
-                    "Band": {
-                        "detectors": {"detector": {}},
-                    },
-                },
-            },
-        },
+        **copy.deepcopy(BASE),
+        "components": {"CMB": {"component_class": "CMB",
+                               "params": {"polarization": "I", "lmax": 10}}},
+        "experiments": {"Example": {**BAND, "bands": {"Band": {"detectors": {"detector": {}}}}}},
         "compsep": {},
     }
 
@@ -86,7 +59,7 @@ def _thread_suggestion_params(num_threads: int | list[int] = 4) -> Bunch:
 def test_valid_file_reports_task_count_and_sampling_groups(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "bands": {"Band": {"get_from": "Example"}},
+        "bands": {"Band": {"get_from": "Example", "polarization": "I"}},
         "cg_sampling_groups": {"amplitudes": {}},
     }
 
@@ -186,23 +159,6 @@ def test_unimplemented_component_class_is_rejected(tmp_path) -> None:
         validate_parameter_file(_write_params(tmp_path, params))
 
 
-@pytest.mark.parametrize(
-    ("field", "message"),
-    [
-        ("nu0", "nu_ref"),
-        ("smoothing_prior_FWHM", "Cl_prior"),
-    ],
-)
-def test_removed_component_fields_have_migration_errors(
-    tmp_path, field: str, message: str,
-) -> None:
-    params = _valid_params()
-    params["components"]["CMB"]["params"][field] = 30
-
-    with pytest.raises(ValueError, match=message):
-        validate_parameter_file(_write_params(tmp_path, params))
-
-
 def test_unused_component_parameter_is_rejected(tmp_path) -> None:
     params = _valid_params()
     params["components"]["CMB"]["params"]["unused_setting"] = 1
@@ -267,11 +223,3 @@ def test_a_file_without_work_is_rejected(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="has no TOD bands or CompSep polbands"):
         validate_parameter_file(str(tmp_path / "params.yml"))
-
-
-def test_an_old_enabled_key_names_what_to_write_instead(tmp_path) -> None:
-    params = _valid_params()
-    params["experiments"]["Example"]["bands"]["Band"]["enabled"] = False
-
-    with pytest.raises(ValueError, match=r"enabled .*no longer a parameter.*!disable"):
-        validate_parameter_file(_write_params(tmp_path, params))

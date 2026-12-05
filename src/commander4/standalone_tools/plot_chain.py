@@ -18,7 +18,7 @@ from pixell.bunch import Bunch
 
 from commander4.diagnostics import plotting
 from commander4.file_io import paths
-from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
 from commander4.sky.component import Component
 
@@ -107,7 +107,7 @@ def _decode_h5_value(value):
 
 
 def _load_params_from_chain(run_dir: str) -> Bunch | None:
-    """Load the embedded parameter file from the first readable chain file."""
+    """The run's parameters, from the first readable chain file, resolved as in a run."""
     patterns = [
         os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5"),
         os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
@@ -125,10 +125,7 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
             except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
                 LOGGER.debug("Could not read parameters from %s: %s", path, error)
                 continue
-            params = as_bunch_recursive(params_dict)
-            params.parameter_file_as_string = yaml.dump(params_dict)
-            params.parameter_file_binary_yaml = raw_yaml
-            return params
+            return params_from_dict(params_dict)
     return None
 
 

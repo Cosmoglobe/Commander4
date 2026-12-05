@@ -6,7 +6,8 @@ from collections.abc import Iterator
 
 from pixell.bunch import Bunch
 
-from commander4.parameters.parse import load_params, params_from_dict
+from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import resolve_params
 from commander4.parameters.schema import (
     compsep_enabled,
@@ -231,7 +232,7 @@ def validate_parameter_file(
     """Validate one file and return its MPI count summary and sampling groups."""
     written, where = load_params(parameter_file)
     params_dict, _ = resolve_params(written, where)
-    params = params_from_dict(params_dict)
+    params = as_bunch_recursive(params_dict)
     _validate_experiments(params)
     ntod_bands = len(enabled_tod_bands(params))
     ntask_compsep = len(enabled_compsep_polbands(params))
@@ -275,7 +276,7 @@ def main() -> int:
     print(f"MPI tasks: {task_summary}")
     print(f"Sampling groups: {', '.join(groups) if groups else 'none'}")
     written, where = load_params(args.parameter_file)
-    params = params_from_dict(resolve_params(written, where)[0])
+    params = as_bunch_recursive(resolve_params(written, where)[0])
     suggestion = suggest_compsep_thread_counts(
         params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
     )

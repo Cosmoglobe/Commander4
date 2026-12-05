@@ -193,18 +193,19 @@ compsep:
   bands:
 
     # One band that CompSep sees. `get_from: <experiment>` takes the map TOD processing made, and
-    # needs nothing more. `get_from: file` reads a map from disk, and must describe it: eval_nside,
-    # signal_map, rms_map, fwhm, freq and polarization.
+    # needs only `polarization`. `get_from: file` reads a map from disk, and must describe it:
+    # signal_map, rms_map, fwhm and freq.
     <name>:
       # An experiment name, or 'file'.
       get_from: REQUIRED
       # Which Stokes parameters CompSep uses. An IQU band takes two CompSep ranks, an I or QU band
-      # one. Not set: the experiment band's `polarization`. One of: I, QU, IQU.
-      polarization: null
-      # File bands: the resolution CompSep works at. The map is regraded to it.
+      # one. One of: I, QU, IQU.
+      polarization: REQUIRED
+      # File bands: the resolution CompSep works at. The map is regraded to it. Not set: the
+      # resolution of the map file.
       eval_nside: null
-      # The highest multipole at which components are compared with this band. Not set: the
-      # experiment band's `lmax`; 3*eval_nside - 1 for a file band.
+      # File bands: the highest multipole at which components are compared with this band. Not set:
+      # 3*nside - 1. A band from TOD processing uses the `lmax` of its experiment band.
       lmax: null
 
       signal_map:

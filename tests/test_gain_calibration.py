@@ -12,8 +12,8 @@ from pixell.bunch import Bunch
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import PixelDomain
 from commander4.data_models.scan_tod import ScanTOD
-from commander4.parameters.parse import params_from_dict
-from commander4.parameters.resolve import apply_levels
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.glitches.sampling import Glitches
 from commander4.tod.hfi_demodulation import HFIModulation
@@ -32,14 +32,13 @@ def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = Non
 
     `global_blocks` and `band_blocks` are the gain blocks of the experiment's `tod_processing` and
     of the band's own (e.g. ``{"abs_gain": {"enabled": True}}``). The band gets both as a run
-    does, through `apply_levels`.
+    does.
     """
     experiment = SimpleNamespace(experiment_name="EXP", band_name="BAND", nu=nu, nscans=0, ndet=1,
                                  band_unit_factor=1.0, iter_detector_scans=lambda: iter(()))
-    written = {"experiments": {"EXP": {
-        "tod_processing": global_blocks or {},
-        "bands": {"BAND": {"tod_processing": band_blocks or {}}}}}}
-    params = params_from_dict(apply_levels(written))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {
+        **BAND, "tod_processing": global_blocks or {},
+        "bands": {"BAND": {"tod_processing": band_blocks or {}}}}}})
     return Gain(experiment, params, params.experiments.EXP.bands.BAND,
                 SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), 1)
 
@@ -420,7 +419,7 @@ def test_the_temporal_prior_settings_default_to_c3_and_belong_to_the_temporal_te
     cfg = _gain_step({"temporal_gain": {"prior_alpha": -2.5,
                                         "prior_fknee": 1e-4}}).cfg.temporal_gain
     assert (cfg.prior_alpha, cfg.prior_fknee) == (-2.5, 1e-4)
-    with pytest.raises(ValueError, match="Unknown setting"):
+    with pytest.raises(ValueError, match="Unknown parameter.*abs_gain.prior_alpha"):
         _gain_step({"abs_gain": {"prior_alpha": -2.5}})
 
 

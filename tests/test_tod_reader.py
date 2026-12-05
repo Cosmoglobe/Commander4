@@ -18,8 +18,8 @@ from commander4.compression.huffman_encoding import (build_huffman_tree, huffman
                                                      preproc_diff)
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.file_io.experiments.base_reader import find_good_fourier_size
-from commander4.parameters.parse import params_from_dict
-from commander4.parameters.resolve import apply_levels
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from commander4.parameters.schema import enabled_tod_bands
 from simgen.writers import write_filelist, write_scan_file
 
@@ -61,11 +61,11 @@ def make_params(directory: Path, paths: list[str], det_names: list[str],
     `experiment_keys` are written on the experiment, and reach the band as in a run.
     """
     write_filelist(str(directory / "filelist.txt"), list(enumerate(paths, start=1)))
-    return params_from_dict(apply_levels({"experiments": {"Exp": {
+    return params_from_dict({**BASE, "experiments": {"Exp": {
         "experiment_id": "general", "bad_data_bitmask": 6111232, **experiment_keys,
         "bands": {"Band": {"filelist": str(directory / "filelist.txt"), "eval_nside": 1,
                            "freq": 100.0, "fwhm": 10.0, "polarization": "IQU",
-                           "detectors": {name: {} for name in det_names}}}}}}))
+                           "detectors": {name: {} for name in det_names}}}}}})
 
 
 def read(params: Bunch, comm: MPI.Comm = MPI.COMM_SELF) -> DetectorGroupTOD:
@@ -274,10 +274,9 @@ def test_auto_band_weights_count_detector_samples(tmp_path: Path) -> None:
     50-sample scan."""
     (tmp_path / "a.txt").write_text('2\n1 "a1.h5" 1 0 0 100\n2 "a2.h5" 1 0 0 300\n')
     (tmp_path / "b.txt").write_text('1\n7 "b7.h5" 1 0 0 50\n')
-    params = params_from_dict({"experiments": {"Exp": {"enabled": True, "bands": {
-        "A": {"enabled": True, "filelist": str(tmp_path / "a.txt"),
-              "detectors": {"a": {}, "b": {}}},
-        "B": {"enabled": True, "filelist": str(tmp_path / "b.txt"), "detectors": {"c": {}}},
+    params = params_from_dict({**BASE, "experiments": {"Exp": {**BAND, "bands": {
+        "A": {"filelist": str(tmp_path / "a.txt"), "detectors": {"a": {}, "b": {}}},
+        "B": {"filelist": str(tmp_path / "b.txt"), "detectors": {"c": {}}},
     }}}})
     bands = enabled_tod_bands(params)
 

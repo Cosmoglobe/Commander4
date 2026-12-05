@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from commander4.parameters.parse import load_params, params_from_dict
+from commander4.parameters.parse import load_params
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "sims"))
 
@@ -190,10 +192,10 @@ def test_numbers_with_an_exponent_are_read_as_numbers(tmp_path) -> None:
     assert all(isinstance(params_dict[key], float) for key in "abcd")
 
 
-def test_unknown_tags_and_the_old_import_line_are_rejected(tmp_path) -> None:
+def test_unknown_tags_are_rejected(tmp_path) -> None:
     (tmp_path / "sub.yml").write_text("name: sub\n", encoding="utf-8")
     cases = {
-        "old.yml": ("bands:\n  !import sub.yml\n", ValueError, r"is now '\? !include <path>'"),
+        "old.yml": ("bands:\n  !import sub.yml\n", yaml.YAMLError, "!import"),
         "scalar.yml": ("nside: !int 512\n", yaml.YAMLError, "!int"),
         "block.yml": ("bands: !band\n  freq: 30.0\n", yaml.YAMLError, "unknown tag !band"),
         "inline.yml": ("included: !include sub.yml\n", yaml.YAMLError, "!include"),
@@ -231,10 +233,11 @@ def test_load_params_rejects_missing_files_and_non_mapping_roots(tmp_path) -> No
         load_params(str(parameter_file))
 
 
-def test_params_from_dict_preserves_block_names() -> None:
-    params = params_from_dict({"experiments": {"Example": {"bands": {}}}})
+def test_params_from_dict_resolves_and_keeps_block_names() -> None:
+    params = params_from_dict({**BASE, "experiments": {"Example": {"bands": {"A": BAND}}}})
 
     assert params.experiments.Example._name == "Example"
+    assert params.experiments.Example.bands.A.tod_processing.abs_gain.mask_threshold == 0.5
 
 
 @pytest.mark.parametrize("option", ["--parameter-file", "--parameter_file"])

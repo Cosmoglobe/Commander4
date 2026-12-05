@@ -76,7 +76,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from commander4.file_io import paths
-from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import CMB, DiffuseComponent
 from commander4.units import rj_to_band_unit_factor
@@ -389,11 +389,11 @@ class ConstrainedCMB:
 
 
 def _load_params_from_chain(run_dir: str) -> Bunch | None:
-    """The parameter file the run was launched with, read back out of its chain files.
+    """The parameters the run used, read back out of its chain files.
 
-    Every chain file stores the parameter file verbatim under `metadata/parameter_file_as_string`,
-    which is what lets this tool rebuild the run's components without being told anything about
-    them. Returns None if no chain file in `run_dir` carries it.
+    Every chain file stores them under `metadata/parameter_file_as_string` (the text of
+    params_resolved.yml), which is what lets this tool rebuild the run's components without being
+    told anything about them. Returns None if no chain file in `run_dir` carries it.
     """
     patterns = [os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
                 os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5")]
@@ -408,7 +408,7 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                 continue
             if isinstance(raw_yaml, bytes):
                 raw_yaml = raw_yaml.decode("utf-8")
-            return as_bunch_recursive(yaml.safe_load(raw_yaml))
+            return params_from_dict(yaml.safe_load(raw_yaml))
     return None
 
 

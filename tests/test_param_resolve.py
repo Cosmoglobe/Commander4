@@ -21,7 +21,7 @@ def _written(experiment: dict | None = None, **bands) -> dict:
 
 def _check(written: dict) -> None:
     """Only the check against the registry, which needs no required key."""
-    check_written(written, WRITTEN, (), (), {})
+    check_written(written, WRITTEN, (), {})
 
 
 # A complete parameter file: every required key, one experiment with two bands, one component.
@@ -47,7 +47,7 @@ experiments:
 compsep:
   cg_sampling_groups: {amps: {}}
   bands:
-    A: {get_from: EXP}
+    A: {get_from: EXP, polarization: IQU}
 """
 
 
@@ -62,17 +62,9 @@ def test_an_unknown_key_is_refused_with_its_place_and_a_suggestion(tmp_path) -> 
         resolve_params(*load_params(str(tmp_path / "params.yml")))
 
 
-@pytest.mark.parametrize("written, message", [
-    ({"tod_processing": {}}, "write it under experiments.<exp>.tod_processing"),
-    (_written({"mapmaker": "bin"}), "experiments.EXP.mapmaker .*write it in tod_processing"),
-    (_written(A=_band(abs_gain={"enabled": True})), "bands.A.abs_gain .*write it in tod_proc"),
-    ({"components": {"dust": {"component_class": "ThermalDust", "params": {"nu0": 353.0}}}},
-     "params.nu0 .*renamed to 'nu_ref'"),
-])
-def test_an_old_key_is_refused_with_what_to_write_instead(written: dict, message: str) -> None:
-    with pytest.raises(ValueError, match="no longer a parameter") as err:
-        resolve_params(written, {})
-    assert err.match(message)
+def test_a_misspelled_value_gets_the_nearest_legal_one() -> None:
+    with pytest.raises(ValueError, match=r"'cg', which is not one of .*Did you mean 'CG'\?"):
+        _check(_written(A=_band(tod_processing={"mapmaker": "cg"})))
 
 
 def test_any_band_key_may_be_written_on_the_experiment() -> None:
@@ -146,16 +138,6 @@ def test_the_result_shares_no_block_with_its_input_or_between_bands() -> None:
     assert bands["B"]["tod_processing"]["abs_gain"]["enabled"] is True
 
 
-@pytest.mark.parametrize("written", [
-    _written({"enabled": False}),
-    _written(A=_band(enabled=True)),
-    {"components": {"cmb": {"enabled": True, "component_class": "CMB", "params": {}}}},
-    {"compsep": {"enabled": False}},
-])
-def test_enabled_of_an_entry_names_disable_instead(written: dict) -> None:
-    with pytest.raises(ValueError, match=r"enabled .*no longer a parameter.*!disable"):
-        resolve_params(written, {})
-
 
 # --------------------------------------------------------------------------------------
 # fill_defaults, derive, and the resolved file
@@ -177,16 +159,12 @@ def test_every_key_gets_a_value_and_where_it_came_from(tmp_path) -> None:
     assert origins[band_path + ("tod_processing", "abs_gain", "mask_threshold")] == "default"
 
 
-def test_derived_values_follow_from_other_parameters(tmp_path) -> None:
+def test_a_value_that_the_code_computes_stays_none(tmp_path) -> None:
+    """A band's lmax, when not set, is 3*eval_nside - 1; the code that uses it computes it."""
     tree, origins = _resolve(tmp_path)
 
-    bands = tree["experiments"]["EXP"]["bands"]
-    assert (bands["A"]["lmax"], bands["B"]["lmax"]) == (47, 95)  # 3*eval_nside - 1
-    assert origins[("experiments", "EXP", "bands", "A", "lmax")] == "derived: 3*eval_nside - 1"
-    # A compsep band takes these from its TOD band.
-    assert tree["compsep"]["bands"]["A"]["polarization"] == "IQU"
-    assert tree["compsep"]["bands"]["A"]["lmax"] == 47
-    assert tree["components"]["cmb"]["params"]["Cl_prior_l_apod"] == 40
+    assert tree["experiments"]["EXP"]["bands"]["A"]["lmax"] is None
+    assert origins[("experiments", "EXP", "bands", "A", "lmax")] == "default"
 
 
 def test_a_missing_required_key_is_named_with_its_explanation(tmp_path) -> None:

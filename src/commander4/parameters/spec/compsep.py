@@ -70,16 +70,16 @@ MAP_FILE = dict(
 
 COMPSEP_BAND = dict(
     _doc="One band that CompSep sees. `get_from: <experiment>` takes the map TOD processing made, "
-         "and needs nothing more. `get_from: file` reads a map from disk, and must describe it: "
-         "eval_nside, signal_map, rms_map, fwhm, freq and polarization.",
+         "and needs only `polarization`. `get_from: file` reads a map from disk, and must "
+         "describe it: signal_map, rms_map, fwhm and freq.",
     get_from=P(REQUIRED, "An experiment name, or 'file'.", type=str),
-    polarization=P(None, "Which Stokes parameters CompSep uses. An IQU band takes two CompSep "
-                   "ranks, an I or QU band one. Not set: the experiment band's `polarization`.",
-                   choices=POLARIZATIONS),
-    eval_nside=P(None, "File bands: the resolution CompSep works at. The map is regraded to it.",
-                 type=int),
-    lmax=P(None, "The highest multipole at which components are compared with this band. Not "
-           "set: the experiment band's `lmax`; 3*eval_nside - 1 for a file band.", type=int),
+    polarization=P(REQUIRED, "Which Stokes parameters CompSep uses. An IQU band takes two CompSep "
+                   "ranks, an I or QU band one.", choices=POLARIZATIONS),
+    eval_nside=P(None, "File bands: the resolution CompSep works at. The map is regraded to it. "
+                 "Not set: the resolution of the map file.", type=int),
+    lmax=P(None, "File bands: the highest multipole at which components are compared with this "
+           "band. Not set: 3*nside - 1. A band from TOD processing uses the `lmax` of its "
+           "experiment band.", type=int),
     signal_map=MAP_FILE,
     rms_map=dict(
         type=P("rms", "rms: the file holds a standard deviation per pixel. debug_uniform: no "

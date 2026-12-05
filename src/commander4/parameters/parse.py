@@ -20,9 +20,6 @@ import re
 import subprocess
 
 import yaml
-from pixell.bunch import Bunch
-
-from commander4.parameters.bunch import as_bunch_recursive
 
 # The value of a key marked `!disable` while the tree is built. It replaces an included value like
 # any other value, and every key that holds it is removed at the end (`_drop_disabled`).
@@ -57,11 +54,6 @@ def code_version() -> str:
     return f"version {importlib.metadata.version('commander4')}"
 
 
-def params_from_dict(params_dict: dict) -> Bunch:
-    """The parameter ``Bunch`` the code reads, from the resolved tree (`resolve_params`)."""
-    return as_bunch_recursive(params_dict)
-
-
 def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
                included_by: tuple[str, ...] = ()) -> dict:
     """Read one parameter file, and the files it includes, into nested dicts.
@@ -78,8 +70,6 @@ def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
         raise ValueError(f"Circular !include chain in parameter files: {chain}")
     with open(parameter_file, encoding="utf-8") as handle:
         text = handle.read()
-    if re.search(r"^\s*!import\s", text, flags=re.MULTILINE):
-        raise ValueError(f"In {parameter_file}: '!import <path>' is now '? !include <path>'")
     loader = ParamLoader(text)
     # PyYAML's errors name this file (instead of "<unicode string>"); `_build_tree` uses it too.
     loader.name = parameter_file

@@ -1,23 +1,27 @@
 """From the parameter tree as written to the complete tree the code reads.
 
-`resolve_params` does four things, in this order:
+`resolve_params` does three things, in this order:
 
   1. Check what is written against the registry (`parameters/spec/`): unknown keys, types and
      allowed values. No defaults are used yet.
   2. Apply the levels. Every band gets what is written on its experiment, and its own value wins,
      key by key through nested blocks such as `tod_processing`.
   3. Fill in the defaults, and fail for a required parameter that is missing.
-  4. Compute the defaults that follow from other parameters (`derive`).
 
 Afterwards every key of the registry is present. `origins` records, for every value, where it
-came from; `document.dump_resolved` prints it.
+came from; `document.dump_resolved` prints it. A value that follows from other parameters when it
+is not set (a default of None, such as a band's `lmax`) stays None here: the code that uses it
+computes it.
 """
 import copy
 import difflib
 import os
 
+from pixell.bunch import Bunch
+
+from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import merge
-from commander4.parameters.spec import RENAMED, RESOLVED, WRITTEN
+from commander4.parameters.spec import RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
 
 
@@ -42,8 +46,12 @@ def check_value(entry: P, value, location: str) -> None:
         expected = type(entry.default)
     for single in values:
         if entry.choices is not None and single not in entry.choices:
+            # In lower case, so that a wrong case (cg for CG) also finds its value.
+            choices = {str(choice).lower(): choice for choice in entry.choices}
+            close = difflib.get_close_matches(str(single).lower(), list(choices), n=1)
+            hint = f" Did you mean '{choices[close[0]]}'?" if close else ""
             raise ValueError(f"'{location}' is {single!r}, which is not one of "
-                             f"{list(entry.choices)}.")
+                             f"{list(entry.choices)}.{hint}")
         if expected is None or (entry.per_pol and single is None):
             continue
         allowed = expected if isinstance(expected, tuple) else (expected,)
@@ -55,29 +63,22 @@ def check_value(entry: P, value, location: str) -> None:
             raise ValueError(f"'{location}' is {single!r}, but must be of type {names}.")
 
 
-def check_written(block: dict, spec: dict, path: tuple, pattern: tuple, where: dict) -> None:
+def check_written(block: dict, spec: dict, path: tuple, where: dict) -> None:
     """Check one block of the file against its registry block.
 
     Args:
         block, spec: The block as written, and its registry block.
         path: The names leading to the block, for error messages.
-        pattern: `path` with user-chosen names replaced by "*", for the `RENAMED` table.
         where: The "file:line" of every key, from `load_params`.
     """
     known = [key for key in spec if key not in (DOC, ANY_NAME)]
     for key, value in block.items():
         location = f"{dotted(path + (key,))} ({where.get(path + (key,), 'unknown')})"
         if key in spec and key != DOC:
-            entry, key_pattern = spec[key], pattern + (key,)
+            entry = spec[key]
         elif ANY_NAME in spec:
-            entry, key_pattern = spec[ANY_NAME], pattern + ("*",)
+            entry = spec[ANY_NAME]
         else:
-            # An entry of RENAMED matches the end of the key's path.
-            key_path = dotted(pattern + (key,))
-            renamed = next((message for old, message in RENAMED.items()
-                            if key_path == old or key_path.endswith("." + old)), None)
-            if renamed is not None:
-                raise ValueError(f"'{location}' is no longer a parameter: {renamed}.")
             close = difflib.get_close_matches(str(key), known, n=1)
             hint = f" Did you mean '{close[0]}'?" if close else ""
             raise ValueError(f"Unknown parameter '{location}'.{hint} The parameters of "
@@ -92,7 +93,7 @@ def check_written(block: dict, spec: dict, path: tuple, pattern: tuple, where: d
             entry = entry.cases[block[entry.on]]
         if value is not None and not isinstance(value, dict):
             raise ValueError(f"'{location}' must be a block of parameters, not {value!r}.")
-        check_written(value or {}, entry, path + (key,), key_pattern, where)
+        check_written(value or {}, entry, path + (key,), where)
 
 
 def apply_levels(written: dict) -> dict:
@@ -154,39 +155,6 @@ def fill_defaults(block: dict, spec: dict, path: tuple, where: dict, origins: di
     return filled
 
 
-def derive(tree: dict, origins: dict) -> None:
-    """The defaults that follow from other parameters. One place holds them all."""
-    def set_derived(block: dict, key: str, value, path: tuple, how: str) -> None:
-        if block[key] is None:
-            block[key] = value
-            origins[path + (key,)] = f"derived: {how}"
-
-    for exp_name, experiment in tree["experiments"].items():
-        for band_name, band in experiment["bands"].items():
-            path = ("experiments", exp_name, "bands", band_name)
-            set_derived(band, "lmax", 3*band["eval_nside"] - 1, path, "3*eval_nside - 1")
-
-    for band_name, band in tree["compsep"]["bands"].items():
-        path = ("compsep", "bands", band_name)
-        if band["get_from"] == "file":
-            if band["eval_nside"] is not None:
-                set_derived(band, "lmax", 3*band["eval_nside"] - 1, path, "3*eval_nside - 1")
-            continue
-        # A band from TOD processing takes these from its experiment band, unless it sets them.
-        experiment = tree["experiments"].get(band["get_from"], {"bands": {}})
-        tod_band = experiment["bands"].get(band_name)
-        if tod_band is not None:
-            how = f"experiments.{band['get_from']}.bands.{band_name}"
-            for key in ("polarization", "lmax"):
-                set_derived(band, key, tod_band[key], path, how)
-
-    for comp_name, component in tree["components"].items():
-        params = component["params"]
-        if "Cl_prior_l_apod" in params:
-            set_derived(params, "Cl_prior_l_apod", params["lmax"],
-                        ("components", comp_name, "params"), "lmax")
-
-
 def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
     """The complete parameter tree, from the tree as written (`parse.load_params`).
 
@@ -197,9 +165,17 @@ def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
         The resolved tree (nested dicts, every registry key present), and `origins`, which maps
         the path of every value to where it came from.
     """
-    check_written(written, WRITTEN, (), (), where)
+    check_written(written, WRITTEN, (), where)
     tree = apply_levels(written)
     origins: dict[tuple, str] = {}
     tree = fill_defaults(tree, RESOLVED, (), where, origins)
-    derive(tree, origins)
     return tree, origins
+
+
+def params_from_dict(written: dict) -> Bunch:
+    """The parameters the code reads, from a parameter tree written as in a file.
+
+    For tests, and for tools that read the parameters stored in a chain file. A run uses
+    `resolve_params` itself, because it also writes the origins to params_resolved.yml.
+    """
+    return as_bunch_recursive(resolve_params(written, {})[0])
