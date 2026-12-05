@@ -60,14 +60,7 @@ class CompList:
         comp_list = []
         for comp_name in params.components:
             component = params.components[comp_name]
-            component_cls = getattr(sky, component.component_class, None)
-            if not isinstance(component_cls, type) or not issubclass(component_cls, Component):
-                raise ValueError(f"Unknown component_class {component.component_class!r} for "
-                                 f"component {comp_name!r}.")
-            if ("polarization" not in component.params
-                    or component.params.polarization not in SPLIT_POLS):
-                raise ValueError(f"'components.{comp_name}.params.polarization' must be "
-                                 f"one of {list(SPLIT_POLS)}.")
+            component_cls = getattr(sky, component.component_class)
             for pol in SPLIT_POLS[component.params.polarization]:
                 comp_list.append(component_cls(params, comp_name, pol))
         return cls(comp_list)

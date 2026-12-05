@@ -23,6 +23,9 @@ from numpy.typing import NDArray
 from pixell.bunch import Bunch
 
 import commander4.sky as c4comp
+from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.resolve import fill_defaults
+from commander4.parameters.spec.components import COMPONENT_PARAMS
 from simgen.config import bget
 
 logger = logging.getLogger(__name__)
@@ -46,22 +49,22 @@ def _scalar_nu_ref(comp_params: Bunch) -> float:
 def _build_c4_component(comp_cfg: Bunch, global_params: Bunch):
     """Instantiate the matching Commander4 component (used only for its ``get_sed``).
 
-    The C4 component gets the settings of the sim's ``components`` block that its class knows
-    (``cls.DEFAULTS``); the block also holds settings of the simulator itself, such as
-    ``template``. The SED parameters (beta/T/nu_ref) must be supplied by the user. A missing
-    ``polarization`` is IQU, and a missing ``lmax``, or ``lmax: "full"``, is 2.5*nside.
+    The C4 component gets the settings of the sim's ``components`` block that C4's registry knows
+    for its class, with the registry's defaults for the rest; the block also holds settings of the
+    simulator itself, such as ``template``. The SED parameters (beta/T/nu_ref) must be supplied by
+    the user. A missing ``polarization`` is IQU, and a missing ``lmax``, or ``lmax: "full"``, is
+    2.5*nside.
     """
-    cls = getattr(c4comp, comp_cfg.component_class)
-    cp = Bunch(polarization="IQU", lmax="full")
-    for key, val in comp_cfg.params.items():
-        if key in cls.DEFAULTS:
-            cp[key] = val
-    if cp.lmax == "full":
-        cp.lmax = (global_params.nside * 5) // 2
-    double_precision = bget(global_params, "double_precision", False)
-    c4_params = Bunch(components=Bunch({comp_cfg._name: Bunch(params=cp)}),
-                      compsep=Bunch(double_precision=double_precision))
-    return cls(c4_params, comp_cfg._name, "I")
+    spec = COMPONENT_PARAMS[comp_cfg.component_class]
+    cp = {"polarization": "IQU", "lmax": "full"}
+    cp.update({key: val for key, val in comp_cfg.params.items() if key in spec})
+    if cp["lmax"] == "full":
+        cp["lmax"] = (global_params.nside * 5) // 2
+    path = ("components", comp_cfg._name, "params")
+    c4_params = as_bunch_recursive({
+        "components": {comp_cfg._name: {"params": fill_defaults(cp, spec, path, {}, {})}},
+        "compsep": {"double_precision": bget(global_params, "double_precision", False)}})
+    return getattr(c4comp, comp_cfg.component_class)(c4_params, comp_cfg._name, "I")
 
 
 def _select_pol(iqu_map: NDArray, polarization: str) -> NDArray:

@@ -14,7 +14,9 @@ from pixell.bunch import Bunch
 from commander4.compsep.amplitude_sampling import AmplitudeGroup
 from commander4.compsep.spectral_sampling import MCMCGroup, sample_spectral_params
 from commander4.data_models.band_map import BandMap
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
+from param_fakes import BASE
 
 NSIDE, LMAX, NU, TRUE_BETA = 4, 8, 60.0, -3.0
 
@@ -37,15 +39,15 @@ def _make_setup(start_beta: float = TRUE_BETA, **beta_settings):
     fixed, unless a test puts the per-pixel amplitude group `amp_group` in
     `group.update_amplitude_groups`.
     """
-    sync = Bunch(enabled=True, component_class="Synchrotron",
-                 params=Bunch(lmax=LMAX, polarization="IQU", nu_ref=30.0,
-                              Cl_prior_amplitude=None, beta=TRUE_BETA))
-    params = Bunch(components=Bunch(sync=sync), compsep=Bunch(
-        double_precision=True, bands=Bunch(Band60=Bunch(enabled=True, polarization="I")),
-        per_pixel_sampling_groups=Bunch(amps=Bunch(comps=["sync"])),
-        mcmc_sampling_groups=Bunch(betas=Bunch(
-            sample=Bunch(sync=Bunch(beta=Bunch(proposal_sigma=0.1, **beta_settings))),
-            chisq_bands=["Band60"]))))
+    sync = {"component_class": "Synchrotron", "params": {
+        "lmax": LMAX, "polarization": "IQU", "nu_ref": 30.0, "beta": TRUE_BETA}}
+    params = params_from_dict({**BASE, "components": {"sync": sync}, "compsep": {
+        "double_precision": True,
+        "bands": {"Band60": {"get_from": "file", "polarization": "I"}},
+        "per_pixel_sampling_groups": {"amps": {"comps": ["sync"]}},
+        "mcmc_sampling_groups": {"betas": {
+            "sample": {"sync": {"beta": {"proposal_sigma": 0.1, **beta_settings}}},
+            "chisq_bands": ["Band60"]}}}})
     comp_list = CompList.init_from_params(params)
     comp_list[0].amps[:] = 1.0  # The I view. Real alms, so they are valid at m = 0 too.
 
@@ -120,7 +122,7 @@ def test_the_gaussian_prior_enters_the_decision(proposal: float, accepted: bool)
     uniform draw of 0.5 accepts a step above log(0.5) = -0.693."""
     mpi_info, params, group, amp_group, band_map, comp_list = _make_setup(
         prior_mean=TRUE_BETA, prior_rms=0.1)
-    group.cfg.chisq_bands = []
+    group.chisq_bands = []
 
     stats = sample_spectral_params(mpi_info, group, band_map, comp_list,
                                    _fixed_rng([proposal]))

@@ -19,7 +19,7 @@ import numpy as np
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import TODBandConfig, resolve_param
+from commander4.parameters.schema import TODBandConfig
 from commander4.simulations.inplace_litebird_sim import replace_tod_with_sim
 from commander4.file_io.experiments.base_reader import TODReader
 from commander4.file_io.experiments.akari import AkariReader
@@ -87,7 +87,7 @@ def split_by_sky_position(vectors: NDArray, weights: NDArray, nparts: int) -> ND
     return rank
 
 
-def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[list[str]]:
+def select_scans(my_band: Bunch) -> list[list[str]]:
     """The filelist rows of the scans one band reads, sorted by scan ID.
 
     Keeps the scans with IDs from ``scan_id_start`` (included) to ``scan_id_stop`` (excluded), and
@@ -101,11 +101,7 @@ def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[li
         add a sixth, the scan's ntod.
     """
     band_name = my_band._name
-    scopes = (f"experiments.{my_experiment._name}.bands.{band_name}",)
-    scan_id_start = resolve_param(params, "scan_id_start", scopes, default=None,
-                                  legal_types=(int, type(None)))
-    scan_id_stop = resolve_param(params, "scan_id_stop", scopes, default=None,
-                                 legal_types=(int, type(None)))
+    scan_id_start, scan_id_stop = my_band.scan_id_start, my_band.scan_id_stop
     with open(my_band.filelist) as infile:
         infile.readline()  # The first line holds the number of scans.
         rows = [line.split() for line in infile if line.strip()]
@@ -114,7 +110,7 @@ def select_scans(params: Bunch, my_experiment: Bunch, my_band: Bunch) -> list[li
                 if (scan_id_start is None or int(columns[0]) >= scan_id_start)
                 and (scan_id_stop is None or int(columns[0]) < scan_id_stop)]
     bad_scan_ids = set()
-    if getattr(my_band, "bad_PIDs_path", None) is not None:
+    if my_band.bad_PIDs_path is not None:
         bad_scan_ids = {int(scan_id) for scan_id in np.load(my_band.bad_PIDs_path)}
     # Commander3's newer converters write ntod 0 for a scan without data in its file, such as the
     # HFI converter's placeholder scans.
@@ -143,7 +139,7 @@ def tod_band_weights(params: Bunch, tod_bands: Sequence[TODBandConfig]) -> list[
     ntods, ndets = [], []
     for band in tod_bands:
         experiment = params.experiments[band.experiment_name]
-        rows = select_scans(params, experiment, experiment.bands[band.band_name])
+        rows = select_scans(experiment.bands[band.band_name])
         # Rows of Commander3's older, 5-column filelists have no ntod.
         ntods.append([float(columns[5]) if len(columns) > 5 else 0.0 for columns in rows])
         ndets.append(len(experiment.bands[band.band_name].detectors))
@@ -190,7 +186,7 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
     scans: list[tuple[int, str]] = []
     scans_per_rank = None
     if rank == 0:
-        selected = select_scans(params, my_experiment, my_band)
+        selected = select_scans(my_band)
         scans = [(int(columns[0]), columns[1].strip('"')) for columns in selected]
         # Commander3's newer converters write ntod as the 6th column, and theta and phi (the
         # pointing-plane normal) as 0 for a scan without one. The theta and phi of older, 5-column

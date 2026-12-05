@@ -146,7 +146,7 @@ def _match_band_info(
     params: Bunch | None,
 ) -> tuple[str | None, str | None, Bunch | None]:
     """Match a band-chain file name to its embedded experiment parameters."""
-    if params is None or "experiments" not in params:
+    if params is None:
         return None, None, None
     for exp_name in params.experiments:
         experiment = params.experiments[exp_name]

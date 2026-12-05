@@ -25,9 +25,6 @@ SUBDIRS = (LOGS, CHAINS_BANDS, CHAINS_COMPSEP, PLOTS)
 
 def resolve_output_dir(output_params) -> str:
     """The run's output directory, given the ``output`` parameter block."""
-    if "dir" not in output_params:
-        raise ValueError("'output.dir' is required: the single directory a run writes all of its "
-                         "output to.")
     return str(output_params.dir)
 
 

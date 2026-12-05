@@ -417,8 +417,6 @@ def _band_frequencies(params: Bunch) -> dict[str, float]:
     freqs: dict[str, float] = {}
     for experiment_name in params.experiments:
         experiment = params.experiments[experiment_name]
-        if "bands" not in experiment:
-            continue
         for band_name in experiment.bands:
             freqs[band_name] = float(experiment.bands[band_name].freq)
     return freqs

@@ -7,7 +7,7 @@ import logging
 import pysm3.units as pysm3_u
 from pixell.bunch import Bunch
 
-from commander4.parameters.schema import resolve_param, resolve_band_lmax
+from commander4.parameters.schema import band_lmax
 from commander4.data_models.band_map import BandMap
 
 logger = logging.getLogger(__name__)
@@ -20,19 +20,15 @@ def _get_map_info(band: Bunch, maptype: str):
         raise ValueError(f"Unknown maptype {maptype}.")
 
     map_key = f"{maptype}_map"
-    if map_key not in band:
-        raise ValueError(f"Band {band._name} must specify {map_key}.")
-
     map_config = band[map_key]
-    map_data_type = map_config.type if "type" in map_config else maptype
-    if (getattr(map_config, "path", None) is None
-            and not (maptype == "rms" and map_data_type != "rms")):
+    # Only the rms map has a type; "debug_uniform" reads no file.
+    map_data_type = map_config.type if maptype == "rms" else maptype
+    if map_config.path is None and map_data_type != "debug_uniform":
         raise ValueError(f"Band {band._name} must specify a path for {map_key}.")
-    if getattr(map_config, "dataset_names", None) is None or len(map_config.dataset_names) != 3:
+    if map_config.dataset_names is None or len(map_config.dataset_names) != 3:
         raise ValueError(f"Band {band._name} must specify exactly three dataset_names for "\
                          f"{map_key}, even if all three do not exist (use None or '').")
-    filename = map_config.path if "path" in map_config else None
-    return filename, map_config.dataset_names, map_data_type
+    return map_config.path, map_config.dataset_names, map_data_type
 
 
 def retrieve_map_from_fits_file(band: Bunch, pol: str, maptype: str):
@@ -48,7 +44,7 @@ def retrieve_map_from_fits_file(band: Bunch, pol: str, maptype: str):
         data = hdul[1].data[dataset_name].flatten().astype(np.float32, copy=False)
 
         ### FIND UNITS ###
-        units_param = band.units if "units" in band else None
+        units_param = band.units
         column_idx = hdul[1].data.columns.names.index(dataset_name)
         units_file = hdul[1].data.columns.units[column_idx]
         if isinstance(units_param, str):
@@ -72,9 +68,7 @@ def retrieve_map_from_fits_file(band: Bunch, pol: str, maptype: str):
 
         ### FIND ORDERING ###
         ordering_file = hdul[1].header.get("ORDERING")
-        ordering_param = band.ordering.upper() if getattr(band, "ordering", None) else None
-        if ordering_param == "NESTED":
-            ordering_param = "NEST"
+        ordering_param = band.ordering
         if ordering_file == "NESTED":
             ordering_file = "NEST"
         if ordering_file is not None:
@@ -137,7 +131,7 @@ def read_data_map_from_file(my_band: Bunch, pols: str, params: Bunch) -> BandMap
         else:
             raise ValueError(f"Unrecognized rms map type {rms_map_type} for band {my_band._name}.")
 
-        if getattr(my_band, "add_signal_fraction_to_rms", 0.0):  # Not set, or 0: nothing to add.
+        if my_band.add_signal_fraction_to_rms > 0:
             map_rms = np.sqrt(map_rms**2 \
                               + (my_band.add_signal_fraction_to_rms*np.nanmean(np.abs(map_sky)))**2)
         # TODO: Figure out how to read covariance maps as opposed to RMS maps.
@@ -156,7 +150,7 @@ def read_data_map_from_file(my_band: Bunch, pols: str, params: Bunch) -> BandMap
             raise ValueError(f"Map for band {my_band._name} has invalid HEALPix pixel count "
                              f"{map_sky.size}.") from error
 
-        if getattr(my_band, "eval_nside", None) is not None and nside != my_band.eval_nside:
+        if my_band.eval_nside is not None and nside != my_band.eval_nside:
             logger.info(f"Converting map {my_band._name} from nside {nside} to "\
                         f"{my_band.eval_nside}.")
             # Merged pixels are combined in their inverse-variance-weighted mean, whose inverse
@@ -174,12 +168,10 @@ def read_data_map_from_file(my_band: Bunch, pols: str, params: Bunch) -> BandMap
         maps_sky.append(map_sky)
         maps_inv_var.append(map_inv_var)
 
-    lmax = resolve_band_lmax(params, my_band._name, None, nside)
     band_map = BandMap(np.array(maps_sky), np.array(maps_inv_var), my_band.freq, my_band.fwhm,
-                       nside, lmax=lmax)
+                       nside, lmax=band_lmax(my_band, nside))
     # Smooth to the common analysis resolution on read; 0 leaves the band at its native beam.
-    common_res_fwhm = float(resolve_param(params, "common_res_fwhm", ("compsep",), default=0.0))
-    if common_res_fwhm:
-        band_map.smooth_to_resolution(common_res_fwhm)
+    if params.compsep.common_res_fwhm:
+        band_map.smooth_to_resolution(params.compsep.common_res_fwhm)
 
     return band_map

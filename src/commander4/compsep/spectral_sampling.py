@@ -14,7 +14,7 @@ from pixell.bunch import Bunch
 from commander4.compsep.amplitude_sampling import AmplitudeGroup, sample_amplitudes
 from commander4.data_models.band_map import BandMap
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import names_or_all, read_settings
+from commander4.parameters.schema import names_or_all
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 
@@ -25,24 +25,10 @@ logger = logging.getLogger(__name__)
 class MCMCGroup:
     """One MCMC sampling group of the parameter file, set up for this CompSep rank."""
     name: str
-    cfg: Bunch                             # The group's block of the parameter file, with defaults
-                                           # and "all" replaced by the names.
+    cfg: Bunch                             # The group's block of the parameters.
+    chisq_bands: list[str]                 # The bands of the chi-squared, "all" made into names.
     chisq_pixels: NDArray[np.bool_] | slice  # The pixels of this rank's band in the chi-squared.
     update_amplitude_groups: list[AmplitudeGroup]  # The amplitude groups it re-solves when sampled.
-
-    # The settings of a group in `compsep.mcmc_sampling_groups`.
-    DEFAULTS = {"sample": None,                   # Component -> parameter -> settings. Required.
-                "update_amplitude_groups": [],    # Amplitude groups re-solved at each step.
-                "numstep": 1,                     # Metropolis steps per Gibbs iteration.
-                "chisq_bands": None,              # Bands of the chi-squared; None/"all" -> all.
-                "chisq_mask": None}               # Mask file of the chi-squared; None = no mask.
-    # The parameters of one component in `sample`. Only beta can be sampled yet.
-    COMP_DEFAULTS = {"beta": None}
-    # The settings of one sampled parameter.
-    PARAM_DEFAULTS = {"proposal_sigma": None,     # Step length of the proposal. Required.
-                      "bounds": None,             # Hard bounds [lowest, highest]; None = none.
-                      "prior_mean": None,         # Mean and rms of a Gaussian prior; None = no
-                      "prior_rms": None}          # prior. Set both or neither.
 
     @classmethod
     def init_from_params(cls, params: Bunch, name: str, amplitude_groups: list[AmplitudeGroup],
@@ -55,29 +41,17 @@ class MCMCGroup:
         `chisq_pixels` keeps every pixel.
         """
         section = f"mcmc_sampling_groups.{name}"
-        cfg = read_settings(params, name, ("compsep.mcmc_sampling_groups",), cls.DEFAULTS)
-        # `sample` with the defaults filled in. A new dict, so the parameter file is left as it is.
-        if not cfg.sample:
+        cfg = params.compsep.mcmc_sampling_groups[name]
+        if len(cfg.sample) == 0:
             raise ValueError(f"'{section}.sample' must name the components to sample.")
-        sample = {}
-        for comp_name in names_or_all(list(cfg.sample), list(params.components),
-                                      f"{section}.sample"):
-            location = f"{section}.sample.{comp_name}"
-            sample[comp_name] = read_settings(params, comp_name, (f"compsep.{section}.sample",),
-                                              cls.COMP_DEFAULTS)
-            if sample[comp_name].beta is None:
-                raise ValueError(f"'{location}' must name a parameter to sample: 'beta'.")
-            settings = read_settings(params, "beta", (f"compsep.{location}",), cls.PARAM_DEFAULTS)
-            if settings.proposal_sigma is None:
-                raise ValueError(f"'{location}.beta.proposal_sigma' must be set.")
+        names_or_all(list(cfg.sample), list(params.components), f"{section}.sample")
+        for comp_name, settings in cfg.sample.items():
             # A prior with only one of its two numbers would be left out without a message.
-            if (settings.prior_mean is None) != (settings.prior_rms is None):
-                raise ValueError(f"'{location}.beta' must set both 'prior_mean' and 'prior_rms', "
-                                 "or neither.")
-            sample[comp_name].beta = settings
-        cfg.sample = sample
-        cfg.chisq_bands = names_or_all(cfg.chisq_bands, list(params.compsep.bands),
-                                       f"{section}.chisq_bands")
+            if (settings.beta.prior_mean is None) != (settings.beta.prior_rms is None):
+                raise ValueError(f"'{section}.sample.{comp_name}.beta' must set both 'prior_mean' "
+                                 "and 'prior_rms', or neither.")
+        chisq_bands = names_or_all(cfg.chisq_bands, list(params.compsep.bands),
+                                   f"{section}.chisq_bands")
         groups_by_name = {group.name: group for group in amplitude_groups}
         unknown = sorted(set(cfg.update_amplitude_groups) - set(groups_by_name))
         if unknown:
@@ -93,7 +67,7 @@ class MCMCGroup:
             if band.get_from != "file":
                 band = params.experiments[band.get_from].bands[mpi_info.compsep.band_name]
             chisq_pixels = _read_chisq_mask(mpi_info.compsep.comm, cfg.chisq_mask, band.eval_nside)
-        return cls(name=name, cfg=cfg, chisq_pixels=chisq_pixels,
+        return cls(name=name, cfg=cfg, chisq_bands=chisq_bands, chisq_pixels=chisq_pixels,
                    update_amplitude_groups=update_amplitude_groups)
 
 
@@ -120,12 +94,12 @@ def group_chisq(mpi_info: MPIInfo, group: MCMCGroup, band_map: BandMap,
                 comp_list: CompList) -> float:
     """The chi-squared that an MCMC group judges a proposal by. Every CompSep rank must call it.
 
-    The sum of ((data - model)/sigma)^2 over the bands in `group.cfg.chisq_bands` and the pixels in
+    The sum of ((data - model)/sigma)^2 over the bands in `group.chisq_bands` and the pixels in
     `group.chisq_pixels`. The model is the sky of all components, also those the group does not
     sample.
     """
     chisq = 0.0
-    if mpi_info.compsep.band_name in group.cfg.chisq_bands:
+    if mpi_info.compsep.band_name in group.chisq_bands:
         model_sky = comp_list.get_sky_at_band(band_map)
         pixels = group.chisq_pixels
         residual = band_map.map_sky[:, pixels] - model_sky[:, pixels]

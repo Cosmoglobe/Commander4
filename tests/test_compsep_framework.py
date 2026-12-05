@@ -19,57 +19,37 @@ from commander4.data_models.band_map import BandMap
 from commander4.math_utils.alm import _dot_complex_alm_1D_arrays
 from commander4.sky.comp_list import CompList
 from commander4.compsep.perpix_solver import solve_compsep_perpix
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 
 
-def _make_compsep(ntask_compsep_qu: int = 1, ntask_compsep_i: int = 1) -> Bunch:
-    """The `compsep` block components read: its nside and float precision."""
-    return Bunch(nside=2, double_precision=False)
+def _make_component_cfg(polarization: str = "IQU", lmax: int = 2, **params) -> dict:
+    """A CMB component block without a prior; `params` adds settings."""
+    return {"component_class": "CMB",
+            "params": {"lmax": lmax, "polarization": polarization, **params}}
 
 
-def _make_component_cfg(polarization: str = "IQU", lmax: int = 2) -> Bunch:
-    return Bunch(
-        component_class="CMB",
-        params=Bunch(
-            lmax=lmax,
-            polarization=polarization,
-            Cl_prior_amplitude=None,  # no prior
-        ),
-    )
+def _params(components: dict, compsep: dict | None = None, **blocks) -> Bunch:
+    """The resolved parameters with these components, `compsep` block and other blocks."""
+    return params_from_dict({**BASE, "components": components, "compsep": compsep or {},
+                             **blocks})
 
 
-def _make_comp_list(polarization: str = "IQU", ntask_compsep_qu: int = 1,
-                    lmax: int = 2) -> CompList:
-    cmb = _make_component_cfg(polarization, lmax)
-    return CompList.init_from_params(Bunch(components=Bunch(cmb=cmb),
-                                           compsep=_make_compsep(ntask_compsep_qu)))
+def _make_comp_list(polarization: str = "IQU", lmax: int = 2) -> CompList:
+    return CompList.init_from_params(_params({"cmb": _make_component_cfg(polarization, lmax)}))
 
 
 def _make_multi_comp_list() -> CompList:
-    cmb = _make_component_cfg("IQU")
-    dust = Bunch(
-        component_class="CMB",
-        params=Bunch(
-            lmax=2,
-            polarization="IQU",
-            Cl_prior_amplitude=None,  # no prior
-        ),
-    )
-    ff = Bunch(
-        component_class="CMB",
-        params=Bunch(
-            lmax=2,
-            polarization="I",
-            Cl_prior_amplitude=None,  # no prior
-        ),
-    )
-    components = Bunch(
-        {
-            "CMB": cmb,
-            "ThermalDust": dust,
-            "FreeFree": ff,
-        }
-    )
-    return CompList.init_from_params(Bunch(components=components, compsep=_make_compsep()))
+    """Three CMB-class components, named CMB, ThermalDust (IQU) and FreeFree (I)."""
+    return CompList.init_from_params(_params({"CMB": _make_component_cfg("IQU"),
+                                              "ThermalDust": _make_component_cfg("IQU"),
+                                              "FreeFree": _make_component_cfg("I")}))
+
+
+def _chisq_params(nside_chisq: int) -> Bunch:
+    """The resolved parameters with the chi-squared map in the chain, at `nside_chisq`."""
+    return params_from_dict({**BASE, "output": {**BASE["output"], "chains": {
+        "nside_chisq": nside_chisq, "include": {"chisq_map": True}}}})
 
 
 def test_joined_comp_list_realizes_iqu_components() -> None:
@@ -87,8 +67,7 @@ def test_iteration_chisq_uses_all_observed_map_samples(nside_chisq: int) -> None
     band_map = BandMap(map_sky, map_inv_var, nu=30.0, fwhm_arcmin=60.0, nside=1)
     mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, rank=0,
                                    band_name="Planck30GHz", pol="I"))
-    params = Bunch(output=Bunch(chains=Bunch(nside_chisq=nside_chisq,
-                                             include=Bunch(chisq_map=True))))
+    params = _chisq_params(nside_chisq)
 
     fit_tree, _ = collect_fit_diagnostics(mpi_info, params, band_map, CompList([]))  # A zero sky.
 
@@ -109,7 +88,7 @@ def test_compsep_summary_includes_final_chisq_and_z(monkeypatch, caplog) -> None
     mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, rank=0,
                                    band_name="Planck30GHz", pol="I"))
     # With no sampling groups the sky stays zero, and its fit is the final fit.
-    params = Bunch(output=Bunch(chains=Bunch(nside_chisq=1, include=Bunch(chisq_map=True))))
+    params = _chisq_params(1)
     monkeypatch.setattr(
         "commander4.compsep.processing.write_compsep_chain_to_file", lambda *args: None)
 
@@ -124,87 +103,79 @@ def test_compsep_summary_includes_final_chisq_and_z(monkeypatch, caplog) -> None
     assert f"z={z_chisq:.3f}" in caplog.text
 
 
-def _make_group_params(**sampling_group_sections) -> Bunch:
-    """A parameter file with three components, one IQU band, and the given sampling groups."""
-    components = Bunch({name: Bunch(component_class="CMB", params=Bunch(polarization="IQU"))
-                        for name in ("CMB", "ThermalDust", "FreeFree")})
-    bands = Bunch({"Planck30GHz": Bunch(polarization="IQU")})
-    return Bunch(components=components, compsep=Bunch(bands=bands, **sampling_group_sections))
+def _make_group_params(band_polarization: str = "IQU", **sampling_group_sections) -> Bunch:
+    """The resolved parameters with three components, one band read from file, and the given
+    sampling groups."""
+    components = {name: _make_component_cfg("IQU")
+                  for name in ("CMB", "ThermalDust", "FreeFree")}
+    bands = {"Planck30GHz": {"get_from": "file", "polarization": band_polarization}}
+    return _params(components, {"bands": bands, **sampling_group_sections})
 
 
-def _dust_sample_block() -> Bunch:
+def _dust_sample_block() -> dict:
     """The smallest `sample` block of an MCMC group: one component's beta, with a step length."""
-    return Bunch(ThermalDust=Bunch(beta=Bunch(proposal_sigma=0.01)))
+    return {"ThermalDust": {"beta": {"proposal_sigma": 0.01}}}
 
 
 def test_sampling_group_gets_defaults_and_all_names() -> None:
-    params = _make_group_params(cg_sampling_groups=Bunch(
-        all=Bunch(comps="all", bands="all"), missing=Bunch()))
+    params = _make_group_params(cg_sampling_groups={
+        "all": {"comps": "all", "bands": "all"}, "missing": {}})
     groups, _ = read_sampling_groups(params)
 
     # "all" and a setting that is left out both select everything.
     assert [group.name for group in groups] == ["all", "missing"]
     for group in groups:
         assert group.solver == "CG"
-        assert group.cfg.comps == ["CMB", "ThermalDust", "FreeFree"]
-        assert group.cfg.bands == ["Planck30GHz"]
+        assert group.comps == ["CMB", "ThermalDust", "FreeFree"]
+        assert group.bands == ["Planck30GHz"]
         assert group.cfg.max_iter == 200 and group.cfg.optimize is False
 
 
 def test_sampling_group_names_components_and_bands() -> None:
-    params = _make_group_params(cg_sampling_groups=Bunch(
-        selected=Bunch(comps=["CMB"], bands=["Planck30GHz"])))
+    params = _make_group_params(cg_sampling_groups={
+        "selected": {"comps": ["CMB"], "bands": ["Planck30GHz"]}})
     groups, _ = read_sampling_groups(params)
 
-    assert groups[0].cfg.comps == ["CMB"]
-    assert groups[0].cfg.bands == ["Planck30GHz"]
+    assert groups[0].comps == ["CMB"]
+    assert groups[0].bands == ["Planck30GHz"]
     # A group names a whole band, not one polarization view of it.
     with pytest.raises(ValueError, match="selected.bands' names unknown"):
-        read_sampling_groups(_make_group_params(cg_sampling_groups=Bunch(
-            selected=Bunch(comps=["CMB"], bands=["Planck30GHz_QU"]))))
+        read_sampling_groups(_make_group_params(cg_sampling_groups={
+            "selected": {"comps": ["CMB"], "bands": ["Planck30GHz_QU"]}}))
 
 
 def test_sampling_group_with_an_unknown_name_is_rejected() -> None:
     with pytest.raises(ValueError, match="g.comps' names unknown"):
         read_sampling_groups(_make_group_params(
-            cg_sampling_groups=Bunch(g=Bunch(comps=["DoesNotExist"]))))
+            cg_sampling_groups={"g": {"comps": ["DoesNotExist"]}}))
     with pytest.raises(ValueError, match="g.bands' names unknown"):
         read_sampling_groups(_make_group_params(
-            per_pixel_sampling_groups=Bunch(g=Bunch(bands=["NoSuchBand"]))))
+            per_pixel_sampling_groups={"g": {"bands": ["NoSuchBand"]}}))
     with pytest.raises(ValueError, match="g.chisq_bands' names unknown"):
         read_sampling_groups(_make_group_params(
-            mcmc_sampling_groups=Bunch(g=Bunch(sample=_dust_sample_block(),
-                                               chisq_bands=["NoSuchBand"]))))
+            mcmc_sampling_groups={"g": {"sample": _dust_sample_block(),
+                                        "chisq_bands": ["NoSuchBand"]}}))
     with pytest.raises(ValueError, match="g.sample' names unknown"):
-        read_sampling_groups(_make_group_params(mcmc_sampling_groups=Bunch(
-            g=Bunch(sample=Bunch(NoSuchComp=Bunch(beta=Bunch(proposal_sigma=0.01)))))))
+        read_sampling_groups(_make_group_params(mcmc_sampling_groups={
+            "g": {"sample": {"NoSuchComp": {"beta": {"proposal_sigma": 0.01}}}}}))
     with pytest.raises(ValueError, match="must be a list of names"):
-        read_sampling_groups(_make_group_params(cg_sampling_groups=Bunch(g=Bunch(comps="CMB"))))
+        read_sampling_groups(_make_group_params(cg_sampling_groups={"g": {"comps": "CMB"}}))
 
 
 def test_a_group_written_empty_gets_the_defaults() -> None:
     """A group with all defaults is written as `name:` with nothing below, which YAML reads as
     None."""
-    group = read_sampling_groups(_make_group_params(cg_sampling_groups=Bunch(empty=None)))[0][0]
+    group = read_sampling_groups(_make_group_params(cg_sampling_groups={"empty": None}))[0][0]
     assert (group.name, group.cfg.max_iter) == ("empty", 200)
-    assert group.cfg.comps == ["CMB", "ThermalDust", "FreeFree"]
+    assert group.comps == ["CMB", "ThermalDust", "FreeFree"]
 
 
 def _make_spectral_comp_list() -> CompList:
-    sync = Bunch(
-        component_class="Synchrotron",
-        params=Bunch(
-            lmax=2, polarization="IQU", 
-            Cl_prior_amplitude=None, beta=-3.1, nu_ref=30.0),
-    )
-    dust = Bunch(
-        component_class="ThermalDust",
-        params=Bunch(
-            lmax=2, polarization="IQU", 
-            Cl_prior_amplitude=None, beta=1.56, T=20.0, nu_ref=545.0),
-    )
-    return CompList.init_from_params(Bunch(
-        components=Bunch(Synchrotron=sync, ThermalDust=dust), compsep=_make_compsep()))
+    sync = {"component_class": "Synchrotron", "params": {
+        "lmax": 2, "polarization": "IQU", "beta": -3.1, "nu_ref": 30.0}}
+    dust = {"component_class": "ThermalDust", "params": {
+        "lmax": 2, "polarization": "IQU", "beta": 1.56, "T": 20.0, "nu_ref": 545.0}}
+    return CompList.init_from_params(_params({"Synchrotron": sync, "ThermalDust": dust}))
 
 
 def test_gibbs_chains_have_independent_component_state() -> None:
@@ -232,21 +203,17 @@ def test_gibbs_chains_have_independent_component_state() -> None:
 
 def test_sampling_groups_reject_settings_of_other_methods() -> None:
     with pytest.raises(ValueError, match="sample_class"):
-        read_sampling_groups(_make_group_params(
-            cg_sampling_groups=Bunch(cg=Bunch(sample_class="amplitude_sampler_CG"))))
+        _make_group_params(cg_sampling_groups={"cg": {"sample_class": "amplitude_sampler_CG"}})
     with pytest.raises(ValueError, match="max_iter"):
-        read_sampling_groups(_make_group_params(
-            per_pixel_sampling_groups=Bunch(pixels=Bunch(max_iter=10))))
+        _make_group_params(per_pixel_sampling_groups={"pixels": {"max_iter": 10}})
     with pytest.raises(ValueError, match="parameters"):
-        read_sampling_groups(_make_group_params(
-            mcmc_sampling_groups=Bunch(mcmc=Bunch(parameters="gain"))))
-    with pytest.raises(ValueError, match="must be a int"):
-        read_sampling_groups(_make_group_params(
-            cg_sampling_groups=Bunch(cg=Bunch(max_iter=2.5))))
+        _make_group_params(mcmc_sampling_groups={"mcmc": {"parameters": "gain"}})
+    with pytest.raises(ValueError, match="must be of type int"):
+        _make_group_params(cg_sampling_groups={"cg": {"max_iter": 2.5}})
 
 
 def test_a_per_pixel_group_with_point_sources_is_rejected_at_start_up() -> None:
-    params = _make_group_params(per_pixel_sampling_groups=Bunch(pixels=Bunch()))
+    params = _make_group_params(per_pixel_sampling_groups={"pixels": {}})
     params.components.FreeFree.component_class = "RadioSources"
     with pytest.raises(ValueError, match="'FreeFree', a RadioSources"):
         read_sampling_groups(params)
@@ -266,8 +233,8 @@ def test_unimplemented_component_classes_are_rejected_during_construction() -> N
 
 
 def test_cg_and_per_pixel_groups_are_mutually_exclusive() -> None:
-    params = _make_group_params(cg_sampling_groups=Bunch(cg=Bunch()),
-                                per_pixel_sampling_groups=Bunch(pixels=Bunch()))
+    params = _make_group_params(cg_sampling_groups={"cg": {}},
+                                per_pixel_sampling_groups={"pixels": {}})
     with pytest.raises(ValueError, match="mutually exclusive"):
         read_sampling_groups(params)
 
@@ -285,16 +252,16 @@ def test_per_pixel_solver_stores_the_solution_in_the_precision_of_the_components
 
 
 def test_mcmc_group_must_name_existing_amplitude_groups() -> None:
-    amplitudes = Bunch(amps=Bunch(comps=["CMB"]))
+    amplitudes = {"amps": {"comps": ["CMB"]}}
     amplitude_groups, mcmc_groups = read_sampling_groups(_make_group_params(
-        cg_sampling_groups=amplitudes, mcmc_sampling_groups=Bunch(
-            mcmc=Bunch(sample=_dust_sample_block(), update_amplitude_groups=["amps"]))))
+        cg_sampling_groups=amplitudes, mcmc_sampling_groups={
+            "mcmc": {"sample": _dust_sample_block(), "update_amplitude_groups": ["amps"]}}))
     assert mcmc_groups[0].update_amplitude_groups == amplitude_groups
 
     with pytest.raises(ValueError, match="unknown amplitude group"):
         read_sampling_groups(_make_group_params(
-            cg_sampling_groups=amplitudes, mcmc_sampling_groups=Bunch(
-                mcmc=Bunch(sample=_dust_sample_block(), update_amplitude_groups=["missing"]))))
+            cg_sampling_groups=amplitudes, mcmc_sampling_groups={
+                "mcmc": {"sample": _dust_sample_block(), "update_amplitude_groups": ["missing"]}}))
 
 
 def test_an_amplitude_group_is_solved_against_the_band_minus_the_fixed_components() -> None:
@@ -317,11 +284,9 @@ def test_an_amplitude_group_is_solved_against_the_band_minus_the_fixed_component
     cmb.amps[:] = 0.0
 
     # One intensity band on one rank, so that rank solves the group alone.
-    params = _make_group_params(cg_sampling_groups=Bunch(cmb=Bunch(
-        comps=["CMB"], optimize=True, max_iter=100, err_tol=1.0e-10,
-        preconditioner="NoPreconditioner")))
-    params.compsep.bands.Planck30GHz.polarization = "I"
-    params.compsep.double_precision = False
+    params = _make_group_params("I", cg_sampling_groups={"cmb": {
+        "comps": ["CMB"], "optimize": True, "max_iter": 100, "err_tol": 1.0e-10,
+        "preconditioner": "NoPreconditioner"}})
     mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, pol_comm=MPI.COMM_SELF, rank=0,
                                    num_threads=1, band_name="Planck30GHz", pol="I"))
     group = AmplitudeGroup.init_from_params(params, "cg_sampling_groups", "cmb", mpi_info)
@@ -409,9 +374,9 @@ def test_band2comp_is_the_transpose_of_comp2band(band_lmax: int, sed_per_pixel: 
 
 
 def test_mcmc_group_reads_its_sample_block() -> None:
-    params = _make_group_params(mcmc_sampling_groups=Bunch(mcmc=Bunch(sample=Bunch(
-        FreeFree=Bunch(beta=Bunch(proposal_sigma=0.02, bounds=[-4.0, -2.0])),
-        ThermalDust=Bunch(beta=Bunch(proposal_sigma=0.01, prior_mean=1.5, prior_rms=0.1))))))
+    params = _make_group_params(mcmc_sampling_groups={"mcmc": {"sample": {
+        "FreeFree": {"beta": {"proposal_sigma": 0.02, "bounds": [-4.0, -2.0]}},
+        "ThermalDust": {"beta": {"proposal_sigma": 0.01, "prior_mean": 1.5, "prior_rms": 0.1}}}}})
     sample = read_sampling_groups(params)[1][0].cfg.sample
 
     # The components are stepped in the order of the block, not in the order of the components.
@@ -422,22 +387,19 @@ def test_mcmc_group_reads_its_sample_block() -> None:
             free_free.prior_rms) == (0.02, [-4.0, -2.0], None, None)
     assert (dust.proposal_sigma, dust.bounds, dust.prior_mean, dust.prior_rms) \
         == (0.01, None, 1.5, 0.1)
-    # The defaults go into the group's copy, not into the parameter file.
-    assert "prior_mean" not in params.compsep.mcmc_sampling_groups.mcmc.sample.FreeFree.beta
 
 
 @pytest.mark.parametrize("dust, message", [
     (None, "sample' must name the components"),                        # No `sample` block.
-    (Bunch(), "must name a parameter to sample"),                       # Dust, but no parameter.
-    (Bunch(T=Bunch(proposal_sigma=0.01)), "Unknown setting"),           # Only beta can be sampled.
-    (Bunch(beta=Bunch(bounds=[1.0, 2.0])), "proposal_sigma' must be set"),
-    (Bunch(beta=Bunch(proposal_sigma=0.01, prior=1.5)), "Unknown setting"),
-    (Bunch(beta=Bunch(proposal_sigma=0.01, prior_mean=1.5)), "both 'prior_mean' and"),
+    ({}, "proposal_sigma' is required"),                                # Dust, but no step length.
+    ({"T": {"proposal_sigma": 0.01}}, "Unknown parameter"),             # Only beta can be sampled.
+    ({"beta": {"proposal_sigma": 0.01, "prior": 1.5}}, "Unknown parameter"),
+    ({"beta": {"proposal_sigma": 0.01, "prior_mean": 1.5}}, "both 'prior_mean' and"),
 ])
 def test_mcmc_group_with_a_wrong_sample_block_fails_at_startup(dust, message) -> None:
-    group = Bunch() if dust is None else Bunch(sample=Bunch(ThermalDust=dust))
+    group = {} if dust is None else {"sample": {"ThermalDust": dust}}
     with pytest.raises(ValueError, match=message):
-        read_sampling_groups(_make_group_params(mcmc_sampling_groups=Bunch(mcmc=group)))
+        read_sampling_groups(_make_group_params(mcmc_sampling_groups={"mcmc": group}))
 
 
 # --- component lmax vs band lmax ------------------------------------------------------------
@@ -447,17 +409,9 @@ def test_mcmc_group_with_a_wrong_sample_block_fails_at_startup(dust, message) ->
 
 def _lmax_check_params(comp_lmax: int, band_nside: int = 64, l_apod: int | None = None) -> Bunch:
     """One TOD band and one CMB component, with no band `lmax` set (so 3*nside-1)."""
-    comp = _make_component_cfg("I")
-    comp.params.lmax = comp_lmax
-    comp.params.Cl_prior_amplitude = 1.0e+8
-    if l_apod is not None:
-        comp.params.Cl_prior_l_apod = l_apod
-    params = Bunch(
-        components=Bunch(CMB=comp),
-        compsep=Bunch(nside=band_nside, double_precision=False,
-                      bands=Bunch(BandA=Bunch(get_from="EXP", polarization="I"))),
-        experiments=Bunch(EXP=Bunch(bands=Bunch(BandA=Bunch(eval_nside=band_nside)))),
-    )
+    comp = _make_component_cfg("I", comp_lmax, Cl_prior_amplitude=1.0e+8, Cl_prior_l_apod=l_apod)
+    params = _params({"CMB": comp}, {"bands": {"BandA": {"get_from": "EXP", "polarization": "I"}}},
+                     experiments={"EXP": {**BAND, "bands": {"BandA": {"eval_nside": band_nside}}}})
     return CompList.init_from_params(params), params
 
 

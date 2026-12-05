@@ -11,20 +11,12 @@ from mpi4py import MPI
 from pixell.bunch import Bunch
 
 from commander4.math_utils import arithmetic
-from commander4.parameters.schema import read_settings, resolve_param
 
 logger = logging.getLogger(__name__)
 
 
 class Component:
     """One polarization view ("I" or "QU") of a sky component, with its amplitudes `amps`."""
-
-    # The settings of the `params` block, with their defaults. A subclass writes its dict as
-    # `{**Parent.DEFAULTS, ...}`, so each class lists every setting it accepts.
-    # A default of None accepts any value. A default pair [I, QU] means one value for both views,
-    # or one value per view.
-    DEFAULTS = {"polarization": None,  # "I", "QU" or "IQU". Must be set.
-                "init_from": None}     # A chain file or a sky map to start from.
 
     # The polarization views this kind of component can have.
     legal_pols: tuple[str, ...] = ("I", "QU")
@@ -52,17 +44,13 @@ class Component:
                              f"{pol!r} view. Its views are {self.legal_pols!r}.")
         self.comp_name = comp_name
         self.pol = pol
-        # The component's `params` block of the parameter file, with the `DEFAULTS` filled in.
-        self.cfg: Bunch = read_settings(params, "params", (f"components.{comp_name}",),
-                                        self.DEFAULTS)
-        self.double_precision = resolve_param(params, "double_precision", ("compsep",),
-                                              default=False, legal_types=bool)
+        # The component's `params` block; its keys depend on the class (`parameters/spec/`).
+        self.cfg: Bunch = params.components[comp_name].params
+        self.double_precision = params.compsep.double_precision
         # The SED parameters are attributes, because a sampler can change them. SpinningDust sets
         # its peak frequencies, which have other names in the file, in its own `__init__`.
         for name in self.sed_param_names:
             if name in self.cfg:
-                if self.cfg[name] is None:
-                    raise ValueError(f"'components.{comp_name}.params.{name}' must be set.")
                 setattr(self, name, self._per_pol(self.cfg[name]))
         # Alms of shape (npol, nalm) for a diffuse component, one value per source for point
         # sources. Allocated by the subclass.

@@ -1,8 +1,8 @@
 """The parameter file's top-level shape, and the quantities Commander4 derives from it.
 
-Two things here would otherwise fail late or silently: the MPI task counts that used to be stated
-and are now computed, and which mapmaker a band ends up using. The check of a parameter file
-against the registry is tested in test_param_resolve.py.
+Things here would otherwise fail late or silently: the MPI task counts that used to be stated and
+are now computed, a band's lmax, and its noise priors. The check of a parameter file against the
+registry is tested in test_param_resolve.py.
 
 The polarity of `optimize` is pinned in test_cg_amplitude_sampling.py, next to the solver whose
 behaviour it actually changes.
@@ -16,41 +16,22 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.schema import (compsep_enabled, enabled_compsep_polbands,
-                                     enabled_tod_bands, resolve_param, resolve_band_lmax)
+from commander4.parameters.schema import (band_lmax, compsep_enabled, enabled_compsep_polbands,
+                                          enabled_tod_bands)
 
 
-def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=True, **compsep_kw):
-    """A minimal params Bunch: one experiment, plus whatever compsep config is asked for.
+def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=True) -> Bunch:
+    """The resolved parameters of one experiment, plus the compsep bands asked for.
 
     `groups` adds one CG sampling group, since compsep ranks are only allocated when there is
     something to sample. Pass `groups=False` for a run without any.
     """
-    compsep = Bunch(bands=Bunch({name: Bunch(polarization=pol) for name, pol in compsep_bands}),
-                    **compsep_kw)
+    compsep = {"bands": {name: {"get_from": "EXP", "polarization": pol}
+                         for name, pol in compsep_bands}}
     if groups:
-        compsep.cg_sampling_groups = Bunch(amps=Bunch())
-    return Bunch(
-        experiments=Bunch(EXP=Bunch(bands=Bunch(
-            {name: Bunch(band_weight=weight) for name, weight in tod_bands}))),
-        compsep=compsep,
-    )
-
-
-@pytest.mark.parametrize("value", ["false", "single", 0, 1])
-def test_a_non_boolean_double_precision_is_refused(value):
-    params = Bunch(compsep=Bunch(double_precision=value))
-    with pytest.raises(ValueError, match="must have type bool"):
-        resolve_param(params, "double_precision", ("compsep",), legal_types=bool)
-
-
-def test_double_precision_accepts_booleans_and_may_be_omitted():
-    for value in (True, False):
-        params = Bunch(compsep=Bunch(double_precision=value))
-        assert resolve_param(params, "double_precision", ("compsep",), legal_types=bool) is value
-    params = Bunch(compsep=Bunch())
-    assert resolve_param(
-        params, "double_precision", ("compsep",), default=False, legal_types=bool) is False
+        compsep["cg_sampling_groups"] = {"amps": {}}
+    return params_from_dict({**BASE, "compsep": compsep, "experiments": {"EXP": {
+        **BAND, "bands": {name: {"band_weight": weight} for name, weight in tod_bands}}}})
 
 
 # --------------------------------------------------------------------------------------
@@ -104,161 +85,20 @@ def test_the_wrong_task_count_error_names_every_term():
     from commander4.mpi.setup import init_mpi
 
     params = _params(compsep_bands=(("BandA", "IQU"),))
-    params.resources = Bunch(tod=Bunch(num_threads=1), compsep=Bunch(num_threads=1))
     with pytest.raises(RuntimeError, match=r"needs at least 4 = 2 TOD \+ 2 CompSep MPI tasks"):
         init_mpi(params)
-
-
-# --------------------------------------------------------------------------------------
-# Scoped parameter lookup (`resolve_param`)
-# --------------------------------------------------------------------------------------
-MAPMAKER_SCOPES = ("experiments.EXP.bands.BAND", "experiments.EXP", "tod_processing")
-
-
-def _mapmaker_params(global_mm=None, exp_mm=None, band_mm=None):
-    band = Bunch(enabled=True)
-    if band_mm is not None:
-        band.mapmaker = band_mm
-    experiment = Bunch(enabled=True, bands=Bunch(BAND=band))
-    if exp_mm is not None:
-        experiment.mapmaker = exp_mm
-    tod = Bunch()
-    if global_mm is not None:
-        tod.mapmaker = global_mm
-    return Bunch(experiments=Bunch(EXP=experiment), tod_processing=tod)
-
-
-def _mapmaker(**kw):
-    return resolve_param(_mapmaker_params(**kw), "mapmaker", MAPMAKER_SCOPES)
-
-
-def test_the_first_scope_that_defines_the_key_wins():
-    """Mapmaker precedence: band, then experiment, then the global default."""
-    assert _mapmaker(global_mm="bin") == "bin"
-    assert _mapmaker(global_mm="bin", exp_mm="CG") == "CG"
-    assert _mapmaker(global_mm="bin", exp_mm="CG", band_mm="bin") == "bin"
-    # An experiment override still beats the global default when the band says nothing.
-    assert _mapmaker(global_mm="CG", exp_mm="bin") == "bin"
-
-
-def test_a_scope_that_does_not_exist_is_an_error_by_default():
-    """There is no good reason to list a scope that isn't there."""
-    params = Bunch(tod_processing=Bunch(mapmaker="bin"))
-    with pytest.raises(ValueError, match="no.such.scope"):
-        resolve_param(params, "mapmaker", ("no.such.scope", "tod_processing"))
-    # Even when a later scope would have answered, and even with a default available.
-    with pytest.raises(ValueError, match="no.such.scope"):
-        resolve_param(params, "mapmaker", ("no.such.scope", "tod_processing"), default="CG")
-
-
-def test_an_optional_scope_may_be_absent_without_complaint(caplog):
-    """A per-band override block most bands do not carry is not a mistake, so opting out of the
-    error must not just move the noise to the log: the missing scope is skipped silently."""
-    params = Bunch(tod_processing=Bunch(mapmaker="bin"))
-    with caplog.at_level("DEBUG", logger="commander4.parameters.schema"):
-        assert resolve_param(params, "mapmaker", ("no.such.scope", "tod_processing"),
-                             raise_on_missing_scope=False) == "bin"
-    assert caplog.text == ""
-
-
-def test_legal_values_rejects_a_mistyped_value():
-    params = Bunch(tod_processing=Bunch(mapmaker="cg"))
-    assert resolve_param(params, "mapmaker", ("tod_processing",),
-                         legal_values=("cg", "bin")) == "cg"
-    with pytest.raises(ValueError) as excinfo:
-        resolve_param(params, "mapmaker", ("tod_processing",), legal_values=("CG", "bin"))
-    message = str(excinfo.value)
-    assert "'cg'" in message and "CG" in message and "tod_processing" in message
-
-
-def test_legal_values_also_checks_the_default():
-    """A bad default is a programming error, and just as worth catching as a bad file value."""
-    with pytest.raises(ValueError, match="the default"):
-        resolve_param(Bunch(a=Bunch()), "x", ("a",), default="bogus", legal_values=("ok",))
-
-
-def test_a_key_defined_nowhere_raises_and_names_every_scope_searched():
-    with pytest.raises(ValueError) as excinfo:
-        resolve_param(_mapmaker_params(), "mapmaker", MAPMAKER_SCOPES)
-    message = str(excinfo.value)
-    assert "mapmaker" in message
-    for scope in MAPMAKER_SCOPES:
-        assert scope in message
-
-
-def test_a_default_is_returned_instead_of_raising():
-    assert resolve_param(_mapmaker_params(), "mapmaker", MAPMAKER_SCOPES, default="bin") == "bin"
-    # A configured value still wins over the default.
-    assert resolve_param(_mapmaker_params(exp_mm="CG"), "mapmaker", MAPMAKER_SCOPES,
-                         default="bin") == "CG"
-
-
-def test_none_is_a_usable_default():
-    """The 'no default' sentinel must be distinct from None, or `default=None` would raise."""
-    assert resolve_param(_mapmaker_params(), "mapmaker", MAPMAKER_SCOPES, default=None) is None
-    # ... and a falsy default is returned as-is rather than falling through to the error.
-    assert resolve_param(_mapmaker_params(), "mapmaker", MAPMAKER_SCOPES, default=0) == 0
-
-
-def test_falsy_values_still_count_as_defined():
-    """`0`/`False`/`""` are answers, not absences, so a narrow scope setting one must win."""
-    params = Bunch(a=Bunch(x=0), b=Bunch(x=5))
-    assert resolve_param(params, "x", ("a", "b")) == 0
-    params = Bunch(a=Bunch(x=False), b=Bunch(x=True))
-    assert resolve_param(params, "x", ("a", "b")) is False
-
-
-def test_an_empty_scope_addresses_the_given_block_itself():
-    """Scopes are relative to whatever is passed as `params`, which is not always the file root.
-
-    `Component` is handed one block -- `params.compsep` by Commander4, `general` by simgen -- so it
-    can name neither, and looks the key up in the block directly. Naming a scope there instead
-    searches one level too deep and raises "scope does not exist".
-    """
-    assert resolve_param(Bunch(double_precision=True), "double_precision", ("",)) is True
-    assert resolve_param(Bunch(), "double_precision", ("",), default=False) is False
-    # The narrower named scope still wins when both are given.
-    params = Bunch(x=1, inner=Bunch(x=2))
-    assert resolve_param(params, "x", ("inner", "")) == 2
-
-
-# There used to be a test here that `resolve_param` logs where each value came from. Those debug
-# lines were removed in 680431d for being too verbose even at 'verbose'; the precedence they
-# reported on is covered by `test_the_first_scope_that_defines_the_key_wins`.
 
 
 # --- band lmax ------------------------------------------------------------------------------
 # A band's lmax is the ceiling on what any component can be fitted against; C3 states it per band
 # (BAND_LMAX) and so do we, with the full HEALPix bandlimit as the fallback.
 
-def _lmax_params(band_lmax=None, file_lmax=None):
-    band = Bunch(enabled=True)
-    if band_lmax is not None:
-        band.lmax = band_lmax
-    experiment = Bunch(enabled=True, bands=Bunch(BandA=band))
-    compsep_band = Bunch(enabled=True, get_from="file")
-    if file_lmax is not None:
-        compsep_band.lmax = file_lmax
-    return Bunch(experiments=Bunch(EXP=experiment),
-                 compsep=Bunch(bands=Bunch(BandA=compsep_band)))
-
-
-def test_band_lmax_defaults_to_the_full_healpix_bandlimit():
+def test_band_lmax_is_the_bands_own_or_the_full_healpix_bandlimit():
     """3*nside-1 is everything a map at this resolution can carry, so nothing is left unconstrained
     merely by the band's own lmax."""
-    assert resolve_band_lmax(_lmax_params(), "BandA", "EXP", 64) == 191
-    assert resolve_band_lmax(_lmax_params(), "BandA", "EXP", 512) == 1535
-
-
-def test_band_lmax_is_the_bands_own():
-    """A band's own lmax wins over 3*nside - 1."""
-    assert resolve_band_lmax(_lmax_params(band_lmax=150), "BandA", "EXP", 64) == 150
-
-
-def test_a_file_band_takes_its_lmax_from_its_compsep_entry():
-    """`get_from: file` bands have no experiment block; freq/fwhm/nside already live here."""
-    assert resolve_band_lmax(_lmax_params(file_lmax=80), "BandA", None, 64) == 80
-    assert resolve_band_lmax(_lmax_params(), "BandA", None, 64) == 191
+    assert band_lmax(Bunch(lmax=None), 64) == 191
+    assert band_lmax(Bunch(lmax=None), 512) == 1535
+    assert band_lmax(Bunch(lmax=150), 64) == 150
 
 
 # ===================================================================

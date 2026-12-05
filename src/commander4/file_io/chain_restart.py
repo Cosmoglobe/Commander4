@@ -92,10 +92,7 @@ def resolve_chain_start(params: Bunch, tod_active: bool, compsep_active: bool) -
             files of a saved sample the run reads: the band files, the sky file, or both.
     """
     output_dir = paths.resolve_output_dir(params.output)
-    chain_status = params.gibbs.chain_status if "chain_status" in params.gibbs else "new"
-    if chain_status not in ("new", "append"):
-        raise ValueError(f"gibbs.chain_status is {chain_status!r}; expected 'new' or 'append'.")
-    init_chain = params.gibbs.init_chain if "init_chain" in params.gibbs else None
+    chain_status, init_chain = params.gibbs.chain_status, params.gibbs.init_chain
 
     # The parts of a saved sample this run reads.
     needed_parts = set()

@@ -6,33 +6,25 @@ import numpy as np
 import pytest
 from pixell.bunch import Bunch
 
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import CMB, ThermalDust
 from commander4.sky.point_sources import PointSourcesComponent
 from commander4.math_utils.alm import gaussian_random_alm
 from commander4.math_utils.sht import alm_to_map
+from param_fakes import BASE
 
 
-def _make_compsep(ntask_compsep_qu: int = 1, ntask_compsep_i: int = 1) -> Bunch:
-    """The `compsep` block components read: its nside and float precision."""
-    return Bunch(nside=2, double_precision=False)
+def _make_component_cfg(polarization: str = "IQU", **params) -> dict:
+    """A CMB component block with lmax 1 and no prior; `params` adds or replaces settings."""
+    return {"component_class": "CMB",
+            "params": {"lmax": 1, "polarization": polarization, **params}}
 
 
-def _make_component_cfg(polarization: str = "IQU") -> Bunch:
-    return Bunch(
-        enabled=True,
-        component_class="CMB",
-        params=Bunch(
-            lmax=1,
-            polarization=polarization,
-            Cl_prior_amplitude=None,  # no prior
-        ),
-    )
-
-
-def _make_params(**components: Bunch) -> Bunch:
-    """A parameter file with the given component blocks, by component name."""
-    return Bunch(components=Bunch(**components), compsep=_make_compsep())
+def _make_params(double_precision: bool = False, **components: dict) -> Bunch:
+    """The resolved parameters with the given component blocks, by component name."""
+    return params_from_dict({**BASE, "components": components,
+                             "compsep": {"double_precision": double_precision}})
 
 
 def _make_comp_list(polarization: str = "IQU") -> CompList:
@@ -109,7 +101,8 @@ def test_complist_dot_counts_each_real_number_of_the_alms_once() -> None:
 
 
 def test_point_sources_component_rejects_non_intensity_pol() -> None:
-    params = _make_params(ps=Bunch(params=Bunch(polarization="I")))
+    params = _make_params(ps={"component_class": "RadioSources", "params": {
+        "polarization": "I", "template_path": "sources.txt", "nu_ref": 30.0}})
 
     with pytest.raises(ValueError, match="a PointSourcesComponent has no 'QU' view"):
         PointSourcesComponent(params, "ps", "QU")
@@ -129,12 +122,9 @@ def _make_list(*configs: tuple[str, str], **settings) -> CompList:
 
     `settings` are further settings for the `params` block of every component.
     """
-    components = Bunch()
-    for name, polarization in configs:
-        components[name] = _make_component_cfg(polarization)
-        for key, value in settings.items():
-            components[name].params[key] = value
-    return CompList.init_from_params(Bunch(components=components, compsep=_make_compsep()))
+    components = {name: _make_component_cfg(polarization, **settings)
+                  for name, polarization in configs}
+    return CompList.init_from_params(_make_params(**components))
 
 
 def _write_chain(path, comp_list: CompList) -> str:
@@ -199,12 +189,9 @@ def test_load_initial_state_from_fits_map(tmp_path) -> None:
     fits_path = tmp_path / "init_map.fits"
     hp.write_map(str(fits_path), iqu_map, overwrite=True, dtype=np.float64)
 
-    compsep = _make_compsep()
-    compsep.double_precision = True  # So component alms keep the map's precision.
-    cmb = _make_component_cfg("IQU")
-    cmb.params.lmax = lmax
-    cmb.params.init_from = str(fits_path)
-    params = Bunch(compsep=compsep, components=Bunch({"cmb": cmb}))
+    # Double precision, so that the component alms keep the map's precision.
+    params = _make_params(double_precision=True, cmb=_make_component_cfg(
+        "IQU", lmax=lmax, init_from=str(fits_path)))
 
     comp_list = CompList.init_from_params(params)
     for comp in comp_list:
@@ -267,19 +254,16 @@ def test_init_from_none_keeps_the_parameter_file_start(tmp_path) -> None:
         assert all(np.all(comp.amps == expected) for comp in comp_list)
 
 
-def _dust_params(**overrides) -> Bunch:
-    params = Bunch(polarization="IQU", 
-                   Cl_prior_amplitude=None, lmax=2,
-                   beta=1.5, T=20.0, nu_ref=[857.0, 353.0], units="uK_RJ")
-    for key, value in overrides.items():
-        params[key] = value
-    return params
+def _dust_cfg(**overrides) -> dict:
+    """A thermal dust component block; `overrides` are settings of its `params` block."""
+    return {"component_class": "ThermalDust", "params": {
+        "polarization": "IQU", "lmax": 2, "beta": 1.5, "T": 20.0, "nu_ref": [857.0, 353.0],
+        "units": "uK_RJ", **overrides}}
 
 
 def _dust(pol: str, **overrides) -> ThermalDust:
     """One view of a thermal dust component. `overrides` are settings of its `params` block."""
-    params = _make_params(dust=Bunch(params=_dust_params(**overrides)))
-    return ThermalDust(params, "dust", pol)
+    return ThermalDust(_make_params(dust=_dust_cfg(**overrides)), "dust", pol)
 
 
 def test_diffuse_component_resolves_per_pol_reference_frequency() -> None:
@@ -412,21 +396,14 @@ def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
     np.testing.assert_allclose(in_cmb.P_Cl_prior, in_rj.P_Cl_prior*cmb_to_rj**2, rtol=1e-4)
 
 
-def test_old_smoothing_prior_params_are_rejected() -> None:
-    # The old C_l-space 'smoothing_prior_*' parameters changed semantics; fail loudly on stale files.
-    with pytest.raises(ValueError, match="Unknown setting 'components.dust.params.smoothing_prior"):
-        _dust("I", smoothing_prior_amplitude=1.0e7)
-
-
 def test_a_component_setting_that_is_left_out_or_misspelled_fails_at_startup() -> None:
-    """The settings of a component are those in the `DEFAULTS` of its class."""
-    with pytest.raises(ValueError, match="'components.dust.params.T' must be set"):
-        _dust("I", T=None)
-    with pytest.raises(ValueError, match="Unknown setting 'components.dust.params.betta'"):
-        _dust("I", betta=1.6)
-    with pytest.raises(ValueError, match="'components.dust.params.polarization' must be one of"):
-        CompList.init_from_params(_make_params(dust=Bunch(
-            enabled=True, component_class="ThermalDust", params=_dust_params(polarization="P"))))
+    """The settings of a component are those the registry lists for its class."""
+    with pytest.raises(ValueError, match="'components.dust.params.T .*needs a value"):
+        _make_params(dust=_dust_cfg(T=None))
+    with pytest.raises(ValueError, match="Unknown parameter 'components.dust.params.betta"):
+        _make_params(dust=_dust_cfg(betta=1.6))
+    with pytest.raises(ValueError, match="'components.dust.params.polarization .*not one of"):
+        _make_params(dust=_dust_cfg(polarization="P"))
 
 
 def test_init_map_to_amplitude_is_noop_when_units_match() -> None:
@@ -452,9 +429,7 @@ def test_init_map_to_amplitude_converts_to_amplitude_unit() -> None:
 def test_cmb_init_map_to_amplitude_converts_uK_CMB_at_nu_ref() -> None:
     import pysm3.units as pysm3u
 
-    cmb_cfg = _make_component_cfg("IQU")
-    cmb_cfg.params.units = "uK_CMB"
-    cmb = CMB(_make_params(cmb=cmb_cfg), "cmb", "I")
+    cmb = CMB(_make_params(cmb=_make_component_cfg("IQU", units="uK_CMB")), "cmb", "I")
 
     # CMB amplitudes are stored in uK_RJ referenced to nu_ref (default 1 GHz), so a uK_CMB disk map
     # is converted to uK_RJ at nu_ref.
@@ -473,10 +448,10 @@ def test_spinning_dust_converts_its_units_at_nu_ref(tmp_path) -> None:
 
     template = tmp_path / "spdust.dat"
     np.savetxt(template, np.column_stack([np.logspace(0, 3, 50), np.ones(50)]))
-    params = Bunch(polarization="I", 
-                   Cl_prior_amplitude=100.0, lmax=4, units="uK_CMB", template_path=str(template),
-                   nu_peak=30.0, nu_ref=22.0)
-    ame = SpinningDust(_make_params(ame=Bunch(params=params)), "ame", "I")
+    params = {"polarization": "I", "Cl_prior_amplitude": 100.0, "lmax": 4, "units": "uK_CMB",
+              "template_path": str(template), "nu_peak": 30.0, "nu_ref": 22.0}
+    ame = SpinningDust(_make_params(ame={"component_class": "SpinningDust", "params": params}),
+                       "ame", "I")
 
     cmb_to_rj = (1*pysm3u.uK_CMB).to(pysm3u.uK_RJ,
                                      equivalencies=pysm3u.cmb_equivalencies(22.0*pysm3u.GHz)).value
@@ -490,18 +465,17 @@ def test_spinning_dust_rejects_a_reference_frequency_outside_its_template(tmp_pa
 
     template = tmp_path / "spdust.dat"
     np.savetxt(template, np.column_stack([np.logspace(0, 2, 50), np.ones(50)]))  # 1-100 GHz.
-    params = Bunch(polarization="I", lmax=4, template_path=str(template),
-                   nu_peak=30.0, nu_ref=200.0)
+    params = {"polarization": "I", "lmax": 4, "template_path": str(template), "nu_peak": 30.0,
+              "nu_ref": 200.0}
     with pytest.raises(ValueError, match="outside the template range"):
-        SpinningDust(_make_params(ame=Bunch(params=params)), "ame", "I")
+        SpinningDust(_make_params(ame={"component_class": "SpinningDust", "params": params}),
+                     "ame", "I")
 
 
 def test_cmb_get_sed_is_unity_at_nu_ref_and_ratio_elsewhere() -> None:
     import pysm3.units as pysm3u
 
-    cmb_cfg = _make_component_cfg("IQU")
-    cmb_cfg.params.nu_ref = 100.0
-    cmb = CMB(_make_params(cmb=cmb_cfg), "cmb", "I")
+    cmb = CMB(_make_params(cmb=_make_component_cfg("IQU", nu_ref=100.0)), "cmb", "I")
 
     # The SED is normalized to 1 at the reference frequency and is the ratio of the
     # thermodynamic-to-RJ conversion elsewhere.
@@ -515,20 +489,8 @@ def test_cmb_get_sed_is_unity_at_nu_ref_and_ratio_elsewhere() -> None:
 # SED parameters in the compsep chain (Component.sed_param_names)
 # ===================================================================
 
-def _make_dust_cfg(nu_ref, polarization: str = "IQU") -> Bunch:
-    cfg = Bunch(
-        enabled=True,
-        component_class="ThermalDust",
-        params=Bunch(
-            lmax=1,
-            polarization=polarization,
-            Cl_prior_amplitude=None,
-            beta=1.54,
-            T=20.0,
-            nu_ref=nu_ref,
-        ),
-    )
-    return cfg
+def _make_dust_cfg(nu_ref, polarization: str = "IQU") -> dict:
+    return _dust_cfg(lmax=1, polarization=polarization, beta=1.54, nu_ref=nu_ref, units=None)
 
 
 def test_every_component_class_declares_its_sed_parameters() -> None:
@@ -623,8 +585,9 @@ def _write_radio_source_table(path, glon=0.0, glat=0.0, flux_mjy=1000.0, alpha=-
 
 def _make_radio_sources(template_path, nu_ref=30.0):
     from commander4.sky import RadioSources
-    cfg = Bunch(polarization="I", nu_ref=nu_ref, template_path=str(template_path))
-    return RadioSources(_make_params(radsources=Bunch(params=cfg)), "radsources", "I")
+    cfg = {"polarization": "I", "nu_ref": nu_ref, "template_path": str(template_path)}
+    return RadioSources(_make_params(radsources={"component_class": "RadioSources",
+                                                 "params": cfg}), "radsources", "I")
 
 
 def test_radio_source_amplitudes_round_trip_through_a_chain(tmp_path) -> None:

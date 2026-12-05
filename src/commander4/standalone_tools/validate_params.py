@@ -10,6 +10,7 @@ from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import resolve_params
 from commander4.parameters.schema import (
+    SAMPLING_GROUP_SECTIONS,
     compsep_enabled,
     enabled_compsep_polbands,
     enabled_tod_bands,
@@ -22,13 +23,7 @@ SHT_SPIN2_FACTOR = 2.0
 
 
 def _iter_sampling_groups(params) -> Iterator[str]:
-    if "compsep" not in params:
-        return
-    for block_name in (
-        "cg_sampling_groups", "per_pixel_sampling_groups", "mcmc_sampling_groups",
-    ):
-        if block_name not in params.compsep:
-            continue
+    for block_name in SAMPLING_GROUP_SECTIONS:
         for group_name in params.compsep[block_name]:
             yield f"{block_name}.{group_name}"
 
@@ -36,7 +31,7 @@ def _iter_sampling_groups(params) -> Iterator[str]:
 def _validate_experiments(params) -> None:
     for band_info in enabled_tod_bands(params):
         band = params.experiments[band_info.experiment_name].bands[band_info.band_name]
-        if "detectors" not in band or len(band.detectors) == 0:
+        if len(band.detectors) == 0:
             raise ValueError(
                 f"experiments.{band_info.experiment_name}.bands.{band_info.band_name} must "
                 "contain at least one detector."
@@ -77,11 +72,6 @@ def estimate_compsep_sht_work(nside: int, polarization: str) -> float:
 def _compsep_band_nside(params: Bunch, band_name: str) -> int:
     """Return the resolution known from parameters before any map is read."""
     band = params.compsep.bands[band_name]
-    if "get_from" not in band:
-        raise ValueError(
-            f"compsep.bands.{band_name}.get_from is required to suggest a thread allocation."
-        )
-
     if band.get_from == "file":
         source = band
         source_name = f"compsep.bands.{band_name}"
@@ -101,27 +91,14 @@ def _compsep_band_nside(params: Bunch, band_name: str) -> int:
         source = experiment.bands[band_name]
         source_name = f"experiments.{experiment_name}.bands.{band_name}"
 
-    if "eval_nside" not in source:
-        raise ValueError(
-            f"{source_name}.eval_nside is required to suggest a thread allocation."
-        )
-    nside = source.eval_nside
-    if isinstance(nside, bool) or not isinstance(nside, int) or nside < 1:
-        raise ValueError(f"{source_name}.eval_nside must be an integer of at least 1.")
-    return nside
+    if source.eval_nside is None:
+        raise ValueError(f"{source_name}.eval_nside is required to suggest a thread allocation.")
+    return source.eval_nside
 
 
 def _default_compsep_threads(params: Bunch, num_ranks: int) -> int:
     """Return the current total CompSep thread allocation from scalar or list syntax."""
-    if "resources" not in params or "compsep" not in params.resources:
-        raise ValueError("resources.compsep is required to suggest a thread allocation.")
-    resources = params.resources.compsep
-    if "num_threads" not in resources:
-        raise ValueError(
-            "resources.compsep.num_threads is required to suggest a thread allocation."
-        )
-
-    configured = resources.num_threads
+    configured = params.resources.compsep.num_threads
     if isinstance(configured, int) and not isinstance(configured, bool):
         if configured < 1:
             raise ValueError("resources.compsep.num_threads must be at least 1.")

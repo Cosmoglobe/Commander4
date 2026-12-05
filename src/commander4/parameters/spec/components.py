@@ -33,7 +33,9 @@ DIFFUSE = dict(
                     type=float, per_pol=True),
     Cl_prior_l_pivot=P(50, "The multipole at which `Cl_prior_amplitude` is given."),
     Cl_prior_l_apod=P(None, "Above this multipole the prior is tapered to zero at lmax (C3's "
-                      "COMP_L_APOD). Not set: lmax, i.e. no taper.", type=int, per_pol=True),
+                      "COMP_L_APOD). Not set: lmax, i.e. no taper. When lmax is above the highest "
+                      "band lmax, set it at or below that, so that the multipoles no band sees "
+                      "get no full-strength draw.", type=int, per_pol=True),
     Cl_prior_l_tighten=P([0, 0], "Below this multipole the prior is tightened, which holds the "
                          "large scales to the prior mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use "
                          "it with err_tol 0 in the CG group.", type=int, per_pol=True),

@@ -54,9 +54,11 @@ def test_create_output_dirs_is_idempotent(tmp_path):
 
 
 def test_a_missing_output_dir_is_refused():
-    output = Bunch(logging=Bunch(console=Bunch(level="info")))
-    with pytest.raises(ValueError, match="output.dir"):
-        paths.resolve_output_dir(output)
+    from commander4.parameters.resolve import params_from_dict
+    from param_fakes import BASE
+
+    with pytest.raises(ValueError, match="'output.dir' is required"):
+        params_from_dict({**BASE, "output": {}})
 
 
 def test_log_file_goes_in_the_logs_subdirectory(tmp_path):

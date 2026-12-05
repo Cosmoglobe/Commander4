@@ -1,7 +1,8 @@
-"""Parameter lookup and iteration behavior of the TOD processing steps.
+"""The settings and iteration behavior of the TOD processing steps.
 
-Each step reads and checks its own settings when it is built, before the Gibbs loop; `process_tod`
-then decides from them which steps run in an iteration.
+Each step takes its block of the band's `tod_processing` and checks the rules that tie it to other
+settings when it is built, before the Gibbs loop; `process_tod` then decides from them which steps
+run in an iteration.
 """
 
 from types import SimpleNamespace
@@ -18,7 +19,6 @@ from commander4.data_models.pixel_domain import DistributedMap, PixelDomain
 from commander4.data_models.pointing import PixelPointing
 from commander4.data_models.scan_tod import ScanTOD
 from commander4.parameters.resolve import params_from_dict
-from commander4.parameters.schema import read_settings
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.gain import Gain
 from commander4.tod.glitches.sampling import Glitches
@@ -57,44 +57,6 @@ def _steps(params: Bunch, experiment: SimpleNamespace = EXPERIMENT) -> SimpleNam
     my_band = params.experiments.EXP.bands.BAND
     return SimpleNamespace(**{name: step_class(experiment, params, my_band, MPI.COMM_SELF, 1)
                               for name, step_class in STEP_CLASSES.items()})
-
-
-# --------------------------------------------------------------------------------------
-# read_settings
-# --------------------------------------------------------------------------------------
-def test_read_settings_fills_defaults_and_lets_narrower_scopes_override() -> None:
-    params = Bunch(wide=Bunch(block=Bunch(a=2, b="x")), narrow=Bunch(block=Bunch(a=3)))
-    defaults = {"a": 1, "b": "y", "c": 0.5}
-    settings = read_settings(params, "block", ("narrow", "wide"), defaults)
-    assert (settings.a, settings.b, settings.c) == (3, "x", 0.5)
-    # A scope that does not exist, or that has no such block, sets nothing.
-    for name, scope in (("block", "missing.scope"), ("other", "wide")):
-        settings = read_settings(params, name, (scope,), defaults)
-        assert (settings.a, settings.b, settings.c) == (1, "y", 0.5)
-
-
-@pytest.mark.parametrize("value, ok", [
-    (True, False), ("false", False), (3, True), (3.0, False),   # default 1: an int
-])
-def test_read_settings_checks_the_type_of_an_int_setting(value, ok: bool) -> None:
-    params = Bunch(scope=Bunch(block=Bunch(a=value)))
-    if ok:
-        assert read_settings(params, "block", ("scope",), {"a": 1}).a == value
-    else:
-        with pytest.raises(ValueError, match="'scope.block.a' is .*must be a int"):
-            read_settings(params, "block", ("scope",), {"a": 1})
-
-
-def test_read_settings_accepts_an_int_for_a_float_and_anything_for_none() -> None:
-    params = Bunch(scope=Bunch(block=Bunch(a=2, b=[1, 2])))
-    settings = read_settings(params, "block", ("scope",), {"a": 1.0, "b": None})
-    assert settings.a == 2 and settings.b == [1, 2]
-
-
-def test_read_settings_rejects_an_unknown_setting() -> None:
-    params = Bunch(scope=Bunch(block=Bunch(windw=3)))
-    with pytest.raises(ValueError, match="Unknown setting 'scope.block.windw'"):
-        read_settings(params, "block", ("scope",), {"window": 10})
 
 
 # --------------------------------------------------------------------------------------

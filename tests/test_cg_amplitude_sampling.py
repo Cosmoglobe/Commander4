@@ -36,17 +36,29 @@ from commander4.sky.comp_list import CompList
 from commander4.compsep.cg_solver import CGAmplitudeSolver
 from commander4.math_utils.alm import gaussian_random_alm, _dot_complex_alm_1D_arrays
 from commander4.math_utils.sht import alm_to_map
+from commander4.parameters.resolve import params_from_dict
+from commander4.parameters.spec.compsep import CG_SAMPLING_GROUP
+from param_fakes import BASE
 
 LMAX = 4
 NSIDE = 4
 NSAMP = 100  # Enough to detect the 19% bug described above at about 7 standard errors.
 
 
-def _make_params() -> Bunch:
-    return Bunch(
-        resources=Bunch(compsep=Bunch(num_threads=1)),
-        compsep=Bunch(double_precision=True),
-    )
+def _make_params(double_precision: bool = True, **components) -> Bunch:
+    """The resolved parameters with these component blocks."""
+    return params_from_dict({**BASE, "compsep": {"double_precision": double_precision},
+                             "components": components})
+
+
+def _cmb_list(params: Bunch, **fields) -> CompList:
+    """A single intensity CMB component with zero amplitudes, in the precision of `params`.
+    `fields` are settings of its `params` block."""
+    cmb = {"component_class": "CMB", "params": {"lmax": LMAX, "polarization": "I", **fields}}
+    comp_list = CompList.init_from_params(_make_params(params.compsep.double_precision, CMB=cmb))
+    for comp in comp_list:
+        comp.amps[:] = 0.0
+    return comp_list
 
 
 def _make_cfg(optimize: bool = False) -> Bunch:
@@ -58,7 +70,7 @@ def _make_cfg(optimize: bool = False) -> Bunch:
 def _make_solver(band_map: BandMap, cfg: Bunch,
                  comm: MPI.Comm = MPI.COMM_SELF) -> CGAmplitudeSolver:
     """A solver for a CG group with settings `cfg`, solved by the ranks of `comm`."""
-    group = AmplitudeGroup(name="test", solver="CG", cfg=cfg,
+    group = AmplitudeGroup(name="test", solver="CG", cfg=cfg, comps=["CMB"], bands=["band"],
                            solver_ranks={"I": list(range(comm.Get_size())), "QU": []},
                            solver_comm=comm)
     return CGAmplitudeSolver(band_map, group, nthreads=1)
@@ -66,14 +78,7 @@ def _make_solver(band_map: BandMap, cfg: Bunch,
 
 def _make_comp_list(params: Bunch, Cl_prior_amplitude: float | None = None) -> CompList:
     """A single intensity CMB component, by default without a C_l prior."""
-    cmb = Bunch(enabled=True, component_class="CMB",
-                params=Bunch(lmax=LMAX, polarization="I", 
-                             Cl_prior_amplitude=Cl_prior_amplitude))
-    comp_list = CompList.init_from_params(Bunch(components=Bunch(CMB=cmb),
-                                                compsep=params.compsep))
-    for comp in comp_list:
-        comp.amps[:] = 0.0
-    return comp_list
+    return _cmb_list(params, Cl_prior_amplitude=Cl_prior_amplitude)
 
 
 def _make_band_map(seed: int = 0) -> BandMap:
@@ -264,9 +269,8 @@ def test_the_lhs_couples_a_diffuse_component_and_point_sources_symmetrically(tmp
     with open(tmp_path / "radio.dat", "w") as handle:
         handle.write("# Glon(deg) Glat(deg) I(mJy) alpha_I\n0.0 0.0 1.0 -0.7\n40.0 20.0 1.0 -0.5\n")
     params = _make_params()
-    source = Bunch(params=Bunch(polarization="I", nu_ref=30.0,
-                                template_path=str(tmp_path/"radio.dat")))
-    source_params = Bunch(components=Bunch(radsources=source), compsep=params.compsep)
+    source_params = _make_params(radsources={"component_class": "RadioSources", "params": {
+        "polarization": "I", "nu_ref": 30.0, "template_path": str(tmp_path/"radio.dat")}})
     rng = np.random.default_rng(0)
     vectors = []
     for random_comp in (0, 1):
@@ -296,8 +300,7 @@ def test_a_fixed_number_of_iterations_stops_when_the_residual_vanishes():
     rng = np.random.default_rng(0)
     band_map = BandMap(rng.normal(0.0, 1.0, (1, npix)), np.full((1, npix), 1.0/3.0**2),
                        nu=100.0, fwhm_arcmin=0.0, nside=NSIDE, lmax=LMAX)
-    params = Bunch(resources=Bunch(compsep=Bunch(num_threads=1)),
-                   compsep=Bunch(double_precision=False))
+    params = _make_params(double_precision=False)
     cfg = Bunch(optimize=True, max_iter=300, max_iter_pol=300, err_tol=0.0,
                 preconditioner="NoPreconditioner")
     solver = _make_solver(band_map, cfg)
@@ -312,7 +315,7 @@ def test_a_fixed_number_of_iterations_stops_when_the_residual_vanishes():
 
 def test_optimize_defaults_to_off_so_the_solver_samples():
     """A group with no `optimize` entry draws a constrained realization (C3 behaviour)."""
-    assert AmplitudeGroup.CG_DEFAULTS["optimize"] is False
+    assert CG_SAMPLING_GROUP["optimize"].default is False
 
 
 class TestPriorScalingContract:
@@ -360,15 +363,8 @@ class TestPriorMean:
     @staticmethod
     def _comp_list_with_prior(params: Bunch) -> CompList:
         """A component with a genuinely non-flat C_l prior, so S != I."""
-        cmb = Bunch(enabled=True, component_class="CMB",
-                    params=Bunch(lmax=LMAX, polarization="I", 
-                                 Cl_prior_amplitude=1.0e3,
-                                 Cl_prior_beta=-2.0, Cl_prior_l_pivot=2))
-        comp_list = CompList.init_from_params(Bunch(components=Bunch(CMB=cmb),
-                                                    compsep=params.compsep))
-        for comp in comp_list:
-            comp.amps[:] = 0.0
-        return comp_list
+        return _cmb_list(params, Cl_prior_amplitude=1.0e3, Cl_prior_beta=-2.0,
+                         Cl_prior_l_pivot=2)
 
     @staticmethod
     def _patch_prior_mean(monkeypatch, comp, mu):
@@ -428,8 +424,7 @@ class TestPriorMeanMap:
         array.
         """
         params = _make_params()
-        fields = dict(lmax=LMAX, polarization="I", 
-                      Cl_prior_amplitude=1.0)
+        fields = dict(Cl_prior_amplitude=1.0)
         if not flat_prior:
             fields.update(Cl_prior_amplitude=1.0e3, Cl_prior_beta=-2.0, Cl_prior_l_pivot=2)
         fields.update(extra)
@@ -437,12 +432,7 @@ class TestPriorMeanMap:
             path = tmp_path / "prior_mean.fits"
             hp.write_map(str(path), prior_map, overwrite=True)
             fields["amp_prior_mean_map"] = str(path)
-        cmb = Bunch(enabled=True, component_class="CMB", params=Bunch(**fields))
-        comp_list = CompList.init_from_params(Bunch(components=Bunch(CMB=cmb),
-                                                    compsep=params.compsep))
-        for comp in comp_list:
-            comp.amps[:] = 0.0
-        return comp_list
+        return _cmb_list(params, **fields)
 
     def test_defaults_to_none_without_the_parameter(self, tmp_path):
         """A zero-mean prior is signalled by None, so the CG can skip the term entirely."""

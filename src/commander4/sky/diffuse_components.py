@@ -33,27 +33,6 @@ class DiffuseComponent(Component):
     Subclasses define `get_sed` and its parameters.
     """
 
-    DEFAULTS = {
-        **Component.DEFAULTS,
-        "lmax": None,                   # The highest multipole of the alms. Must be set.
-        # C3's COMP_UNIT: the unit of the `init_from` map, the prior mean map and
-        # `Cl_prior_amplitude`. None means `amplitude_unit`, the unit of the chains.
-        "units": None,
-        # C3's COMP_AMP_PRIOR_MAP: a sky map with the mean of the amplitude prior.
-        "amp_prior_mean_map": None,
-        # The C(l) prior (see `P_Cl_prior`).
-        "Cl_prior_amplitude": None,     # None is no prior (C3's `CL_TYPE = none`).
-        "Cl_prior_beta": [0.0, 0.0],
-        "Cl_prior_FWHM": [0.0, 0.0],
-        "Cl_prior_l_pivot": 50,
-        # C3's COMP_L_APOD: the prior is tapered towards zero above it. None is the component
-        # lmax, where the taper does nothing. Set it at or below the highest band lmax when the
-        # component lmax is above it, so that the multipoles no band sees get no full-strength draw.
-        "Cl_prior_l_apod": None,
-        # C3's COMP_AMP_PRIOR_LMAX: the prior is tightened below it, which holds the large scales
-        # to the prior mean. 0 is no tightening.
-        "Cl_prior_l_tighten": [0, 0]}
-
     amplitude_unit = "uK_RJ"  # Also for the CMB.
 
     def __init__(self, params: Bunch, comp_name: str, pol: str):
@@ -352,7 +331,6 @@ class CMB(DiffuseComponent):
     The default `nu_ref` of 1 GHz keeps the amplitudes (in uK_RJ) close to uK_CMB.
     """
 
-    DEFAULTS = {**DiffuseComponent.DEFAULTS, "nu_ref": [1.0, 1.0]}
     sed_param_names = ("nu_ref",)
 
     def get_sed(self, nu):
@@ -371,7 +349,6 @@ class ThermalDust(DiffuseComponent):
     """Thermal dust, a modified blackbody with emissivity index `beta` and temperature `T`."""
 
     # `T` is the dust temperature in K, and `nu_ref` the reference frequency in GHz.
-    DEFAULTS = {**DiffuseComponent.DEFAULTS, "beta": None, "T": None, "nu_ref": None}
     sed_param_names = ("beta", "T", "nu_ref")
 
     def get_sed(self, nu):
@@ -384,7 +361,6 @@ class ThermalDust(DiffuseComponent):
 class Synchrotron(DiffuseComponent):
     """Synchrotron emission, a power law in RJ brightness with spectral index `beta`."""
 
-    DEFAULTS = {**DiffuseComponent.DEFAULTS, "beta": None, "nu_ref": None}
     sed_param_names = ("beta", "nu_ref")
 
     def get_sed(self, nu):
@@ -396,7 +372,6 @@ class FreeFree(DiffuseComponent):
     """Free-free (bremsstrahlung) emission from ionized gas at electron temperature `T`."""
 
     # `T` is the electron temperature in K, and `nu_ref` the reference frequency in GHz.
-    DEFAULTS = {**DiffuseComponent.DEFAULTS, "T": None, "nu_ref": None}
     sed_param_names = ("T", "nu_ref")
 
     def _gaunt_factor(self, nu, T):
@@ -420,8 +395,6 @@ class SpinningDust(DiffuseComponent):
     peak at `nu_peak`. The amplitudes are given at `nu_ref`.
     """
 
-    DEFAULTS = {**DiffuseComponent.DEFAULTS, "template_path": None, "nu_peak": None,
-                "nu_ref": None}
     sed_param_names = ("nu_peak_eval", "nu_peak_ref", "nu_ref")
 
     def __init__(self, params: Bunch, comp_name: str, pol: str):

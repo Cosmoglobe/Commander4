@@ -24,18 +24,16 @@ from commander4.file_io.chain_writer import (
     write_band_chain_to_file,
     write_compsep_chain_to_file,
 )
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BASE
 from tod_step_fakes import make_step
 
 
 def _params(output_dir: str | None = None, interval: dict | None = None,
             maps_nside: int = 2) -> Bunch:
-    chains = Bunch(write=[1], maps_nside=maps_nside)
-    if interval is not None:
-        chains.interval = Bunch(**interval)
-    output = Bunch(chains=chains)
-    if output_dir is not None:
-        output.dir = output_dir
-    params = Bunch(output=output)
+    chains = {"write": [1], "maps_nside": maps_nside, "interval": interval or {}}
+    params = params_from_dict({**BASE, "output": {"dir": output_dir or "output",
+                                                  "chains": chains}})
     params.resolved_text, params.code_version = "parameters", "test"
     return params
 

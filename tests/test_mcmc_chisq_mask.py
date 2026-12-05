@@ -13,7 +13,9 @@ from pixell.bunch import Bunch
 from commander4.compsep.spectral_sampling import _read_chisq_mask
 from commander4.compsep.spectral_sampling import group_chisq
 from commander4.data_models.band_map import BandMap
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
+from param_fakes import BASE
 
 NSIDE = 2
 NPIX = 12*NSIDE**2
@@ -21,11 +23,9 @@ NPIX = 12*NSIDE**2
 
 def _zero_sky() -> CompList:
     """A single CMB component with zero alms, so the realized sky is identically zero."""
-    cmb = Bunch(enabled=True, component_class="CMB",
-                params=Bunch(lmax=2, polarization="I", 
-                             Cl_prior_amplitude=None))
-    comp_list = CompList.init_from_params(Bunch(components=Bunch(CMB=cmb),
-                                                compsep=Bunch(double_precision=True)))
+    cmb = {"component_class": "CMB", "params": {"lmax": 2, "polarization": "I"}}
+    comp_list = CompList.init_from_params(params_from_dict({
+        **BASE, "components": {"CMB": cmb}, "compsep": {"double_precision": True}}))
     for comp in comp_list:
         comp.amps[:] = 0.0
     return comp_list
@@ -37,7 +37,7 @@ def _chisq(map_sky, inv_var, keep=slice(None), chisq_bands=("Band100",)) -> floa
                        np.asarray(inv_var, dtype=np.float64),
                        nu=100.0, fwhm_arcmin=0.0, nside=NSIDE, lmax=2)
     mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, band_name="Band100", pol="I"))
-    group = Bunch(cfg=Bunch(chisq_bands=list(chisq_bands)), chisq_pixels=keep)
+    group = Bunch(chisq_bands=list(chisq_bands), chisq_pixels=keep)
     return group_chisq(mpi_info, group, band_map, _zero_sky())
 
 

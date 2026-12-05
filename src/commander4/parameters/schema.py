@@ -1,13 +1,10 @@
-"""Which bands and polbands run, and lookups of single settings in the parameter tree.
+"""Which bands and polbands run, and two rules on band settings (`names_or_all`, `band_lmax`).
 
 The blocks of the parameter file are described in the registry (`parameters/spec/`).
 """
 
-import copy
 import logging
 from dataclasses import dataclass
-from typing import Any
-from collections.abc import Sequence
 
 from pixell.bunch import Bunch
 
@@ -17,9 +14,6 @@ logger = logging.getLogger(__name__)
 # handles separately. An IQU band gives two polbands (a band in one polarization), and each
 # CompSep rank works on one polband.
 SPLIT_POLS = {"I": ("I",), "QU": ("QU",), "IQU": ("I", "QU")}
-
-# Variable used to identify lack of default. Not using "None" because its a common default.
-NO_DEFAULT = object()
 
 
 @dataclass(frozen=True)
@@ -45,9 +39,6 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
     """
     bands = []
     seen_names: dict[str, str] = {}
-    if "experiments" not in params:
-        return ()
-
     for experiment_name in params.experiments:
         experiment = params.experiments[experiment_name]
         for band_name in experiment.bands:
@@ -59,7 +50,7 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
                     f"{experiment_name!r}. Band names route MPI messages and must be globally "
                     "unique across experiments."
                 )
-            weight = band.band_weight if "band_weight" in band else "auto"
+            weight = band.band_weight
             if weight != "auto" and not (isinstance(weight, (int, float)) and weight > 0):
                 raise ValueError(f"experiments.{experiment_name}.bands.{band_name}.band_weight is "
                                  f"{weight!r}; expected a positive number or 'auto'.")
@@ -77,121 +68,15 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
 
 def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
     """Returns a tuple of CompSep "polbands" (bands in either I or QU), all I polbands first."""
-    if not compsep_enabled(params) or "bands" not in params.compsep:
+    if not compsep_enabled(params):
         return ()
 
     polbands_by_pol: dict[str, list[CompSepPolBandConfig]] = {"I": [], "QU": []}
     for band_name in params.compsep.bands:
         band = params.compsep.bands[band_name]
-        if band.polarization not in SPLIT_POLS:
-            raise ValueError(
-                f"compsep.bands.{band_name}.polarization is {band.polarization!r}; expected "
-                f"one of {sorted(SPLIT_POLS)}."
-            )
         for pol in SPLIT_POLS[band.polarization]:
             polbands_by_pol[pol].append(CompSepPolBandConfig(band_name=band_name, pol=pol))
     return tuple(polbands_by_pol["I"] + polbands_by_pol["QU"])
-
-
-def resolve_param(params: Bunch, key: str, scopes: Sequence[str], default: Any = NO_DEFAULT,
-                  legal_values: Sequence[Any] | None = None,
-                  legal_types: type | tuple[type, ...] | None = None,
-                  raise_on_missing_scope: bool = True):
-    """The value of `key`, taken from the first of `scopes` that defines it.
-
-    `scopes` are dotted paths into `params`, most specific first, for example
-    `(f"experiments.{exp}.bands.{band}",)`. The scope "" is `params` itself. A scope that sets `0`
-    or `false` still answers.
-
-    Args:
-        default: Returned when no scope defines `key`. Without it, that raises `ValueError`.
-        legal_values: The value (or default) must be one of these.
-        legal_types: The value (or default) must have one of these types.
-        raise_on_missing_scope: Raise on a scope that does not exist in `params`. Pass False for an
-            optional override block, which is then skipped.
-    """
-    def checked(value, source):
-        if legal_types is not None and not isinstance(value, legal_types):
-            allowed = legal_types if isinstance(legal_types, tuple) else (legal_types,)
-            type_names = [allowed_type.__name__ for allowed_type in allowed]
-            raise ValueError(f"'{key}' is {value!r} ({source}), but must have type "
-                             f"{' or '.join(type_names)}.")
-        if legal_values is not None and value not in legal_values:
-            raise ValueError(f"'{key}' is {value!r} ({source}), which is not one of "
-                             f"{list(legal_values)}.")
-        return value
-
-    for scope in scopes:
-        block = params
-        # An empty scope addresses `params` itself, for callers that were handed one block rather
-        # than the whole parameter file.
-        for part in (scope.split(".") if scope else ()):
-            if part not in block:
-                message = (f"Parameter scope '{scope}' does not exist (no '{part}'), so '{key}' "
-                           f"cannot be looked up there; check the parameter file.")
-                if raise_on_missing_scope:
-                    raise ValueError(message)
-                # These prints ended up being very verbose even for 'verbose'. Commenting out.
-                # logger.debug(f"Optional parameter scope '{scope}' is absent; skipping it.")
-                break
-            block = block[part]
-        else:
-            if key in block:
-                source = f"'{scope}'" if scope else "the given parameter block"
-                # logger.debug(f"Resolved '{key}' = {block[key]!r} from {source}.")
-                return checked(block[key], f"from {source}")
-    searched = [scope if scope else "the given parameter block" for scope in scopes]
-    if default is NO_DEFAULT:
-        raise ValueError(f"'{key}' is not set in any of {searched}, and has no default. Set "
-                         f"it in one of them; the first that defines it wins.")
-    # logger.debug(f"'{key}' is not set in any of {searched}; using default {default!r}.")
-    return checked(default, "the default")
-
-
-def read_settings(params: Bunch, name: str, scopes: Sequence[str],
-                  defaults: dict[str, Any]) -> Bunch:
-    """The settings block `name`, with `defaults` for every setting it leaves out.
-
-    The sibling of `resolve_param` for a whole block of settings. `scopes` are dotted paths into
-    `params`, most specific first, and each setting comes from the most specific scope whose `name`
-    block sets it::
-
-        read_settings(params, "abs_gain", (f"experiments.{exp}.bands.{band}.tod_processing",),
-                      {"enabled": False, "from_iter": 1, ...})
-
-    A scope that does not exist sets nothing. Every setting must have a default, so a misspelled
-    setting fails at startup instead of being ignored. A setting whose default is a bool, int,
-    float or str must have that type (an int is accepted for a float); a default of None accepts
-    any value.
-
-    Raises:
-        ValueError: for a setting without a default, or with the wrong type.
-    """
-    # A copy, so that no two settings blocks share a mutable default such as a list.
-    settings = Bunch(**copy.deepcopy(defaults))
-    # The widest scope first, so that each narrower one overrides it.
-    for scope in reversed(scopes):
-        block = params
-        for part in (scope.split(".") if scope else ()):
-            block = block[part] if part in block else Bunch()
-        if name not in block:
-            continue
-        # A block written with nothing below it (`name:`) is None in YAML, and sets nothing.
-        for key, value in (block[name] or {}).items():
-            location = f"{scope}.{name}.{key}" if scope else f"{name}.{key}"
-            if key not in defaults:
-                raise ValueError(f"Unknown setting '{location}'. The known settings of '{name}' "
-                                 f"are {list(defaults)}.")
-            default = defaults[key]
-            if isinstance(default, (bool, int, float, str)):
-                legal_types = (int, float) if isinstance(default, float) else type(default)
-                # bool is a subclass of int in Python, so it has to be told apart explicitly.
-                if (not isinstance(value, legal_types)
-                        or isinstance(value, bool) != isinstance(default, bool)):
-                    raise ValueError(f"'{location}' is {value!r}, but must be a "
-                                     f"{type(default).__name__}.")
-            settings[key] = value
-    return settings
 
 
 def names_or_all(names: list[str] | str | None, known_names: list[str],
@@ -208,7 +93,7 @@ def names_or_all(names: list[str] | str | None, known_names: list[str],
     return list(names)
 
 
-def resolve_band_lmax(params: Bunch, band_name: str, experiment: str | None, nside: int) -> int:
+def band_lmax(band: Bunch, nside: int) -> int:
     """The harmonic bandlimit of one band: its `lmax` parameter, or `3*nside - 1` if unset.
 
     This is C4's equivalent of C3's `BAND_LMAX`, which is likewise stated per band. It is the lmax
@@ -219,17 +104,11 @@ def resolve_band_lmax(params: Bunch, band_name: str, experiment: str | None, nsi
     everything its own pixelization can carry.
 
     Args:
-        band_name: Key of the band under `compsep.bands` (and under its experiment, if it has one).
-        experiment: Name of the experiment providing the band, or None for a `get_from: file` band,
-            whose settings live in its `compsep.bands` entry rather than in an experiment block.
+        band: The band's block: its experiment band, or its `compsep.bands` entry for a
+            `get_from: file` band.
         nside: The band's map resolution, i.e. its `eval_nside`.
     """
-    if experiment is None:
-        scope = f"compsep.bands.{band_name}"
-    else:
-        scope = f"experiments.{experiment}.bands.{band_name}"
-    lmax = resolve_param(params, "lmax", (scope,), default=None)
-    return 3*nside - 1 if lmax is None else int(lmax)
+    return 3*nside - 1 if band.lmax is None else band.lmax
 
 
 # The three method-specific sections a sampling group can live in. Compsep exists to run these, so
@@ -244,7 +123,4 @@ def compsep_enabled(params: Bunch) -> bool:
     False means TOD-only mode: no compsep ranks are allocated, and the TOD side runs against the
     fixed initial sky model it builds from `components`.
     """
-    if "compsep" not in params:
-        return False
-    return any(section in params.compsep and bool(params.compsep[section])
-               for section in SAMPLING_GROUP_SECTIONS)
+    return any(len(params.compsep[section]) > 0 for section in SAMPLING_GROUP_SECTIONS)

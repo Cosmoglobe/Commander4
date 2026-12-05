@@ -266,7 +266,8 @@ components:
       # The multipole at which `Cl_prior_amplitude` is given.
       Cl_prior_l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. One value, or an [I, QU] pair.
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
       Cl_prior_l_apod: null
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
@@ -303,7 +304,8 @@ components:
       # The multipole at which `Cl_prior_amplitude` is given.
       Cl_prior_l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. One value, or an [I, QU] pair.
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
       Cl_prior_l_apod: null
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
@@ -343,7 +345,8 @@ components:
       # The multipole at which `Cl_prior_amplitude` is given.
       Cl_prior_l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. One value, or an [I, QU] pair.
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
       Cl_prior_l_apod: null
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
@@ -381,7 +384,8 @@ components:
       # The multipole at which `Cl_prior_amplitude` is given.
       Cl_prior_l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. One value, or an [I, QU] pair.
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
       Cl_prior_l_apod: null
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
@@ -419,7 +423,8 @@ components:
       # The multipole at which `Cl_prior_amplitude` is given.
       Cl_prior_l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. One value, or an [I, QU] pair.
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
       Cl_prior_l_apod: null
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an

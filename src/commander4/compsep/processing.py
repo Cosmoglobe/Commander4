@@ -22,7 +22,7 @@ from commander4.compsep.spectral_sampling import MCMCGroup, sample_spectral_para
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
-from commander4.parameters.schema import resolve_band_lmax
+from commander4.parameters.schema import band_lmax
 from commander4.diagnostics.performance import benchmark, bench_summary, bench_reset
 
 logger = logging.getLogger(__name__)
@@ -74,9 +74,9 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     band_lmaxes = {}
     for band_str in params.compsep.bands:
         band = params.compsep.bands[band_str]
-        experiment = None if band.get_from == "file" else band.get_from
-        source = band if experiment is None else params.experiments[experiment].bands[band_str]
-        band_lmaxes[band_str] = resolve_band_lmax(params, band_str, experiment, source.eval_nside)
+        source = band if band.get_from == "file" else params.experiments[band.get_from].bands[
+            band_str]
+        band_lmaxes[band_str] = band_lmax(source, source.eval_nside)
     if not band_lmaxes:
         return
     highest_lmax = max(band_lmaxes.values())

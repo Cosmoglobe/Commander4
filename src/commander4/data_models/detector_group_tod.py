@@ -27,7 +27,7 @@ class DetectorGroupTOD:
         experiment_name (str): Experiment identifier (e.g. ``'PlanckLFI'``).
         band_name (str): Band identifier (e.g. ``'30GHz'``).
         nside (int): HEALPix nside for map evaluation.
-        lmax (int|None): The band lmax (`resolve_band_lmax`), up to which the sky model is
+        lmax (int|None): The band lmax (`band_lmax`), up to which the sky model is
             realized for this band. None means `3*nside - 1`.
         nu (float): Band centre frequency in GHz.
         fwhm_arcmin (float): Beam FWHM in arcminutes.

@@ -41,7 +41,7 @@ from commander4.data_models.scan_tod import ScanTOD
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pointing import (PixelPointing, ScanBoresightPointing,
                                              DetectorBoresightPointing)
-from commander4.parameters.schema import resolve_band_lmax, resolve_param
+from commander4.parameters.schema import band_lmax
 from commander4.tod.noise.psd import NoisePSD, NoisePSDOof
 from commander4.math_utils.transfer_func import _tau_sec, _build_from_node
 
@@ -85,9 +85,9 @@ class TODReader:
         self.experiment = experiment
         self.band = band
         self.det_names = list(band.detectors)
-        self.lmax = resolve_band_lmax(params, band._name, experiment._name, band.eval_nside)
+        self.lmax = band_lmax(band, band.eval_nside)
         # The unit the band quotes its gains and maps in (see `DetectorGroupTOD.band_unit`).
-        if getattr(band, "band_unit", None) is not None:
+        if band.band_unit is not None:
             self.band_unit = band.band_unit
         else:
             self.band_unit = "uK_RJ"
@@ -96,13 +96,11 @@ class TODReader:
                                "explicitly (e.g. uK_CMB for CMB-calibrated gains) to silence this.")
         self.boresight_pointing = boresight_pointing
         self.hfi_demodulation = hfi_demodulation
-        scope = (f"experiments.{experiment._name}.bands.{band._name}",)
-        self.bad_data_bitmask = resolve_param(params, "bad_data_bitmask", scope, legal_types=int)
-        self.min_unmasked_fraction = resolve_param(params, "min_unmasked_fraction", scope,
-                                                   default=0.0)
-        self.max_rms_ratio = resolve_param(params, "max_rms_ratio", scope, default=None)
+        self.bad_data_bitmask = band.bad_data_bitmask
+        self.min_unmasked_fraction = band.min_unmasked_fraction
+        self.max_rms_ratio = band.max_rms_ratio
         # A TOD that the dispatcher replaces with a simulation after reading may be zeros on disk.
-        self.tod_is_simulated = resolve_param(params, "replace_tod_with_sim", scope, default=False)
+        self.tod_is_simulated = band.replace_tod_with_sim
 
         self.default_mask, self.specific_masks = read_processing_masks(band_comm, band)
         self.noise_model = NoisePSDOof() if noise_model is None else noise_model
@@ -169,9 +167,8 @@ class TODReader:
                                 self.band.eval_nside, self.band.freq, self.band.fwhm, fsamp,
                                 len(self.det_names), self.band.polarization, self.noise_model,
                                 tf=(_build_from_node(self.band.transfer_function)
-                                    if getattr(self.band, "transfer_function", None) is not None
-                                    else None),
-                                instrument_filepath=getattr(self.band, "instrument_file", None),
+                                    if self.band.transfer_function is not None else None),
+                                instrument_filepath=self.band.instrument_file,
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
                                 lmax=self.lmax)
 
@@ -397,10 +394,9 @@ def read_processing_masks(band_comm: MPI.Comm,
     default_mask = None
     named_masks: dict[str, NDArray] = {}
     if band_comm.Get_rank() == 0:
-        filename = getattr(band_params, "processing_mask", None)
-        if filename is not None:
-            default_mask = hp.read_map(filename, field=0, dtype=bool)
-        for name, mask_file in (getattr(band_params, "processing_masks", None) or {}).items():
+        if band_params.processing_mask is not None:
+            default_mask = hp.read_map(band_params.processing_mask, field=0, dtype=bool)
+        for name, mask_file in band_params.processing_masks.items():
             if mask_file is not None:  # Not set: the step uses `processing_mask`.
                 named_masks[name] = hp.read_map(mask_file, field=0, dtype=bool)
     # bcast returns the broadcast object (it does not fill in place), so capture the return value.

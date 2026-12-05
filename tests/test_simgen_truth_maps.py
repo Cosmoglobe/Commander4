@@ -285,11 +285,12 @@ def test_truth_map_is_readable_as_a_commander4_init_map(tmp_path):
     write_component_truth_maps(str(tmp_path), [comp], NSIDE, "uK_RJ")
     truth_path = str(tmp_path / "truth_ThermalDust.fits")
 
-    comp_params = Bunch(polarization="IQU", lmax=3 * NSIDE - 1,
-                        Cl_prior_amplitude=None,
-                        beta=1.54, T=20.0, nu_ref=353.0, units="uK_RJ")
-    c4_params = Bunch(components=Bunch(ThermalDust=Bunch(params=comp_params)),
-                      compsep=Bunch(double_precision=False))
+    from commander4.parameters.resolve import params_from_dict
+    from param_fakes import BASE
+    comp_params = {"polarization": "IQU", "lmax": 3 * NSIDE - 1, "beta": 1.54, "T": 20.0,
+                   "nu_ref": 353.0, "units": "uK_RJ"}
+    c4_params = params_from_dict({**BASE, "components": {"ThermalDust": {
+        "component_class": "ThermalDust", "params": comp_params}}})
     c4_comp = ThermalDust(c4_params, "ThermalDust", "I")
 
     c4_comp.amps = _read_view_alms_from_fits(c4_comp, truth_path).astype(c4_comp.amps.dtype)

@@ -64,9 +64,9 @@ def collect_fit_diagnostics(mpi_info: MPIInfo, params: Bunch, band_map: BandMap,
     """
     compsep = mpi_info.compsep
     chains = params.output.chains
-    nside_chisq = int(getattr(chains, "nside_chisq", 256))
-    include_chisq_map = bool(getattr(chains.include, "chisq_map", False))
-    include_residual_maps = bool(getattr(chains.include, "compsep_residual_maps", False))
+    nside_chisq = chains.nside_chisq
+    include_chisq_map = chains.include.chisq_map
+    include_residual_maps = chains.include.compsep_residual_maps
 
     residual = band_map.map_sky - comp_list.get_sky_at_band(band_map)
     npix, npix_chisq = band_map.map_sky.shape[-1], hp.nside2npix(nside_chisq)

@@ -81,14 +81,6 @@ def test_numeric_and_auto_band_weights_are_not_mixed() -> None:
         enabled_tod_bands(params)
 
 
-def test_unknown_compsep_polarization_is_rejected() -> None:
-    params = _params()
-    params.compsep.bands.BandA.polarization = "IQ"
-
-    with pytest.raises(ValueError, match="polarization"):
-        enabled_compsep_polbands(params)
-
-
 def test_tod_context_has_no_detector_hierarchy() -> None:
     params = _params({"Experiment": {"Band": _tod_band(1)}}, compsep={})
 

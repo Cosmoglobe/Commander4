@@ -52,8 +52,7 @@ def make_iteration_rng(params: Bunch, mpi_info: MPIInfo, chain: int, iteration: 
     """Return the random generator for one chain, iteration, and rank.
     """
     import numpy as np
-    root_seed = int(params.gibbs.seed) if "seed" in params.gibbs else 1995
-    return np.random.default_rng([root_seed, chain, iteration, mpi_info.world.rank])
+    return np.random.default_rng([params.gibbs.seed, chain, iteration, mpi_info.world.rank])
 
 
 def run_tod_side(mpi_info: MPIInfo, params: Bunch, start: ChainStart) -> None:
