@@ -112,36 +112,23 @@ def _noise_band(**band_keys) -> Bunch:
     return params.experiments.EXP.bands.BandA
 
 
-@pytest.mark.parametrize("limits, expected", [
-    ({}, [[0.1, 3.0], [0.2, 4.0]]),
-    ({"psd_fit_nu_min": 0.0}, [[0.0, 3.0], [0.0, 4.0]]),
-    ({"psd_fit_nu_max": 2.0}, [[0.1, 2.0], [0.2, 2.0]]),
-    ({"psd_fit_nu_min": 0.5, "psd_fit_nu_max": 2.0}, [[0.5, 2.0], [0.5, 2.0]]),
-])
-def test_noise_fit_limits_are_applied_to_model(limits: dict, expected: list[list[float]]) -> None:
-    """YAML limits override only the specified endpoints."""
-    band = _noise_band(tod_processing={"corr_noise": {"enabled": True, **limits}})
-    model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [0.1, 3.0], [0.2, 4.0]])
-    model.apply_param_file(band)
-    np.testing.assert_array_equal(model.nu_fit[1:], expected)
+def test_noise_fit_range_applies_to_every_parameter_but_sigma0() -> None:
+    model = NoisePSDOof()
+    model.apply_param_file(_noise_band(psd_fit_nu_min=0.5, psd_fit_nu_max=2.0))
+    np.testing.assert_array_equal(model.nu_fit[1:], [[0.5, 2.0], [0.5, 2.0]])
     assert np.isnan(model.nu_fit[0]).all()
 
 
-def test_noise_prior_bounds_left_alone_when_the_parameter_file_is_silent():
-    """A reader's instrument-appropriate defaults must survive an unconfigured parameter file."""
-    model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.03, 40.0], [-4.0, -2.0]],
-                        nu_fit=[[np.nan, np.nan], [0, 3.0], [0, 3.0]])
-    model.apply_param_file(_noise_band())
-    np.testing.assert_allclose(model.P_uni[1], [0.03, 40.0])
-    np.testing.assert_allclose(model.P_uni[2], [-4.0, -2.0])
-    np.testing.assert_array_equal(model.nu_fit[1:], [[0, 3.0], [0, 3.0]])
-
-
-def test_noise_prior_bounds_override_only_the_named_parameters():
-    model = NoisePSDOof(P_uni=[[np.nan, np.nan], [0.03, 40.0], [-4.0, -2.0]])
-    model.apply_param_file(_noise_band(noise_prior_bounds={"fknee": [0.001, 5.0]}))
+def test_noise_prior_bounds_and_start_values_come_from_the_band():
+    """The prior mean is also the start value, used when neither the parameter file nor the data
+    files give initial noise parameters."""
+    model = NoisePSDOof()
+    model.apply_param_file(_noise_band(noise_prior_bounds={"fknee": [0.001, 5.0]},
+                                       noise_prior={"fknee": [0.1, np.inf]}))
     np.testing.assert_allclose(model.P_uni[1], [0.001, 5.0])
-    np.testing.assert_allclose(model.P_uni[2], [-4.0, -2.0])  # untouched
+    np.testing.assert_allclose(model.P_uni[2], BAND["noise_prior_bounds"]["alpha"])
+    assert model.params[1] == pytest.approx(0.1)
+    assert model.params[2] == pytest.approx(BAND["noise_prior"]["alpha"][0])
 
 
 def test_noise_prior_sets_the_informative_prior_from_the_parameter_file():
@@ -164,7 +151,9 @@ def test_a_nonpositive_prior_rms_in_the_parameter_file_freezes_that_parameter():
     assert model.is_sampled(2)
 
 
-def test_a_noise_prior_for_a_parameter_the_model_lacks_is_rejected():
-    """A white model has no fknee, so its prior would be ignored without a word."""
-    with pytest.raises(ValueError, match="fknee"):
-        NoisePSDWhite().apply_param_file(_noise_band(noise_prior={"fknee": [1.0, 1.0]}))
+def test_a_model_takes_only_the_priors_of_its_own_parameters():
+    """A white model has sigma0 alone, which is estimated from the data: the 1/f priors that
+    every band states leave it as it was."""
+    model = NoisePSDWhite()
+    model.apply_param_file(_noise_band())
+    assert np.isnan(model.P_uni).all() and np.isnan(model.params).all()

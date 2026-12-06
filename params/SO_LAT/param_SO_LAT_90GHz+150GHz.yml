@@ -62,7 +62,7 @@ compsep:
 
   bands:
     ### TOD BANDS ###
-    SO_LAT_i1ws0_f90:
+    SO_LAT_i1ws0_f090:
       get_from: SO_LAT
       polarization: "IQU"
 
@@ -172,11 +172,10 @@ components:
 # ----------------------------------------
 experiments:
   SO_LAT:
-    experiment_id: "SO_LAT"
+    # The instrument: reader, flag bits, noise priors, bands and detectors.
+    ? !include "../instruments/so_lat.yml"
     sparse_maps: true
-    bad_data_bitmask: 0b11111111111111111111111111111111  # Entries in the 32-bit bitmask corresponding to bad data.
     min_unmasked_fraction: 0.9  # Read-time cut: drop detector-scans with less unflagged data.
-    jump_bitmask: 0b00000000000000000000000000000010
 
     tod_processing:
       mapmaker: "bin"
@@ -216,30 +215,14 @@ experiments:
         sample_psd_params: True     # Resample the noise-model parameters (needs corr_noise.enabled).
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        psd_fit_nu_min: 0.02          # Min frequency (Hz) for noise-PSD parameter fitting.
-        psd_fit_nu_max: 10.0          # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: true                 # Fit every Fourier mode (False) or a mode-weighted binned PSD.
         cg:
           max_iter: 50               # Max CG iterations; 0 -> skip CG and use the stationary fallback.
           err_tol: 1.0e-5            # Correlated-noise CG convergence tolerance.
 
     bands:
-      SO_LAT_i1ws0_f90:
+      SO_LAT_i1ws0_f090:
         band_weight: 233
-        eval_nside: 8192
-        fwhm: 2.2 # [arcmin]
-        freq: 90.0 # [GHz]
-        band_unit: "uK_CMB"
-        polarization: "IQU"
-        # filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelist_SO_LAT_i1ws2.txt"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_LAT_v2/filelist_SO_LAT_i1ws0.txt"
-        # processing_mask: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources.fits
-        processing_masks:
-          ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-          gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-        detectors:
-          # ? !include detectors/detectors.yml
-          ? !include "detectors/detectors_i1ws0_f090.yml"
         tod_processing:
           abs_gain:
             calibrate_against: "sky"
@@ -247,20 +230,8 @@ experiments:
             calibrate_against: "sky"
           temporal_gain:
             calibrate_against: "sky"
-
       SO_LAT_i1ws0_f150:
         band_weight: 228
-        eval_nside: 8192
-        fwhm: 1.4 # [arcmin]
-        freq: 150.0 # [GHz]
-        band_unit: "uK_CMB"
-        polarization: "IQU"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_LAT_v2/filelist_SO_LAT_i1ws0_f150.txt"
-        processing_masks:
-          ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-          gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-        detectors:
-          ? !include "detectors/detectors_i1ws0_f150.yml"
         tod_processing:
           abs_gain:
             calibrate_against: "sky"

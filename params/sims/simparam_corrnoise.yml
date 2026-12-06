@@ -98,6 +98,16 @@ experiments:
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
 
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0                  # Fit the full band; the injected PSD is valid everywhere.
+    psd_fit_nu_max: 16.0                 # Nyquist is 16.25 Hz at fsamp = 32.5.
+
     tod_processing:
       mapmaker: "bin"
       cg_mapmaker:
@@ -132,8 +142,6 @@ experiments:
         sample_psd_params: True            # Sample fknee and alpha (needs corr_noise.enabled).
         nomono: False                        # Try `onlymono: True` to compare against the
         onlymono: False                      # offset-only correlated-noise model.
-        psd_fit_nu_min: 0.0                  # Fit the full band; the injected PSD is valid everywhere.
-        psd_fit_nu_max: 16.0                 # Nyquist is 16.25 Hz at fsamp = 32.5.
         psd_bin: False                       # Fit every Fourier mode rather than a binned PSD.
         cg:
           max_iter: 60

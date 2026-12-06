@@ -21,4 +21,10 @@ BAND = {
     "fwhm": 30.0,
     "polarization": "I",
     "eval_nside": 16,
+    "band_unit": "uK_RJ",
+    # The values of the default `NoisePSDOof`.
+    "noise_prior_bounds": {"fknee": [0.01, 100.0], "alpha": [-4.5, -0.5]},
+    "noise_prior": {"fknee": [10.0, float("inf")], "alpha": [-2.7, float("inf")]},
+    "psd_fit_nu_min": 0.0,
+    "psd_fit_nu_max": 10.0,
 }

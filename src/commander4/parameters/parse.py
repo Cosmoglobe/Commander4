@@ -11,6 +11,7 @@ The rules for combining files are:
     not set the same key.
   * `key: !disable` deletes the key and everything below it, also when its value came from an
     included file. The result is as if the key had never been written.
+  * An included file may not set `tod_processing`, so that the run's choices are in the run file.
   * Any other YAML tag is an error.
 """
 
@@ -131,6 +132,11 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
             raise ValueError(f"'{'.'.join(map(str, path + (key,)))}' is set twice in "
                              f"{loader.name}: lines {line_of_key[key]} and {line}")
         line_of_key[key] = line
+        # `included_by` ends with this file, so a longer chain means this file was included.
+        if key == "tod_processing" and len(included_by) > 1:
+            raise ValueError(f"{loader.name}:{line}: an included file may not set tod_processing. "
+                             "What the TOD side does is a choice of the run: write it in the run "
+                             "file.")
         if value_node.tag == "!disable":
             value = DISABLED
         else:

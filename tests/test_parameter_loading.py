@@ -108,6 +108,19 @@ def test_a_key_written_twice_or_set_by_two_included_files_is_rejected(tmp_path) 
         load_params(str(tmp_path / "params.yml"))
 
 
+def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
+    """The run's choices belong in the run file, also deep inside a band of an included file."""
+    (tmp_path / "instrument.yml").write_text(
+        "bands:\n  Band:\n    freq: 30.0\n    tod_processing:\n      mapmaker: bin\n",
+        encoding="utf-8")
+    (tmp_path / "params.yml").write_text(
+        "experiments:\n  Exp:\n    ? !include instrument.yml\n    tod_processing:\n"
+        "      mapmaker: CG\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"instrument.yml:4: an included file may not set "
+                                         r"tod_processing"):
+        load_params(str(tmp_path / "params.yml"))
+
+
 def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path) -> None:
     (tmp_path / "maps.yml").write_text(
         "WMAPKa:\n  freq: 33.0\nWMAPQ:\n  freq: 41.0\n", encoding="utf-8")

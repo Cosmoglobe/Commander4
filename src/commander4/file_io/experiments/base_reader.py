@@ -64,19 +64,19 @@ class TODReader:
         params, experiment, band: The full parameter file, and this band's experiment and band
             blocks. The band's ``detectors`` set the full-band detector order: a detector's
             position there is its ``det_idx_fullband``.
-        noise_model: The band's noise PSD model, with priors suited to the instrument. The
-            parameter file's noise settings are applied on top. None means `NoisePSDOof` with its
-            own defaults.
+        noise_model: The band's noise PSD model. None means `NoisePSDOof`. Its priors and fit
+            range come from the band block (`NoisePSD.apply_param_file`).
         boresight_pointing: The files store one boresight path per scan plus each detector's
             focal-plane offset, instead of each detector's pixels and angles.
         pol_eff_from_instrument_file: Take each detector's polarization response from
             ``<detector>/polEff`` (in percent) in the band's ``instrument_file``.
         hfi_demodulation: The TOD holds alternating Planck HFI modulation half-cycles.
 
-    Read from the band block of the parameter file: ``bad_data_bitmask`` (required);
-    ``min_unmasked_fraction`` (default 0) for `keep_detector`; ``max_rms_ratio`` (default None,
-    which disables the cut) for `drop_level_outliers`; and ``replace_tod_with_sim``. The
-    experiment block is used only for its name.
+    Read from the band block of the parameter file: ``band_unit``, ``bad_data_bitmask``, the noise
+    priors and fit range, ``min_unmasked_fraction`` for `keep_detector`, ``max_rms_ratio`` (None
+    disables the cut) for `drop_level_outliers`, and ``replace_tod_with_sim``. The experiment
+    block is used only for its name. A reader subclass holds what the file format needs, not
+    instrument values: those are in the parameter file.
     """
     def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch, *,
                  noise_model: NoisePSD | None = None, boresight_pointing: bool = False,
@@ -87,13 +87,7 @@ class TODReader:
         self.det_names = list(band.detectors)
         self.lmax = band_lmax(band, band.eval_nside)
         # The unit the band quotes its gains and maps in (see `DetectorGroupTOD.band_unit`).
-        if band.band_unit is not None:
-            self.band_unit = band.band_unit
-        else:
-            self.band_unit = "uK_RJ"
-            if band_comm.Get_rank() == 0:
-                logger.warning(f"Band {band._name} has no `band_unit`; assuming uK_RJ. Set it "
-                               "explicitly (e.g. uK_CMB for CMB-calibrated gains) to silence this.")
+        self.band_unit = band.band_unit
         self.boresight_pointing = boresight_pointing
         self.hfi_demodulation = hfi_demodulation
         self.bad_data_bitmask = band.bad_data_bitmask

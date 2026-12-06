@@ -453,8 +453,8 @@ class TestNoisePSD2Oof:
     def test_fit_range_from_the_parameter_file_sets_every_sampled_window(self):
         """The shared fit limits must reach all four sampled parameters, not just fknee/alpha."""
         m = NoisePSD2Oof()
-        params = _band_params(corr_noise={"enabled": True, "psd_fit_nu_min": 0.5,
-                                          "psd_fit_nu_max": 4.0})
+        params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {
+            "BAND": {"psd_fit_nu_min": 0.5, "psd_fit_nu_max": 4.0}}}}})
         m.apply_param_file(params.experiments.EXP.bands.BAND)
         np.testing.assert_array_equal(m.nu_fit[1:], np.tile([0.5, 4.0], (4, 1)))
         assert np.all(np.isnan(m.nu_fit[0]))   # the sigma0 row is left alone
@@ -614,12 +614,10 @@ class TestSampleCorrelatedNoise:
     @pytest.mark.parametrize("psd_bin", [False, True])
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
-        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin,
-                                   "psd_fit_nu_min": 1.0, "psd_fit_nu_max": 2.0}}
+        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin}}
         noise = make_step(Noise, settings=settings)
         config = noise.cfg
-        model = NoisePSDOof()
-        model.apply_param_file(_band_params(**settings).experiments.EXP.bands.BAND)
+        model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [1.0, 2.0], [1.0, 2.0]])
         tod = np.random.default_rng(4).normal(size=4096)
         time = np.arange(tod.size) / 8.0
         contaminated = tod + 100 * np.cos(2 * np.pi * 0.5 * time)

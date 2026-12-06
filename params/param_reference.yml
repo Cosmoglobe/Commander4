@@ -480,9 +480,9 @@ experiments:
         # 3*eval_nside - 1.
         lmax: null
         # The unit of the gains (the detector `gain` entries and the scan files' `scalars`), and of
-        # the maps in the chain. Internally everything is uK_RJ. Not set: uK_RJ, with a warning. One
-        # of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-        band_unit: null
+        # the maps in the chain. Internally everything is uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB,
+        # mK_CMB, K_CMB, MJy/sr.
+        band_unit: REQUIRED
         # The file format, which selects the TOD reader: a module of file_io/experiments/. One of:
         # general, planck_lfi, planck_hfi, akari, SO_LAT, SO_SAT, litebird_sim_spawndetectors.
         experiment_id: REQUIRED
@@ -526,19 +526,22 @@ experiments:
         # Hard [min, max] limits of the sampled 1/f parameters. They are the ends of the sampler's
         # grid, so a true value outside cannot be recovered.
         noise_prior_bounds:
-          # Limits of the knee frequency [Hz]. Not set: the TOD reader's value.
-          fknee: null
-          # Limits of the slope. Not set: the TOD reader's value.
-          alpha: null
+          # Limits of the knee frequency [Hz].
+          fknee: REQUIRED
+          # Limits of the slope.
+          alpha: REQUIRED
 
         # [mean, rms] of the prior on the 1/f parameters. The mean is also the start value. An rms
         # of .inf gives a flat prior; an rms <= 0 holds the parameter fixed.
         noise_prior:
-          # Prior on the knee frequency [Hz]. Its rms is in decades. Not set: the TOD reader's
-          # value.
-          fknee: null
-          # Prior on the slope. Not set: the TOD reader's value.
-          alpha: null
+          # Prior on the knee frequency [Hz]. Its rms is in decades.
+          fknee: REQUIRED
+          # Prior on the slope.
+          alpha: REQUIRED
+        # Lower end of the frequency range [Hz] the 1/f parameters are fitted over.
+        psd_fit_nu_min: REQUIRED
+        # Upper end of that range [Hz]. .inf: all frequencies.
+        psd_fit_nu_max: REQUIRED
         # [sigma0, fknee, alpha] to start from, in detector units. Not set: from the data files,
         # else from the prior means.
         initial_noise_params: null
@@ -702,8 +705,8 @@ experiments:
             decimation: 1
 
           # Runs inside the mapmaker's scan loop: draws a correlated-noise realization per detector-
-          # scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors are instrument
-          # facts and live in the band block.
+          # scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors and fit range are
+          # instrument facts and live in the band block.
           corr_noise:
             # Draw correlated-noise realizations.
             enabled: false
@@ -716,11 +719,6 @@ experiments:
             nomono: false
             # Model n_corr as the mean of each scan alone (a debugging mode).
             onlymono: false
-            # Lower end of the frequency range [Hz] the 1/f parameters are fitted over. Not set: the
-            # noise model's own value.
-            psd_fit_nu_min: null
-            # Upper end of that range [Hz]. Not set: the noise model's own value.
-            psd_fit_nu_max: null
             # Fit a binned power spectrum instead of every Fourier mode. Much faster on long scans.
             psd_bin: false
             # Evaluate the Fourier filters with a DCT. The same operator at about half the cost.

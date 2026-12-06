@@ -121,18 +121,14 @@ components:
 # ----------------------------------------
 experiments:
   PlanckHFI:
-    sparse_maps: true
-    experiment_id: "planck_hfi"  # Decides expected data format, what TOD reader is used, etc.
+    # The instrument: reader, flag bits, noise priors, bands and detectors.
+    ? !include "../instruments/planck_hfi.yml"
     instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v6.h5"
+    sparse_maps: true
     # Scans 51-23938 (OD 92-879), the range Commander3's HFI runs use. It also leaves out ODs
     # 880-882, whose tod_v2 files hold no data.
     scan_id_start: 51
     scan_id_stop: 23939
-    bad_data_bitmask: 767  # 767 stolen from C3. Previously used flag 515:
-                           # Chunk-boundary filler (bit 0) + DPC glitches (bit 1, 100/143 GHz
-                           # only) + NPIPE glitches (bit 9, all bands). Masks 10-20% of all
-                           # samples. Bit 8 labels a whole chunk, not bad samples: never set it.
-                           # NB: This will *mask* all glitches. In the future we want to fit them.
     min_unmasked_fraction: 0.5  # Read-time cut: drop detector-scans with less unflagged data.
 
     tod_processing:
@@ -167,8 +163,6 @@ experiments:
         sample_psd_params: true     # Resample noise-model params (needs corr_noise.enabled).
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
-        psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: true                 # Fit every Fourier mode (False) or mode-weighted binned PSD.
         use_dct: true                 # Evaluate the n_corr Fourier filters as a length-nsamp DCT
                                       # rather than the length-2*nsamp mirrored FFT. Same operator,
@@ -186,24 +180,9 @@ experiments:
         beam_norm: 2.0     # C3's LevelS-comparison factor on the sidelobe beams.
 
     bands:
-      Planck143GHz:
-        eval_nside: 2048
-        fwhm: 7.30 # [arcmin]
-        freq: 143.0 # [GHz]
-        band_unit: "K_CMB"
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
-        # The filelist Commander3's HFI runs use (hke's param_hfi_multi_v3).
-        filelist: "/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
-        detectors:
-          143-1a: {gain: 1.6e+05}
-          143-1b: {gain: 1.5e+05}
-          143-2a: {gain: 1.6e+05}
-          143-2b: {gain: 1.6e+05}
-          143-3a: {gain: 1.6e+05}
-          143-3b: {gain: 1.5e+05}
-          143-4a: {gain: 1.5e+05}
-          143-4b: {gain: 1.5e+05}
-          143-5: {gain: 2.2e+05}   # 143-5/6/7 are unpolarized SWBs (RIMO polEff 1.7-6.6%).
-          143-6: {gain: 1.8e+05}
-          143-7: {gain: 2.0e+05}
+      # Only 143 GHz.
+      Planck100GHz: !disable
+      Planck217GHz: !disable
+      Planck353GHz: !disable
+      Planck545GHz: !disable
+      Planck857GHz: !disable

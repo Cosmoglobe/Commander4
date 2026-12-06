@@ -40,11 +40,10 @@ class Noise(TODStep):
         cfg: The `tod_processing.corr_noise` settings. `enabled` and `from_iter` decide when the
             correlated noise is sampled. The rest are passed on to `sample_correlated_noise`, and
             `cg` holds its CG controls (max_iter=0 selects the stationary fallback).
-            `psd_fit_nu_min`/`psd_fit_nu_max` are applied to the noise model by
-            `NoisePSD.apply_param_file`.
         sigma0_cfg: The `tod_processing.sigma0` settings: whether sigma0 is estimated (`enabled`),
             and how (`method`, `decimation`). They apply with and without correlated noise.
-        noise_model: The band's `NoisePSD`, which defines the parameters.
+        noise_model: The band's `NoisePSD`, which defines the parameters, their priors and the
+            frequency range they are fitted over.
         ncorr_cg_residual, ncorr_cg_niter, ncorr_converged, ncorr_high_var: (nscans, ndet)
             Diagnostics of this iteration's correlated-noise draws, written to the chain: the final
             relative CG residual, the iteration count, whether the CG converged, and whether the

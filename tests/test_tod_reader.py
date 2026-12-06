@@ -62,7 +62,7 @@ def make_params(directory: Path, paths: list[str], det_names: list[str],
     """
     write_filelist(str(directory / "filelist.txt"), list(enumerate(paths, start=1)))
     return params_from_dict({**BASE, "experiments": {"Exp": {
-        "experiment_id": "general", "bad_data_bitmask": 6111232, **experiment_keys,
+        **BAND, "bad_data_bitmask": 6111232, **experiment_keys,
         "bands": {"Band": {"filelist": str(directory / "filelist.txt"), "eval_nside": 1,
                            "freq": 100.0, "fwhm": 10.0, "polarization": "IQU",
                            "detectors": {name: {} for name in det_names}}}}}})

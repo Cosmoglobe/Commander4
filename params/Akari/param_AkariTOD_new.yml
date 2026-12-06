@@ -170,6 +170,16 @@ experiments:
     bad_data_bitmask: 2097149 #0b1111111111111111111111111111101
     min_unmasked_fraction: 0.05  # Read-time cut: drop detector-scans with less unflagged data.
 
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
+    psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
+
     tod_processing:
       mapmaker: "CG"
       abs_gain:
@@ -200,8 +210,6 @@ experiments:
         sample_psd_params: False     # Resample noise-model params (needs corr_noise.enabled).
         nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
         onlymono: False               # Model the correlated noise as only the per-scan offset.
-        psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
-        psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
         psd_bin: False                # Fit every Fourier mode (False) or mode-weighted binned PSD.
         cg:
           max_iter: 60                # Max CG iterations; 0 -> skip CG, use stationary fallback.

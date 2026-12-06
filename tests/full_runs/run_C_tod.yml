@@ -86,6 +86,16 @@ experiments:
     min_unmasked_fraction: 0.5
     max_rms_ratio: 6.0
 
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.01
+    psd_fit_nu_max: 4.0
+
     tod_processing:
       mapmaker: "CG"
       cg_mapmaker:
@@ -121,8 +131,6 @@ experiments:
         sample_psd_params: true
         nomono: true
         onlymono: false
-        psd_fit_nu_min: 0.01
-        psd_fit_nu_max: 4.0
         psd_bin: true
         use_dct: true
         cg:

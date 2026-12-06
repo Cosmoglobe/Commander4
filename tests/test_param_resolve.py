@@ -39,6 +39,11 @@ experiments:
     fwhm: 10.0
     polarization: IQU
     eval_nside: 16
+    band_unit: uK_RJ
+    noise_prior_bounds: {fknee: [0.01, 100.0], alpha: [-4.5, -0.5]}
+    noise_prior: {fknee: [10.0, .inf], alpha: [-2.7, .inf]}
+    psd_fit_nu_min: 0.0
+    psd_fit_nu_max: 10.0
     tod_processing:
       abs_gain: {enabled: true}
     bands:
@@ -153,9 +158,9 @@ def test_every_key_gets_a_value_and_where_it_came_from(tmp_path) -> None:
     band_path = ("experiments", "EXP", "bands", "A")
     gain = tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]
     assert gain["enabled"] is True and gain["mask_threshold"] == 0.5
-    assert origins[band_path + ("freq",)] == "params.yml:17"
+    assert origins[band_path + ("freq",)] == "params.yml:22"
     assert origins[band_path + ("tod_processing", "abs_gain", "enabled")] == \
-        "params.yml:15, from the experiment"
+        "params.yml:20, from the experiment"
     assert origins[band_path + ("tod_processing", "abs_gain", "mask_threshold")] == "default"
 
 

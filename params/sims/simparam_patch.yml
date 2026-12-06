@@ -135,6 +135,16 @@ experiments:
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
     sparse_maps: true              # The feature under test; flip to false for the comparison run.
 
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0
+    psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
+
     tod_processing:
       mapmaker: "bin"
       cg_mapmaker:
@@ -168,8 +178,6 @@ experiments:
         sample_psd_params: True
         nomono: False
         onlymono: False
-        psd_fit_nu_min: 0.0
-        psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
         psd_bin: False
         cg:
           max_iter: 60

@@ -89,18 +89,14 @@ TOD_PROCESSING = dict(
 
     corr_noise=dict(
         _doc="Runs inside the mapmaker's scan loop: draws a correlated-noise realization per "
-             "detector-scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors are "
-             "instrument facts and live in the band block.",
+             "detector-scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors and "
+             "fit range are instrument facts and live in the band block.",
         enabled=P(False, "Draw correlated-noise realizations."),
         from_iter=P(1, "First Gibbs iteration it runs in."),
         sample_psd_params=P(False, "Sample fknee and alpha, in the correlated-noise draw. Has no "
                             "effect when `enabled` is false."),
         nomono=P(False, "Project the mean of each scan out of n_corr."),
         onlymono=P(False, "Model n_corr as the mean of each scan alone (a debugging mode)."),
-        psd_fit_nu_min=P(None, "Lower end of the frequency range [Hz] the 1/f parameters are "
-                         "fitted over. Not set: the noise model's own value.", type=float),
-        psd_fit_nu_max=P(None, "Upper end of that range [Hz]. Not set: the noise model's own "
-                         "value.", type=float),
         psd_bin=P(False, "Fit a binned power spectrum instead of every Fourier mode. Much faster "
                   "on long scans."),
         use_dct=P(False, "Evaluate the Fourier filters with a DCT. The same operator at about "

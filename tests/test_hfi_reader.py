@@ -20,7 +20,7 @@ from commander4.file_io.experiments.base_reader import UNPOLARIZED_POLEFF_CUTOFF
 from commander4.file_io.experiments.planck_hfi import PlanckHFIReader
 from commander4.file_io.tod_reader import read_tods_from_file
 from commander4.parameters.resolve import params_from_dict
-from param_fakes import BASE
+from param_fakes import BAND, BASE
 from commander4.tod.view import TODView
 from simgen.writers import write_scan_file
 
@@ -58,7 +58,7 @@ def hfi_inputs(tmp_path: Path) -> Bunch:
     filelist = tmp_path / "filelist.txt"
     filelist.write_text(f'1\n42 "{scan_path}" 1 0 0\n')
     params = params_from_dict({**BASE, "experiments": {"HFI": {
-        "experiment_id": "planck_hfi", "instrument_file": str(instrument_path),
+        **BAND, "experiment_id": "planck_hfi", "instrument_file": str(instrument_path),
         "bad_data_bitmask": 515,
         "bands": {"Band": {"filelist": str(filelist), "eval_nside": 1, "freq": 353.0,
                            "fwhm": 4.9, "polarization": "IQU",

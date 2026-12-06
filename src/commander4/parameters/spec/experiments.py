@@ -8,6 +8,10 @@ its own besides `bands`. To leave out an experiment or a band, delete it, or wri
 
 After `resolve.apply_levels`, a band block holds everything written for it, on the band or on its
 experiment. The code reads a band's settings from its band block only.
+
+Values that differ between instruments (the unit, the flag bits, the noise priors and fit range)
+have no default. They are facts about the instrument, and belong in the instrument's own file
+(`params/instruments/`), which a run file includes.
 """
 from commander4.parameters.spec_types import P, REQUIRED
 from commander4.parameters.spec.compsep import POLARIZATIONS
@@ -33,9 +37,9 @@ BAND = dict(
     eval_nside=P(REQUIRED, "Resolution of the band map.", type=int),
     lmax=P(None, "The highest multipole at which components are compared with this band. Not "
            "set: 3*eval_nside - 1.", type=int),
-    band_unit=P(None, "The unit of the gains (the detector `gain` entries and the scan files' "
-                "`scalars`), and of the maps in the chain. Internally everything is uK_RJ. Not "
-                "set: uK_RJ, with a warning.", choices=BAND_UNITS),
+    band_unit=P(REQUIRED, "The unit of the gains (the detector `gain` entries and the scan files' "
+                "`scalars`), and of the maps in the chain. Internally everything is uK_RJ.",
+                choices=BAND_UNITS),
 
     # --- The file format and the instrument ---
     experiment_id=P(REQUIRED, "The file format, which selects the TOD reader: a module of "
@@ -71,21 +75,23 @@ BAND = dict(
         jump=P(None, "Mask for the samples a jump's size is measured from.", type=str, path=True),
     ),
 
-    # --- The noise model ---
+    # --- The noise model: instrument facts, hence no defaults ---
     noise_prior_bounds=dict(
         _doc="Hard [min, max] limits of the sampled 1/f parameters. They are the ends of the "
              "sampler's grid, so a true value outside cannot be recovered.",
-        fknee=P(None, "Limits of the knee frequency [Hz]. Not set: the TOD reader's value.",
-                type=list),
-        alpha=P(None, "Limits of the slope. Not set: the TOD reader's value.", type=list),
+        fknee=P(REQUIRED, "Limits of the knee frequency [Hz].", type=list),
+        alpha=P(REQUIRED, "Limits of the slope.", type=list),
     ),
     noise_prior=dict(
         _doc="[mean, rms] of the prior on the 1/f parameters. The mean is also the start value. "
              "An rms of .inf gives a flat prior; an rms <= 0 holds the parameter fixed.",
-        fknee=P(None, "Prior on the knee frequency [Hz]. Its rms is in decades. Not set: the TOD "
-                "reader's value.", type=list),
-        alpha=P(None, "Prior on the slope. Not set: the TOD reader's value.", type=list),
+        fknee=P(REQUIRED, "Prior on the knee frequency [Hz]. Its rms is in decades.", type=list),
+        alpha=P(REQUIRED, "Prior on the slope.", type=list),
     ),
+    psd_fit_nu_min=P(REQUIRED, "Lower end of the frequency range [Hz] the 1/f parameters are "
+                     "fitted over.", type=float),
+    psd_fit_nu_max=P(REQUIRED, "Upper end of that range [Hz]. .inf: all frequencies.",
+                     type=float),
     initial_noise_params=P(None, "[sigma0, fknee, alpha] to start from, in detector units. Not "
                            "set: from the data files, else from the prior means.", type=list),
     transfer_function=P(None, "The bolometer time response T, deconvolved by the CG mapmaker "
