@@ -107,9 +107,10 @@ components:
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
+      Cl_prior:
+        amplitude: [1.0e+6, 1.0e+4]
+        beta: [0.0, -0.5]
+        l_pivot: 20
       init_from: "sim_debug/truth_cmb.fits"
       units: "uK_RJ"
   dust:
@@ -117,8 +118,9 @@ components:
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]
-      Cl_prior_l_pivot: 20
+      Cl_prior:
+        amplitude: [1.0e+8, 1.0e+6]
+        l_pivot: 20
       beta: 1.60
       T: 20
       nu_ref: 353
@@ -129,7 +131,8 @@ components:
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior_amplitude: null
+      Cl_prior:
+        amplitude: null
       beta: -3.1
       nu_ref: 30
       units: "uK_RJ"
@@ -183,8 +186,7 @@ experiments:
         enabled: true
         from_iter: 1
         sample_psd_params: true
-        nomono: false
-        onlymono: false
+        monopole: keep
         psd_bin: false
         use_dct: false
         cg:

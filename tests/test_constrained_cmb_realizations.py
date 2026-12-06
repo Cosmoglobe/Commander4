@@ -140,7 +140,7 @@ def test_cli_uses_component_lmax(
         **BASE,
         "components": {"cmb": {"component_class": "CMB", "params": {
             "polarization": "I", "lmax": lmax,
-            "Cl_prior_amplitude": None,
+            "Cl_prior": {"amplitude": None},
         }}},
         "compsep": {"double_precision": True},
         "experiments": {"Sim": {**BAND, "bands": {"Band100": {"freq": 100.0}}}},
@@ -439,11 +439,11 @@ def test_cli_reuses_setup_across_iterations_and_realizations(
         "components": {
             "cmb": {"component_class": "CMB", "params": {
                 "polarization": "I", "lmax": lmax,
-                "Cl_prior_amplitude": None,
+                "Cl_prior": {"amplitude": None},
             }},
             "dust": {"component_class": "ThermalDust", "params": {
                 "polarization": "I", "lmax": lmax,
-                "Cl_prior_amplitude": None,
+                "Cl_prior": {"amplitude": None},
                 "nu_ref": 100.0, "beta": 1.54, "T": 20.0,
             }},
         },
@@ -597,12 +597,12 @@ def test_cli_uses_thermodynamic_units_throughout(
         "components": {
             "cmb": {"component_class": "CMB", "params": {
                 "polarization": "I", "lmax": lmax, "nu_ref": cmb_ref,
-                "Cl_prior_amplitude": None,
+                "Cl_prior": {"amplitude": None},
             }},
             "dust": {"component_class": "ThermalDust", "params": {
                 "polarization": "I", "lmax": lmax,
                 "nu_ref": 353.0, "beta": 1.54, "T": 20.0,
-                "Cl_prior_amplitude": None,
+                "Cl_prior": {"amplitude": None},
             }},
         },
         "compsep": {"double_precision": True},
@@ -714,7 +714,7 @@ def saved_component_sample(request: pytest.FixtureRequest, tmp_path: Path) -> tu
     ]:
         components[name] = {"component_class": component_class, "params": {
             "polarization": request.param, "lmax": lmax,
-            "Cl_prior_amplitude": None, **sed,
+            "Cl_prior": {"amplitude": None}, **sed,
         }}
     config = {**BASE, "components": components, "compsep": {"double_precision": True},
               "output": {"dir": str(tmp_path), "chains": {"write": [1]}}}

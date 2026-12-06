@@ -40,14 +40,15 @@ class DiffuseComponent(Component):
         super().__init__(params, comp_name, pol)
         self.lmax = self.cfg.lmax
         # Attributes, like the SED parameters: this view's values, written to the chain.
-        self.Cl_prior_amplitude = self._per_pol(self.cfg.Cl_prior_amplitude)
-        self.Cl_prior_beta = self._per_pol(self.cfg.Cl_prior_beta)
-        self.Cl_prior_FWHM = self._per_pol(self.cfg.Cl_prior_FWHM)
-        self.Cl_prior_l_pivot = self.cfg.Cl_prior_l_pivot
-        self.Cl_prior_l_apod = self._per_pol(self.cfg.Cl_prior_l_apod)
+        prior = self.cfg.Cl_prior
+        self.Cl_prior_amplitude = self._per_pol(prior.amplitude)
+        self.Cl_prior_beta = self._per_pol(prior.beta)
+        self.Cl_prior_FWHM = self._per_pol(prior.FWHM)
+        self.Cl_prior_l_pivot = prior.l_pivot
+        self.Cl_prior_l_apod = self._per_pol(prior.l_apod)
         if self.Cl_prior_l_apod is None:
             self.Cl_prior_l_apod = self.lmax
-        self.Cl_prior_l_tighten = self._per_pol(self.cfg.Cl_prior_l_tighten)
+        self.Cl_prior_l_tighten = self._per_pol(prior.l_tighten)
         self._amp_prior_mean_alms = None  # Set by `load_amp_prior_mean`.
         self.amps = np.zeros((self.npol, hp.Alm.getsize(self.lmax)),
                              dtype=np.complex128 if self.double_precision else np.complex64)
@@ -84,7 +85,7 @@ class DiffuseComponent(Component):
 
         with sigma the Gaussian width of `Cl_prior_FWHM` (arcmin; 0 is no rolloff), and f_apod from
         `Cl_prior_apodization`. `Cl_prior_amplitude` is in the component's `units` squared, and
-        C_l in uK_RJ^2. Without a prior (`Cl_prior_amplitude: null`) this returns ones, so that
+        C_l in uK_RJ^2. Without a prior (`Cl_prior.amplitude: null`) this returns ones, so that
         S^{1/2} does nothing.
         """
         if self.Cl_prior_amplitude is None:
@@ -183,7 +184,7 @@ class DiffuseComponent(Component):
         if self.Cl_prior_amplitude is None:
             raise ValueError(
                 f"Component {self.comp_name!r} ({self.pol}): 'amp_prior_mean_map' needs a "
-                "prior to be the mean of, but 'Cl_prior_amplitude' is null (no prior).")
+                "prior to be the mean of, but 'Cl_prior.amplitude' is null (no prior).")
         # The iterative inverse transform, as for `init_from`. C3 uses one non-iterative YtW here,
         # which is less accurate on a HEALPix grid.
         view_alms = _read_view_alms_from_fits(self, source_path)

@@ -289,8 +289,7 @@ def test_scalar_reference_frequency_is_shared_by_both_polarizations() -> None:
 def test_P_Cl_prior_flat_Dl_falls_as_ell_squared_in_Cl() -> None:
     # C3 convention (comm_cl_mod.f90): the prior is defined in D_l space, so a flat amplitude
     # "roof" corresponds to C_l = 2*pi*amp/(l(l+1)), with C_0 := D_0 := D_1.
-    comp = _dust("I", lmax=16, Cl_prior_amplitude=100.0, Cl_prior_beta=0.0, Cl_prior_l_pivot=50,
-                 Cl_prior_FWHM=0.0)
+    comp = _dust("I", lmax=16, Cl_prior=dict(amplitude=100.0, beta=0.0, l_pivot=50, FWHM=0.0))
 
     ells = np.arange(1, 17)
     np.testing.assert_allclose(comp.P_Cl_prior[1:], 100.0 * 2 * np.pi / (ells * (ells + 1)))
@@ -298,8 +297,7 @@ def test_P_Cl_prior_flat_Dl_falls_as_ell_squared_in_Cl() -> None:
 
 
 def test_P_Cl_prior_power_law_pivot_and_tilt() -> None:
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=7.0, Cl_prior_beta=-0.5, Cl_prior_l_pivot=10,
-                 Cl_prior_FWHM=0.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=7.0, beta=-0.5, l_pivot=10, FWHM=0.0))
 
     # D_l equals the amplitude at the pivot, and scales as (l/l_pivot)^beta away from it.
     assert np.isclose(comp.P_Cl_prior[10], 7.0 * 2 * np.pi / (10 * 11))
@@ -309,7 +307,7 @@ def test_P_Cl_prior_power_law_pivot_and_tilt() -> None:
 
 def test_P_Cl_prior_gaussian_rolloff_floors_at_1e_minus_10() -> None:
     # 600 arcmin FWHM: at l=100 the exponential is ~1e-24, far below C3's relative 1e-10 floor.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_FWHM=600.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, FWHM=600.0))
 
     sigma = np.deg2rad(10.0) / np.sqrt(8 * np.log(2))
     np.testing.assert_allclose(comp.P_Cl_prior[5], np.exp(-30 * sigma**2) * 2 * np.pi / 30)
@@ -322,8 +320,8 @@ def test_P_Cl_prior_gaussian_rolloff_floors_at_1e_minus_10() -> None:
 def test_P_Cl_prior_resolves_per_pol_lists() -> None:
     # Like nu_ref, every Cl_prior parameter can be an [I, QU] pair resolved per polarization view.
     def make(pol):
-        return _dust(pol, lmax=4, Cl_prior_amplitude=[2.0, 8.0], Cl_prior_beta=[0.0, -0.5],
-                     Cl_prior_FWHM=[0.0, 10.0])
+        return _dust(pol, lmax=4,
+                     Cl_prior=dict(amplitude=[2.0, 8.0], beta=[0.0, -0.5], FWHM=[0.0, 10.0]))
 
     dust_I, dust_QU = make("I"), make("QU")
     assert (dust_I.Cl_prior_amplitude, dust_I.Cl_prior_beta, dust_I.Cl_prior_FWHM) == (2.0, 0.0, 0.0)
@@ -334,7 +332,7 @@ def test_P_Cl_prior_resolves_per_pol_lists() -> None:
 def test_P_Cl_prior_l_apod_defaults_to_no_taper() -> None:
     # C3's own parameter files nearly always set COMP_L_APOD equal to COMP_AMP_LMAX, which makes
     # get_Cl_apod unity everywhere; that is our default too.
-    comp = _dust("I", lmax=32, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=32, Cl_prior=dict(amplitude=1.0))
 
     assert comp.Cl_prior_l_apod == 32
     np.testing.assert_array_equal(comp.Cl_prior_apodization, np.ones(33))
@@ -343,8 +341,8 @@ def test_P_Cl_prior_l_apod_defaults_to_no_taper() -> None:
 def test_P_Cl_prior_l_apod_tapers_to_1e_minus_6_in_power_at_lmax() -> None:
     # get_Cl_apod (comm_cl_mod.f90): unity up to l_apod, then a Gaussian reaching exp(-ln(1000))
     # in amplitude at lmax, i.e. 1e-6 in power. The prior enters as C_l * f^2.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_l_apod=50)
-    unapodized = _dust("I", lmax=100, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, l_apod=50))
+    unapodized = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0))
 
     f = comp.Cl_prior_apodization
     np.testing.assert_array_equal(f[:51], np.ones(51))
@@ -360,8 +358,8 @@ def test_P_Cl_prior_l_apod_tapers_to_1e_minus_6_in_power_at_lmax() -> None:
 def test_P_Cl_prior_l_tighten_shrinks_the_prior_below_it() -> None:
     # get_Cl_apod (comm_cl_mod.f90) with COMP_AMP_PRIOR_LMAX: below that multipole the factor on
     # S^{1/2} is (0.5 (cos(pi (max(l, 1) - l_tighten) / l_tighten) + 1))^2. The prior is C_l * f^2.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_l_tighten=60)
-    untightened = _dust("I", lmax=100, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, l_tighten=60))
+    untightened = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0))
     assert untightened.Cl_prior_l_tighten == 0                # The default: no tightening.
 
     ells = np.arange(101)
@@ -377,7 +375,7 @@ def test_P_Cl_prior_l_tighten_shrinks_the_prior_below_it() -> None:
 
 
 def test_P_Cl_prior_none_amplitude_gives_identity() -> None:
-    # Cl_prior_amplitude=None: no prior (C3's CL_TYPE 'none'). The S^{1/2} scaling of the CG
+    # Cl_prior.amplitude None: no prior (C3's CL_TYPE 'none'). The S^{1/2} scaling of the CG
     # reparameterization then does nothing; the CG solver leaves out the prior terms itself.
     comp = _dust("I", lmax=8)
 
@@ -387,8 +385,8 @@ def test_P_Cl_prior_none_amplitude_gives_identity() -> None:
 
 def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
     """As C3's COMP_UNIT: an amplitude in uK_CMB^2 is converted to uK_RJ^2 at the view's nu_ref."""
-    in_rj = _dust("QU", lmax=8, Cl_prior_amplitude=100.0)
-    in_cmb = _dust("QU", lmax=8, Cl_prior_amplitude=100.0, units="uK_CMB")
+    in_rj = _dust("QU", lmax=8, Cl_prior=dict(amplitude=100.0))
+    in_cmb = _dust("QU", lmax=8, Cl_prior=dict(amplitude=100.0), units="uK_CMB")
 
     # dT_RJ/dT_CMB = x^2 e^x/(e^x - 1)^2, with x = h nu/(k T_CMB), at the QU nu_ref of 353 GHz.
     x = 6.62607015e-34*353.0e9/(1.380649e-23*2.7255)
@@ -448,7 +446,7 @@ def test_spinning_dust_converts_its_units_at_nu_ref(tmp_path) -> None:
 
     template = tmp_path / "spdust.dat"
     np.savetxt(template, np.column_stack([np.logspace(0, 3, 50), np.ones(50)]))
-    params = {"polarization": "I", "Cl_prior_amplitude": 100.0, "lmax": 4, "units": "uK_CMB",
+    params = {"polarization": "I", "Cl_prior": {"amplitude": 100.0}, "lmax": 4, "units": "uK_CMB",
               "template_path": str(template), "nu_peak": 30.0, "nu_ref": 22.0}
     ame = SpinningDust(_make_params(ame={"component_class": "SpinningDust", "params": params}),
                        "ame", "I")

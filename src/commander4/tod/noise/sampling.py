@@ -142,7 +142,7 @@ class Noise(TODStep):
             self.noise_model, view.fsamp, rng, cg_err_tol=cfg.cg.err_tol,
             cg_max_iter=cfg.cg.max_iter,
             sample_params=cfg.sample_psd_params, sample_sigma0=sigma0_cfg.enabled,
-            sigma0_method=sigma0_cfg.method, nomono=cfg.nomono, onlymono=cfg.onlymono,
+            sigma0_method=sigma0_cfg.method, monopole=cfg.monopole,
             sigma0_dec=sigma0_cfg.decimation, psd_bin=cfg.psd_bin, use_dct=cfg.use_dct)
         self.noise_params[view.iscan, view.idet, :] = res.noise_params
         self.ncorr_cg_residual[view.iscan, view.idet] = res.residual

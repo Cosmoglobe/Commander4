@@ -188,9 +188,9 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
                             noise_model: NoisePSD, fsamp: float, rng: np.random.Generator, *,
                             cg_err_tol: float,
                             cg_max_iter: int, sample_params: bool, sample_sigma0: bool = True,
-                            sigma0_method: str = "pairwise",
-                            nomono: bool = False, onlymono: bool = False, sigma0_dec: int = 1,
-                            psd_bin: bool = False, use_dct: bool = False) -> Bunch:
+                            sigma0_method: str = "pairwise", monopole: str = "keep",
+                            sigma0_dec: int = 1, psd_bin: bool = False,
+                            use_dct: bool = False) -> Bunch:
     """ Draw a correlated-noise realization for one detector-scan and optionally resample sigma0 and
         the noise-model parameters. The inverse correlated-noise spectrum is supplied by
         *noise_model*, so any NoisePSD subclass (parameters of any length) can be plugged in.
@@ -215,10 +215,10 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
             n_corr-subtracted residual, after the draw) or ``'binned_psd'`` (bottom of the binned
             PSD of the signal-subtracted residual, *before* the draw, following Commander3 ordering
             so that the refreshed sigma0 feeds C_corr_inv and the CG).
-        nomono: If True, project the per-scan monopole out of the residual and of n_corr (Fortran
-            ``nomono``); otherwise the DC is left in n_corr.
-        onlymono: If True, model the correlated noise as only the per-scan offset, skipping the CG
-            and parameter sampling (Fortran ``onlymono``). Takes precedence over ``nomono``.
+        monopole: What happens to the mean of the scan. ``'keep'``: it stays in n_corr.
+            ``'remove'``: removed from residual and of n_corr, stays in the maps (C3's ``nomono``).
+            ``'only'``: n_corr is modelled as the mean alone, without the CG and the parameter
+            sampling (C3's ``onlymono``).
         sigma0_dec: Decimation (block-average) factor for the pairwise sigma0 estimator.
         psd_bin: Whether the PSD-parameter fit uses a (mode-count-weighted) binned periodogram.
         use_dct: Evaluate the mirrored Fourier filter as a length-nsamp DCT rather than a
@@ -242,7 +242,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
         sigma0 = float(noise_params[0])
 
         # "Only monopole" mode: model the correlated noise as just the per-scan offset.
-        if onlymono:
+        if monopole == "only":
             mono = float(np.mean(tod[mask])) if mask.any() else 0.0
             n_corr = np.full(Ntod, mono, dtype=tod.dtype)
             if sample_sigma0 and sigma0_method == "pairwise":
@@ -253,7 +253,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
         C_corr_inv = noise_model.compute_inv_corr_spectrum(freq, noise_params)
         # Inpaint masked regions: seeds the CG warm-start and feeds the stationary fallback solve.
         fill_all_masked(tod, mask, sigma0, rng)
-        if nomono and mask.any():
+        if monopole == "remove" and mask.any():
             tod = tod - np.mean(tod[mask])  # Solve for a mean-zero correlated noise component.
 
     with benchmark("ncorr-tod-samp"):
@@ -274,7 +274,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
                 n_corr, _, _, _ = corr_noise_realization_with_gaps(
                     tod, np.ones_like(mask), sigma0, C_corr_inv, rng, use_dct=use_dct)
 
-        if nomono and mask.any():
+        if monopole == "remove" and mask.any():
             n_corr = n_corr - np.mean(n_corr[mask])
 
     # Re-estimate sigma0 (pairwise) from the fully-cleaned residual (after subtracting n_corr).

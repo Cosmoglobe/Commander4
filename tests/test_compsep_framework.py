@@ -405,11 +405,11 @@ def test_mcmc_group_with_a_wrong_sample_block_fails_at_startup(dust, message) ->
 # --- component lmax vs band lmax ------------------------------------------------------------
 # A component multipole above every band's lmax never meets the data, so the C(l) prior decides it
 # on its own. C3 leaves this to the user; we report it, either as a warning (the prior is at least
-# tapered there by Cl_prior_l_apod) or as an error (nothing suppresses it).
+# tapered there by Cl_prior.l_apod) or as an error (nothing suppresses it).
 
 def _lmax_check_params(comp_lmax: int, band_nside: int = 64, l_apod: int | None = None) -> Bunch:
     """One TOD band and one CMB component, with no band `lmax` set (so 3*nside-1)."""
-    comp = _make_component_cfg("I", comp_lmax, Cl_prior_amplitude=1.0e+8, Cl_prior_l_apod=l_apod)
+    comp = _make_component_cfg("I", comp_lmax, Cl_prior=dict(amplitude=1.0e+8, l_apod=l_apod))
     params = _params({"CMB": comp}, {"bands": {"BandA": {"get_from": "EXP", "polarization": "I"}}},
                      experiments={"EXP": {**BAND, "bands": {"BandA": {"eval_nside": band_nside}}}})
     return CompList.init_from_params(params), params
@@ -435,4 +435,4 @@ def test_component_lmax_above_every_band_but_tapered_is_only_a_warning(caplog) -
     with caplog.at_level("WARNING"):
         _validate_component_lmax(comp_list, params)
     assert "WARNING" in caplog.text and "ERROR" not in caplog.text
-    assert "Cl_prior_l_apod = 191" in caplog.text
+    assert "Cl_prior.l_apod = 191" in caplog.text

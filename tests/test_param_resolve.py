@@ -95,7 +95,7 @@ def test_an_int_is_accepted_for_a_float_and_none_where_the_default_is_none() -> 
 @pytest.mark.parametrize("value, ok", [(0.5, True), ([0.5, 1.0], True), ([0.5, 1.0, 2.0], False)])
 def test_a_per_pol_value_is_one_number_or_an_I_QU_pair(value, ok: bool) -> None:
     written = {"components": {"cmb": {"component_class": "CMB",
-                                      "params": {"Cl_prior_beta": value}}}}
+                                      "params": {"Cl_prior": {"beta": value}}}}}
     if ok:
         _check(written)
     else:

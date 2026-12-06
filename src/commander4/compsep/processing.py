@@ -68,7 +68,7 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     at all is an error. Both are logged rather than raised, since the run is still meaningful for
     the multipoles the data do constrain and a hard failure would be unhelpful mid-chain.
 
-    A component without a prior (`Cl_prior_amplitude: null`) is not reported: its unconstrained
+    A component without a prior (`Cl_prior.amplitude: null`) is not reported: its unconstrained
     multipoles stay at zero.
     """
     band_lmaxes = {}
@@ -92,13 +92,13 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
                    f"lmax {highest_lmax} ({highest_band}), so {unseen} is constrained by the C(l) "
                    f"prior alone.")
         if comp.Cl_prior_l_apod <= highest_lmax:
-            logger.warning(f"{context} Only Cl_prior_l_apod = {comp.Cl_prior_l_apod} keeps those "
+            logger.warning(f"{context} Only Cl_prior.l_apod = {comp.Cl_prior_l_apod} keeps those "
                            "modes finite, and the taper barely suppresses the multipoles just "
                            "above the band lmax. Lower the component lmax if you do not need it.")
         else:
             logger.error(f"{context} Nothing suppresses them: set the component lmax to "
                          f"{highest_lmax} or below, raise the bands' lmax, or set "
-                         f"Cl_prior_l_apod <= {highest_lmax} to taper the prior away.")
+                         f"Cl_prior.l_apod <= {highest_lmax} to taper the prior away.")
 
 
 def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)\

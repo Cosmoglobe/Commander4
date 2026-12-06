@@ -656,28 +656,16 @@ class TestSampleCorrelatedNoise:
         mask[2000:2050] = False
         params = np.array([sigma0, 0.3, -1.8])
 
-        rng = np.random.default_rng(5)
-        keep = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False)
-        rng = np.random.default_rng(5)
-        remove = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                         cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                         nomono=True)
-        rng = np.random.default_rng(5)
-        only = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                       onlymono=True)
-        # Default leaves the offset in n_corr; nomono projects it out; onlymono returns the offset.
-        assert np.mean(keep.n_corr[mask]) == pytest.approx(offset, abs=0.3)
-        assert np.mean(remove.n_corr[mask]) == pytest.approx(0.0, abs=1e-6)
-        assert np.allclose(only.n_corr, np.mean((base + offset)[mask]))
-        assert only.niter == 0
-        # onlymono takes precedence when both are set (contradictory; the caller logs an error).
-        rng = np.random.default_rng(5)
-        both = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                       nomono=True, onlymono=True)
-        assert np.allclose(both.n_corr, only.n_corr) and both.niter == 0
+        results = {}
+        for monopole in ("keep", "remove", "only"):
+            results[monopole] = sample_correlated_noise(
+                (base + offset).copy(), mask, params.copy(), m, fsamp, np.random.default_rng(5),
+                cg_err_tol=1e-6, cg_max_iter=50, sample_params=False, monopole=monopole)
+        # keep leaves the offset in n_corr; remove projects it out; only returns the offset.
+        assert np.mean(results["keep"].n_corr[mask]) == pytest.approx(offset, abs=0.3)
+        assert np.mean(results["remove"].n_corr[mask]) == pytest.approx(0.0, abs=1e-6)
+        assert np.allclose(results["only"].n_corr, np.mean((base + offset)[mask]))
+        assert results["only"].niter == 0
 
     def test_invalid_method_names_raise(self):
         m = NoisePSDOof()

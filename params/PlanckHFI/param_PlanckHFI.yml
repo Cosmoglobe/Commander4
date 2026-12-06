@@ -146,7 +146,8 @@ components:
     params:
       polarization: "IQU"
       init_from: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       lmax: 1024
 
   dust:
@@ -154,7 +155,8 @@ components:
     params:
       polarization: "IQU"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: [857, 353]  # [I, QU]
@@ -166,7 +168,8 @@ components:
     params:
       polarization: "IQU"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: [0.408, 30]  # [I, QU]
       units: "uK_RJ"
@@ -177,7 +180,8 @@ components:
     params:
       polarization: "I"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_ff_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       T: 7000
       nu_ref: 40
       units: "uK_RJ"
@@ -228,8 +232,7 @@ experiments:
         enabled: true
         from_iter: 1
         sample_psd_params: true     # Resample noise-model params (needs corr_noise.enabled).
-        nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
-        onlymono: False               # Model the correlated noise as only the per-scan offset.
+        monopole: keep                # keep | remove (C3's nomono) | only (C3's onlymono).
         psd_bin: true                 # Fit every Fourier mode (False) or mode-weighted binned PSD.
         use_dct: true                 # Evaluate the n_corr Fourier filters as a length-nsamp DCT
                                       # rather than the length-2*nsamp mirrored FFT. Same operator,

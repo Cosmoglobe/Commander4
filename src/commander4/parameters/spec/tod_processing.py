@@ -95,8 +95,9 @@ TOD_PROCESSING = dict(
         from_iter=P(1, "First Gibbs iteration it runs in."),
         sample_psd_params=P(False, "Sample fknee and alpha, in the correlated-noise draw. Has no "
                             "effect when `enabled` is false."),
-        nomono=P(False, "Project the mean of each scan out of n_corr."),
-        onlymono=P(False, "Model n_corr as the mean of each scan alone (a debugging mode)."),
+        monopole=P("keep", "What happens to the mean of each scan. keep: it stays in n_corr. "
+                   "remove: it is projected out. only: n_corr is modelled as the mean alone (a "
+                   "debugging mode).", choices=("keep", "remove", "only")),
         psd_bin=P(False, "Fit a binned power spectrum instead of every Fourier mode. Much faster "
                   "on long scans."),
         use_dct=P(False, "Evaluate the Fourier filters with a DCT. The same operator at about "

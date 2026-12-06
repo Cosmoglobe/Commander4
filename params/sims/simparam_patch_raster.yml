@@ -92,18 +92,20 @@ components:
     component_class: "CMB"
     params:
       polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
+      Cl_prior:
+        amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
+        beta: [0.0, -0.5]
+        l_pivot: 20
       lmax: 383
 
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-      Cl_prior_l_pivot: 50
-      Cl_prior_FWHM: 10.0                   # arcmin; tames the l ~ 380 modes the 30' beams miss
+      Cl_prior:
+        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+        l_pivot: 50
+        FWHM: 10.0                   # arcmin; tames the l ~ 380 modes the 30' beams miss
       beta: 1.54
       T: 20
       nu_ref: 353
@@ -114,9 +116,10 @@ components:
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-      Cl_prior_l_pivot: 50
-      Cl_prior_FWHM: 30.0                   # arcmin
+      Cl_prior:
+        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+        l_pivot: 50
+        FWHM: 30.0                   # arcmin
       beta: -3.1
       nu_ref: 30
       # The mean mu of the Gaussian amplitude prior a ~ N(mu, S), C3's COMP_AMP_PRIOR_MAP. Absent,
@@ -179,8 +182,7 @@ experiments:
         # produce one before letting n_corr near the residual.
         from_iter: 3
         sample_psd_params: False
-        nomono: False
-        onlymono: False
+        monopole: keep
         psd_bin: False
         cg:
           max_iter: 60

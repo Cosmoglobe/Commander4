@@ -254,26 +254,29 @@ components:
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
       # above are set by the prior alone.
       lmax: REQUIRED
-      # D_l of the prior at l_pivot, in `units` squared. The prior on the amplitudes is Gaussian,
-      # with the power spectrum of C3's power_law_gauss: D_l = Cl_prior_amplitude *
-      # (l/Cl_prior_l_pivot)^Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM.
-      # Not set: no prior on this component (C3's CL_TYPE = none). One value, or an [I, QU] pair.
-      Cl_prior_amplitude: null
-      # Slope of the prior D_l. One value, or an [I, QU] pair.
-      Cl_prior_beta: [0.0, 0.0]
-      # Gaussian roll-off of the prior D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      Cl_prior_FWHM: [0.0, 0.0]
-      # The multipole at which `Cl_prior_amplitude` is given.
-      Cl_prior_l_pivot: 50
-      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
-      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-      Cl_prior_l_apod: null
-      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
-      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
-      # [I, QU] pair.
-      Cl_prior_l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's COMP_UNIT).
+
+      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+      # l_pivot is one number or an [I, QU] pair.
+      Cl_prior:
+        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+        # none). One value, or an [I, QU] pair.
+        amplitude: null
+        # Slope of D_l. One value, or an [I, QU] pair.
+        beta: [0.0, 0.0]
+        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+        FWHM: [0.0, 0.0]
+        # The multipole at which `amplitude` is given.
+        l_pivot: 50
+        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
+        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
+        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+        l_apod: null
+        # Below this multipole the prior is tightened, which holds the large scales to the prior
+        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
+        # value, or an [I, QU] pair.
+        l_tighten: [0, 0]
+      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
       # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
       # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
@@ -292,26 +295,29 @@ components:
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
       # above are set by the prior alone.
       lmax: REQUIRED
-      # D_l of the prior at l_pivot, in `units` squared. The prior on the amplitudes is Gaussian,
-      # with the power spectrum of C3's power_law_gauss: D_l = Cl_prior_amplitude *
-      # (l/Cl_prior_l_pivot)^Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM.
-      # Not set: no prior on this component (C3's CL_TYPE = none). One value, or an [I, QU] pair.
-      Cl_prior_amplitude: null
-      # Slope of the prior D_l. One value, or an [I, QU] pair.
-      Cl_prior_beta: [0.0, 0.0]
-      # Gaussian roll-off of the prior D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      Cl_prior_FWHM: [0.0, 0.0]
-      # The multipole at which `Cl_prior_amplitude` is given.
-      Cl_prior_l_pivot: 50
-      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
-      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-      Cl_prior_l_apod: null
-      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
-      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
-      # [I, QU] pair.
-      Cl_prior_l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's COMP_UNIT).
+
+      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+      # l_pivot is one number or an [I, QU] pair.
+      Cl_prior:
+        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+        # none). One value, or an [I, QU] pair.
+        amplitude: null
+        # Slope of D_l. One value, or an [I, QU] pair.
+        beta: [0.0, 0.0]
+        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+        FWHM: [0.0, 0.0]
+        # The multipole at which `amplitude` is given.
+        l_pivot: 50
+        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
+        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
+        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+        l_apod: null
+        # Below this multipole the prior is tightened, which holds the large scales to the prior
+        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
+        # value, or an [I, QU] pair.
+        l_tighten: [0, 0]
+      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
       # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
       # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
@@ -333,26 +339,29 @@ components:
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
       # above are set by the prior alone.
       lmax: REQUIRED
-      # D_l of the prior at l_pivot, in `units` squared. The prior on the amplitudes is Gaussian,
-      # with the power spectrum of C3's power_law_gauss: D_l = Cl_prior_amplitude *
-      # (l/Cl_prior_l_pivot)^Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM.
-      # Not set: no prior on this component (C3's CL_TYPE = none). One value, or an [I, QU] pair.
-      Cl_prior_amplitude: null
-      # Slope of the prior D_l. One value, or an [I, QU] pair.
-      Cl_prior_beta: [0.0, 0.0]
-      # Gaussian roll-off of the prior D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      Cl_prior_FWHM: [0.0, 0.0]
-      # The multipole at which `Cl_prior_amplitude` is given.
-      Cl_prior_l_pivot: 50
-      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
-      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-      Cl_prior_l_apod: null
-      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
-      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
-      # [I, QU] pair.
-      Cl_prior_l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's COMP_UNIT).
+
+      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+      # l_pivot is one number or an [I, QU] pair.
+      Cl_prior:
+        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+        # none). One value, or an [I, QU] pair.
+        amplitude: null
+        # Slope of D_l. One value, or an [I, QU] pair.
+        beta: [0.0, 0.0]
+        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+        FWHM: [0.0, 0.0]
+        # The multipole at which `amplitude` is given.
+        l_pivot: 50
+        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
+        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
+        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+        l_apod: null
+        # Below this multipole the prior is tightened, which holds the large scales to the prior
+        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
+        # value, or an [I, QU] pair.
+        l_tighten: [0, 0]
+      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
       # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
       # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
@@ -372,26 +381,29 @@ components:
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
       # above are set by the prior alone.
       lmax: REQUIRED
-      # D_l of the prior at l_pivot, in `units` squared. The prior on the amplitudes is Gaussian,
-      # with the power spectrum of C3's power_law_gauss: D_l = Cl_prior_amplitude *
-      # (l/Cl_prior_l_pivot)^Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM.
-      # Not set: no prior on this component (C3's CL_TYPE = none). One value, or an [I, QU] pair.
-      Cl_prior_amplitude: null
-      # Slope of the prior D_l. One value, or an [I, QU] pair.
-      Cl_prior_beta: [0.0, 0.0]
-      # Gaussian roll-off of the prior D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      Cl_prior_FWHM: [0.0, 0.0]
-      # The multipole at which `Cl_prior_amplitude` is given.
-      Cl_prior_l_pivot: 50
-      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
-      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-      Cl_prior_l_apod: null
-      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
-      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
-      # [I, QU] pair.
-      Cl_prior_l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's COMP_UNIT).
+
+      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+      # l_pivot is one number or an [I, QU] pair.
+      Cl_prior:
+        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+        # none). One value, or an [I, QU] pair.
+        amplitude: null
+        # Slope of D_l. One value, or an [I, QU] pair.
+        beta: [0.0, 0.0]
+        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+        FWHM: [0.0, 0.0]
+        # The multipole at which `amplitude` is given.
+        l_pivot: 50
+        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
+        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
+        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+        l_apod: null
+        # Below this multipole the prior is tightened, which holds the large scales to the prior
+        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
+        # value, or an [I, QU] pair.
+        l_tighten: [0, 0]
+      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
       # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
       # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
@@ -411,26 +423,29 @@ components:
       # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
       # above are set by the prior alone.
       lmax: REQUIRED
-      # D_l of the prior at l_pivot, in `units` squared. The prior on the amplitudes is Gaussian,
-      # with the power spectrum of C3's power_law_gauss: D_l = Cl_prior_amplitude *
-      # (l/Cl_prior_l_pivot)^Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM.
-      # Not set: no prior on this component (C3's CL_TYPE = none). One value, or an [I, QU] pair.
-      Cl_prior_amplitude: null
-      # Slope of the prior D_l. One value, or an [I, QU] pair.
-      Cl_prior_beta: [0.0, 0.0]
-      # Gaussian roll-off of the prior D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      Cl_prior_FWHM: [0.0, 0.0]
-      # The multipole at which `Cl_prior_amplitude` is given.
-      Cl_prior_l_pivot: 50
-      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
-      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
-      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-      Cl_prior_l_apod: null
-      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
-      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
-      # [I, QU] pair.
-      Cl_prior_l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's COMP_UNIT).
+
+      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+      # l_pivot is one number or an [I, QU] pair.
+      Cl_prior:
+        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+        # none). One value, or an [I, QU] pair.
+        amplitude: null
+        # Slope of D_l. One value, or an [I, QU] pair.
+        beta: [0.0, 0.0]
+        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+        FWHM: [0.0, 0.0]
+        # The multipole at which `amplitude` is given.
+        l_pivot: 50
+        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
+        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
+        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+        l_apod: null
+        # Below this multipole the prior is tightened, which holds the large scales to the prior
+        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
+        # value, or an [I, QU] pair.
+        l_tighten: [0, 0]
+      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
       # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
       # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
@@ -715,10 +730,10 @@ experiments:
             # Sample fknee and alpha, in the correlated-noise draw. Has no effect when `enabled` is
             # false.
             sample_psd_params: false
-            # Project the mean of each scan out of n_corr.
-            nomono: false
-            # Model n_corr as the mean of each scan alone (a debugging mode).
-            onlymono: false
+            # What happens to the mean of each scan. keep: it stays in n_corr. remove: it is
+            # projected out. only: n_corr is modelled as the mean alone (a debugging mode). One of:
+            # keep, remove, only.
+            monopole: keep
             # Fit a binned power spectrum instead of every Fourier mode. Much faster on long scans.
             psd_bin: false
             # Evaluate the Fourier filters with a DCT. The same operator at about half the cost.

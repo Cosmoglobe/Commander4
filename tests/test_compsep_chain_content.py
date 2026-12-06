@@ -32,7 +32,7 @@ def _params(output_dir: str, **cmb_params) -> Bunch:
 def _comp_list(lmax: int = 4) -> CompList:
     """One IQU CMB component with a power-law C(l) prior, at a small lmax."""
     return CompList.init_from_params(_params("output", lmax=lmax, polarization="IQU",
-                                             Cl_prior_amplitude=1e3, Cl_prior_beta=-0.5,
+                                             Cl_prior=dict(amplitude=1e3, beta=-0.5),
                                              nu_ref=100.0))
 
 
@@ -77,7 +77,7 @@ def test_the_cl_prior_parameters_are_recorded(tmp_path) -> None:
 
 
 def test_a_disabled_cl_prior_writes_nothing(tmp_path) -> None:
-    """`Cl_prior_amplitude: null` is C3's `CL_TYPE none`, which writes no prior at all."""
+    """`Cl_prior.amplitude: null` is C3's `CL_TYPE none`, which writes no prior at all."""
     params = _params(str(tmp_path), lmax=2, polarization="I", nu_ref=100.0)
     paths.create_output_dirs(params.output)
     comp_list = CompList.init_from_params(params)

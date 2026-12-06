@@ -17,7 +17,7 @@ Both are sensitive to the relative normalization of eta_1 and eta_2: an eta_2 dr
 correct variance (the pre-2026-08 `gaussian_random_alm` bug) inflates the first by tr(M^-1)/ndof,
 about 19% for the configuration used here.
 
-The statistical tests run twice: with a C_l prior, and without one (`Cl_prior_amplitude: null`,
+The statistical tests run twice: with a C_l prior, and without one (`Cl_prior.amplitude: null`,
 C3's `CL_TYPE = none`). Without a prior M = A^T N^-1 A, there is no eta_2, and the identity above
 still holds. The solver returns amplitudes a = S^{1/2}x, so the tests scale them back to x before
 they apply M. The prior-mean tests below use a prior that is far from flat, so that a wrong
@@ -78,7 +78,7 @@ def _make_solver(band_map: BandMap, cfg: Bunch,
 
 def _make_comp_list(params: Bunch, Cl_prior_amplitude: float | None = None) -> CompList:
     """A single intensity CMB component, by default without a C_l prior."""
-    return _cmb_list(params, Cl_prior_amplitude=Cl_prior_amplitude)
+    return _cmb_list(params, Cl_prior=dict(amplitude=Cl_prior_amplitude))
 
 
 def _make_band_map(seed: int = 0) -> BandMap:
@@ -188,7 +188,7 @@ def test_optimize_controls_randomness():
 
 
 def test_without_a_prior_the_solution_is_the_data_alone():
-    """With `Cl_prior_amplitude: null` (C3's `CL_TYPE = none`) nothing pulls the amplitudes towards
+    """With `Cl_prior.amplitude: null` (C3's `CL_TYPE = none`) nothing pulls the amplitudes towards
     zero, however little the data weigh. Here the data weight per alm is about 1e-5, so a prior of
     amplitude 1 returns almost nothing of the input."""
     rng = np.random.default_rng(4)
@@ -363,8 +363,7 @@ class TestPriorMean:
     @staticmethod
     def _comp_list_with_prior(params: Bunch) -> CompList:
         """A component with a genuinely non-flat C_l prior, so S != I."""
-        return _cmb_list(params, Cl_prior_amplitude=1.0e3, Cl_prior_beta=-2.0,
-                         Cl_prior_l_pivot=2)
+        return _cmb_list(params, Cl_prior=dict(amplitude=1.0e3, beta=-2.0, l_pivot=2))
 
     @staticmethod
     def _patch_prior_mean(monkeypatch, comp, mu):
@@ -424,9 +423,9 @@ class TestPriorMeanMap:
         array.
         """
         params = _make_params()
-        fields = dict(Cl_prior_amplitude=1.0)
+        fields = dict(Cl_prior=dict(amplitude=1.0))
         if not flat_prior:
-            fields.update(Cl_prior_amplitude=1.0e3, Cl_prior_beta=-2.0, Cl_prior_l_pivot=2)
+            fields.update(Cl_prior=dict(amplitude=1.0e3, beta=-2.0, l_pivot=2))
         fields.update(extra)
         if prior_map is not None:
             path = tmp_path / "prior_mean.fits"
@@ -518,8 +517,8 @@ class TestPriorMeanMap:
 
         solutions = {}
         for l_tighten in (0, 4000):
-            comp_list = self._comp_list(tmp_path, prior_map=prior_map, Cl_prior_amplitude=1.0e3,
-                                        Cl_prior_l_tighten=l_tighten)
+            comp_list = self._comp_list(tmp_path, prior_map=prior_map,
+                                        Cl_prior=dict(amplitude=1.0e3, l_tighten=l_tighten))
             for comp in comp_list:
                 comp.load_amp_prior_mean()
             mu = comp_list[0].amp_prior_mean

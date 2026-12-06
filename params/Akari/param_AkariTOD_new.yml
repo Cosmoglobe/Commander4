@@ -107,7 +107,8 @@ components:
     params:
       polarization: "I"
       init_from: "/mn/stornext/d23/cmbco/globe/planck/maps/map_planck_100-1_npipe_02048_fullres_full_T.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       lmax: 1024
 
   dust:
@@ -115,7 +116,8 @@ components:
     params:
       polarization: "I"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: [857, 353]  # [I, QU]
@@ -127,7 +129,8 @@ components:
     params:
       polarization: "I"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: [0.408, 30]  # [I, QU]
       units: "uK_RJ"
@@ -138,7 +141,8 @@ components:
     params:
       polarization: "I"
       init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_ff_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       T: 7000
       nu_ref: 40
       units: "uK_RJ"
@@ -155,7 +159,8 @@ components:
     component_class: "SpinningDust"
     params:
       polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
+      Cl_prior:
+        amplitude: null  # No amplitude prior.
       template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
       nu_peak: 25.3  # Ghz
       nu_ref: 22.0  # Ghz
@@ -208,8 +213,7 @@ experiments:
         enabled: False
         from_iter: 2
         sample_psd_params: False     # Resample noise-model params (needs corr_noise.enabled).
-        nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
-        onlymono: False               # Model the correlated noise as only the per-scan offset.
+        monopole: keep                # keep | remove (C3's nomono) | only (C3's onlymono).
         psd_bin: False                # Fit every Fourier mode (False) or mode-weighted binned PSD.
         cg:
           max_iter: 60                # Max CG iterations; 0 -> skip CG, use stationary fallback.

@@ -22,24 +22,25 @@ DIFFUSE = dict(
     init_from=P(None, INIT_FROM_DOC, type=str, path=True),
     lmax=P(REQUIRED, "Band limit of the amplitudes. Keep it at or below the highest band lmax, or "
            "the multipoles above are set by the prior alone.", type=int),
-    Cl_prior_amplitude=P(None, "D_l of the prior at l_pivot, in `units` squared. The prior on the "
-                         "amplitudes is Gaussian, with the power spectrum of C3's "
-                         "power_law_gauss: D_l = Cl_prior_amplitude * (l/Cl_prior_l_pivot)^"
-                         "Cl_prior_beta * exp(-l(l+1) sigma^2), with sigma from Cl_prior_FWHM. Not "
-                         "set: no prior on this component (C3's CL_TYPE = none).", type=float,
-                         per_pol=True),
-    Cl_prior_beta=P([0.0, 0.0], "Slope of the prior D_l.", type=float, per_pol=True),
-    Cl_prior_FWHM=P([0.0, 0.0], "Gaussian roll-off of the prior D_l [arcmin]. 0: none.",
-                    type=float, per_pol=True),
-    Cl_prior_l_pivot=P(50, "The multipole at which `Cl_prior_amplitude` is given."),
-    Cl_prior_l_apod=P(None, "Above this multipole the prior is tapered to zero at lmax (C3's "
-                      "COMP_L_APOD). Not set: lmax, i.e. no taper. When lmax is above the highest "
-                      "band lmax, set it at or below that, so that the multipoles no band sees "
-                      "get no full-strength draw.", type=int, per_pol=True),
-    Cl_prior_l_tighten=P([0, 0], "Below this multipole the prior is tightened, which holds the "
-                         "large scales to the prior mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use "
-                         "it with err_tol 0 in the CG group.", type=int, per_pol=True),
-    units=P(None, "The unit of the init_from map, the prior mean map and Cl_prior_amplitude (C3's "
+    Cl_prior=dict(
+        _doc="The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): "
+             "D_l = amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. "
+             "Each value but l_pivot is one number or an [I, QU] pair.",
+        amplitude=P(None, "D_l at l_pivot, in `units` squared. Not set: no prior on this "
+                    "component (C3's CL_TYPE = none).", type=float, per_pol=True),
+        beta=P([0.0, 0.0], "Slope of D_l.", type=float, per_pol=True),
+        FWHM=P([0.0, 0.0], "Gaussian roll-off of D_l [arcmin]. 0: none.", type=float,
+               per_pol=True),
+        l_pivot=P(50, "The multipole at which `amplitude` is given."),
+        l_apod=P(None, "Above this multipole the prior is tapered to zero at lmax (C3's "
+                 "COMP_L_APOD). Not set: lmax, i.e. no taper. When lmax is above the highest band "
+                 "lmax, set it at or below that, so that the multipoles no band sees get no "
+                 "full-strength draw.", type=int, per_pol=True),
+        l_tighten=P([0, 0], "Below this multipole the prior is tightened, which holds the large "
+                    "scales to the prior mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with "
+                    "err_tol 0 in the CG group.", type=int, per_pol=True),
+    ),
+    units=P(None, "The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's "
             "COMP_UNIT). Not set: uK_RJ.", choices=MAP_UNITS),
     amp_prior_mean_map=P(None, "A FITS map of the mean of the amplitude prior (C3's "
                          "COMP_AMP_PRIOR_MAP). Not set: zero mean.", type=str, path=True),

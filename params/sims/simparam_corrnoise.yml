@@ -85,9 +85,10 @@ components:
       # map: the input amplitude at nu_ref (1 GHz for the CMB) in uK_RJ, so `units` is the identity.
       init_from: "../c4_sims/simgen_corrnoise_debug/truth_cmb.fits"
       units: "uK_RJ"
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
+      Cl_prior:
+        amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
+        beta: [0.0, -0.5]
+        l_pivot: 20
       lmax: 191
 
 # ----------------------------------------
@@ -140,8 +141,7 @@ experiments:
         # from the simulation's own truth map, so the residual is pure noise from the first iteration.
         from_iter: 1
         sample_psd_params: True            # Sample fknee and alpha (needs corr_noise.enabled).
-        nomono: False                        # Try `onlymono: True` to compare against the
-        onlymono: False                      # offset-only correlated-noise model.
+        monopole: keep  # Try `only` to compare against the offset-only model.
         psd_bin: False                       # Fit every Fourier mode rather than a binned PSD.
         cg:
           max_iter: 60
