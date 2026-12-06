@@ -52,9 +52,9 @@ MCMC_SAMPLING_GROUP = dict(
              "component's own `beta`; a beta that no group names stays fixed.",
         _any_name=dict(beta=SAMPLED_PARAMETER),
     ),
-    update_amplitude_groups=P([], "Amplitude groups, by their names under "
-                              "`compsep.cg_sampling_groups`, that are solved again inside each "
-                              "accept/reject step. Empty: the amplitudes stay fixed."),
+    update_amplitude_groups=P([], "Amplitude groups (CG or per-pixel), by name, that are solved "
+                              "again inside each accept/reject step. Empty: the amplitudes stay "
+                              "fixed."),
     numstep=P(1, "Metropolis-Hastings steps per Gibbs iteration."),
     chisq_bands=P("all", "The bands whose chi-squared decides accept or reject: a list of names "
                   "under `compsep.bands`, or 'all'.", type=(str, list)),

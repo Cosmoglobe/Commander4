@@ -178,8 +178,8 @@ compsep:
             prior_mean: null
             # Standard deviation of that prior.
             prior_rms: null
-      # Amplitude groups, by their names under `compsep.cg_sampling_groups`, that are solved again
-      # inside each accept/reject step. Empty: the amplitudes stay fixed.
+      # Amplitude groups (CG or per-pixel), by name, that are solved again inside each accept/reject
+      # step. Empty: the amplitudes stay fixed.
       update_amplitude_groups: []
       # Metropolis-Hastings steps per Gibbs iteration.
       numstep: 1
