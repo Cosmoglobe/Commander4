@@ -16,7 +16,7 @@ WIDTH = 100
 REFERENCE_HEADER = """\
 # Every parameter of a Commander4 parameter file, with its default and its explanation. REQUIRED
 # marks a parameter without a default, and <name> a name of your choice. Written by
-# `c4-params template` from the registry in src/commander4/parameters/spec/: change the registry,
+# `c4-explain-param` from the registry in src/commander4/parameters/spec/: change the registry,
 # not this file."""
 
 

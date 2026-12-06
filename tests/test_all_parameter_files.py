@@ -1,8 +1,8 @@
-"""Every maintained Commander4 parameter file must satisfy the lightweight validator."""
+"""Every maintained Commander4 parameter file must pass `c4-check-params`."""
 
 from pathlib import Path
 
-from commander4.standalone_tools.validate_params import validate_parameter_file
+from commander4.standalone_tools.check_params import check_parameter_file
 
 
 def test_all_commander_parameter_files_validate() -> None:
@@ -17,7 +17,7 @@ def test_all_commander_parameter_files_validate() -> None:
     failures = []
     for path in sorted(parameter_files):
         try:
-            validate_parameter_file(str(path))
+            check_parameter_file(str(path))
         except Exception as error:
             failures.append(f"{path}: {type(error).__name__}: {error}")
 

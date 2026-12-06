@@ -46,16 +46,16 @@ Commander4 has to be run with MPI, and a parameter file has to be indicated usin
 ```
 mpirun -n 28 commander4 -p params/Planck_mapsonly/param_LFI+HFI+WMAP.yml
 ```
-The number of MPI ranks **must match the parameter file**. To quickly check how many MPI ranks you must use for any given parameter file, you can run `c4-validate-params path/to/params.yml`. The number of ranks needed is split among component separation (which always requires 1 rank per I- and QU-band specified in the `compsep` section of the parameter file) and TOD processing (where any number of ranks can be allocated in the `experiments` section of the parameter file).
+The number of MPI ranks **must match the parameter file**. To quickly check how many MPI ranks you must use for any given parameter file, you can run `c4-check-params path/to/params.yml`. The number of ranks needed is split among component separation (which always requires 1 rank per I- and QU-band specified in the `compsep` section of the parameter file) and TOD processing (where any number of ranks can be allocated in the `experiments` section of the parameter file).
 
 Note that Commander4 cannot be run as a standalone script (e.g. python src/commander4/cli.py). It must be installed, and is then run as a binary. Note also that the binary should be called directly, and running `python commander4` will not work.
 
 There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [5. Standalone Tools](#5-standalone-tools).
 
 ### 2.1 Parameter file
-See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-params explain <path>` prints one of them, e.g. `c4-params explain experiments.<name>.tod_processing.mapmaker`.
+See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-explain-param <path>` prints one of them, e.g. `c4-explain-param experiments.<name>.tod_processing.mapmaker`.
 
-At start, a run writes `<output_dir>/params_resolved.yml`: every parameter with the value in force, and where that value came from (a file and line, or `default`). A value that follows from others when it is not set, such as a band's `lmax`, stays `null` there: the code computes it where it is used. It is itself a complete parameter file. `c4-params resolve path/to/params.yml` prints it without starting a run. A value given on the command line wins over the file: `commander4 -p params.yml --set gibbs.num_iterations=2`.
+At start, a run writes `<output_dir>/params_resolved.yml`: every parameter with the value in force, and where that value came from (a file and line, or `default`). A value that follows from others when it is not set, such as a band's `lmax`, stays `null` there: the code computes it where it is used. It is itself a complete parameter file. `c4-resolve-params path/to/params.yml` prints it without starting a run. A value given on the command line wins over the file: `commander4 -p params.yml --set gibbs.num_iterations=2`.
 
 A parameter file is six top-level blocks, each named after the part of the program that reads them: `gibbs`, `resources`, `output`, `components`, `experiments` and `compsep`. What the TOD side does with a band is its `tod_processing` block. Any key of a band, `tod_processing` included, may be written on its experiment instead, and then holds for all bands of the experiment; a band's own value wins, key by key through nested blocks. Every parameter is listed in the registry under `src/commander4/parameters/spec/`, and a run stops at start on a key the registry does not know.
 
@@ -339,13 +339,17 @@ Commander4 comes with some tools that all follow the `c4-[tool-name]` pattern. T
 ```bash
 mpirun -n 4 c4-simgen -p simgen/params/param_default.yml  # Generate simulated TOD scan files.
 
-c4-validate-params path/to/param.yml  # Gives you some info about the param-file, including how many MPI ranks it needs.
+c4-check-params path/to/param.yml  # Checks a parameter file as a run would at start, and prints how many MPI ranks it needs.
 
-c4-params explain gibbs.seed  # Prints the default and explanation of one parameter. Also: c4-params check|resolve path/to/param.yml, c4-params template.
+c4-explain-param gibbs.seed  # Prints the default and explanation of one parameter. Without a path: of all of them.
+
+c4-resolve-params path/to/param.yml  # Prints every value the run would use, and where it came from.
+
+c4-suggest-threads path/to/param.yml  # Suggests a thread count for each CompSep rank.
 
 c4-plot-chain path/to/output-dir/  # Produces a ton of plots from a given chain.
 
-c4-diff-params path/to/param1.yml path/to/param2.yml  # Prints the difference between two parameter files.
+c4-diff-params path/to/param1.yml path/to/param2.yml  # Prints the differences between the parameters of two runs (parameter or chain files).
 
 c4-cmb-realizations path/to/output-dir/  # Generate constrained CMB realizations from saved band maps and components.
 
@@ -357,9 +361,9 @@ c4-generate-stubs  # Manually re-generate the stubs that are automatically durin
 See [`simgen/README.md`](simgen/README.md) for the simulator's parameter format and output layout.
 
 ### 4.3 Parameter file validation
-Run `c4-validate-params path/to/param.yml` to get:
-- The smallest number of MPI ranks the file can run with (`mpirun -n ...`): one per TOD band, plus the CompSep ranks.
-- Info about what distribution of threads is optimal for the component separation. If you know how many nodes and cores per node you plan to dedicate to component separation, you can run `c4-validate-params params.yml --compsep-threads-per-node 384 --compsep-nodes 2` to get a proposed distribution, which can be pasted directly into the parameter file.
+Run `c4-check-params path/to/param.yml` to check a file without starting a run. It prints the smallest number of MPI ranks the file can run with (`mpirun -n ...`): one per TOD band, plus the CompSep ranks. With `--check-paths` it also checks that the input files exist; a relative path is taken from the current directory, as in a run.
+
+Run `c4-suggest-threads path/to/param.yml` for a distribution of threads over the CompSep ranks, in proportion to their work. If you know how many nodes and cores per node you plan to dedicate to component separation, `c4-suggest-threads params.yml --compsep-threads-per-node 384 --compsep-nodes 2` gives a distribution for them, which can be pasted directly into the parameter file.
 
 ### 4.4 Chain plotting
 `c4-plot-chain` creates a whole bunch of plots, both sky maps and various TOD plots, and places them in the chains folder.

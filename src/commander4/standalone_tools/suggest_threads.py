@@ -1,56 +1,20 @@
-"""Command-line validation of Commander4 parameter files without starting MPI work."""
+"""`c4-suggest-threads`: suggest a thread count for each CompSep rank of a parameter file.
 
+The suggestion shares the threads out in proportion to each rank's spherical-harmonic work, and
+can be pasted into `resources.compsep.num_threads`.
+"""
 import argparse
-import os
-from collections.abc import Iterator
 
 from pixell.bunch import Bunch
 
 from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import resolve_params
-from commander4.parameters.schema import (
-    SAMPLING_GROUP_SECTIONS,
-    compsep_enabled,
-    enabled_compsep_polbands,
-    enabled_tod_bands,
-)
-
+from commander4.parameters.schema import enabled_compsep_polbands
 
 SHT_NSIDE_FLOOR = 512
 SHT_NSIDE_EXPONENT = 2.7
 SHT_SPIN2_FACTOR = 2.0
-
-
-def _iter_sampling_groups(params) -> Iterator[str]:
-    for block_name in SAMPLING_GROUP_SECTIONS:
-        for group_name in params.compsep[block_name]:
-            yield f"{block_name}.{group_name}"
-
-
-def _validate_experiments(params) -> None:
-    for band_info in enabled_tod_bands(params):
-        band = params.experiments[band_info.experiment_name].bands[band_info.band_name]
-        if len(band.detectors) == 0:
-            raise ValueError(
-                f"experiments.{band_info.experiment_name}.bands.{band_info.band_name} must "
-                "contain at least one detector."
-            )
-
-
-def _check_referenced_paths(value, source_dir: str, location: str = "") -> None:
-    """Check explicit path-like fields; URLs and output paths are intentionally ignored."""
-    if not isinstance(value, dict):
-        return
-    path_keys = {"filelist", "path", "processing_mask", "chisq_mask", "init_from"}
-    for key, child in value.items():
-        child_location = f"{location}.{key}" if location else key
-        if isinstance(child, dict):
-            _check_referenced_paths(child, source_dir, child_location)
-        elif key in path_keys and isinstance(child, str):
-            candidate = child if os.path.isabs(child) else os.path.join(source_dir, child)
-            if not os.path.exists(candidate):
-                raise FileNotFoundError(f"{child_location} points to missing path {child!r}.")
 
 
 def estimate_compsep_sht_work(nside: int, polarization: str) -> float:
@@ -178,11 +142,11 @@ def suggest_compsep_thread_counts(
     Args:
         params: Parsed Commander4 parameters.
         threads_per_node: Threads on each node dedicated to CompSep. When omitted, the current
-            total is used: scalar ``num_threads`` times rank count, or the sum of a list.
+            total is used: scalar `num_threads` times rank count, or the sum of a list.
         num_nodes: Nodes dedicated to CompSep.
 
     Returns:
-        Thread counts in CompSep rank order, ready for ``resources.compsep.num_threads``.
+        Thread counts in CompSep rank order, ready for `resources.compsep.num_threads`.
     """
     polbands = enabled_compsep_polbands(params)
     if not polbands:
@@ -203,57 +167,20 @@ def suggest_compsep_thread_counts(
     return _allocate_threads(weights, total_threads, threads_per_node)
 
 
-def validate_parameter_file(
-    parameter_file: str, check_paths: bool = False,
-) -> tuple[str, list[str]]:
-    """Validate one file and return its MPI count summary and sampling groups."""
-    written, where = load_params(parameter_file)
-    params_dict, _ = resolve_params(written, where)
-    params = as_bunch_recursive(params_dict)
-    _validate_experiments(params)
-    ntod_bands = len(enabled_tod_bands(params))
-    ntask_compsep = len(enabled_compsep_polbands(params))
-    if compsep_enabled(params):  # As in a run: a TOD-only run does not read the sampling groups.
-        from commander4.compsep.processing import read_sampling_groups
-
-        read_sampling_groups(params)
-    if ntod_bands + ntask_compsep < 1:
-        raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
-    if check_paths:
-        _check_referenced_paths(params_dict, os.path.dirname(os.path.abspath(parameter_file)))
-    # With TOD bands, any further tasks go to them.
-    task_summary = (f"{'at least ' if ntod_bands else ''}{ntod_bands + ntask_compsep} = "
-                    f"{ntod_bands} TOD + {ntask_compsep} CompSep")
-    return task_summary, list(_iter_sampling_groups(params))
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        prog="c4-validate-params",
-        description="Validate Commander4 parameters without starting an MPI run.",
-    )
-    parser.add_argument("parameter_file", help="Path to a Commander4 YAML parameter file.")
-    parser.add_argument(
-        "--check-paths", action="store_true",
-        help="Also require referenced input files to exist on this machine.",
-    )
+    """Print the thread suggestion for the parameter file named on the command line."""
+    parser = argparse.ArgumentParser(prog="c4-suggest-threads", description=__doc__.split("\n")[0])
+    parser.add_argument("parameter_file")
     parser.add_argument(
         "--compsep-threads-per-node", type=int,
         help=("Threads per node dedicated to CompSep. By default, use the current total CompSep "
               "allocation from resources.compsep.num_threads."),
     )
-    parser.add_argument(
-        "--compsep-nodes", type=int, default=1,
-        help="Nodes dedicated to CompSep (default: 1).",
-    )
+    parser.add_argument("--compsep-nodes", type=int, default=1,
+                        help="Nodes dedicated to CompSep (default: 1).")
     args = parser.parse_args()
 
-    task_summary, groups = validate_parameter_file(args.parameter_file, args.check_paths)
-    print(f"Valid parameter file: {args.parameter_file}")
-    print(f"MPI tasks: {task_summary}")
-    print(f"Sampling groups: {', '.join(groups) if groups else 'none'}")
-    written, where = load_params(args.parameter_file)
-    params = as_bunch_recursive(resolve_params(written, where)[0])
+    params = as_bunch_recursive(resolve_params(*load_params(args.parameter_file))[0])
     suggestion = suggest_compsep_thread_counts(
         params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
     )

@@ -1,4 +1,4 @@
-"""The reference parameter file and `c4-params explain`, both written from the registry."""
+"""The reference parameter file and `c4-explain-param`, both written from the registry."""
 from pathlib import Path
 
 import pytest
@@ -7,9 +7,9 @@ from commander4.parameters.document import explain, template
 
 
 def test_param_reference_is_current() -> None:
-    """params/param_reference.yml is what `c4-params template` writes from today's registry."""
+    """params/param_reference.yml is what `c4-explain-param` writes from today's registry."""
     assert Path("params/param_reference.yml").read_text() == template() + "\n", \
-        "The registry changed: run `c4-params template > params/param_reference.yml`."
+        "The registry changed: run `c4-explain-param > params/param_reference.yml`."
 
 
 def test_explain() -> None:

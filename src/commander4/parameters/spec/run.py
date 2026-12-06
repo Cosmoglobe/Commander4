@@ -28,7 +28,7 @@ RESOURCES = dict(
     ),
     compsep=dict(
         num_threads=P(REQUIRED, "Threads per CompSep rank: one number, or a list with one number "
-                      "per rank. `c4-validate-params` suggests a list.", type=(int, list)),
+                      "per rank. `c4-suggest-threads` suggests a list.", type=(int, list)),
     ),
 )
 
