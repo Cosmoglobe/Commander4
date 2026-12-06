@@ -18,7 +18,7 @@ from param_fakes import BASE
 def _make_component_cfg(polarization: str = "IQU", **params) -> dict:
     """A CMB component block with lmax 1 and no prior; `params` adds or replaces settings."""
     return {"component_class": "CMB",
-            "params": {"lmax": 1, "polarization": polarization, **params}}
+            "lmax": 1, "polarization": polarization, **params}
 
 
 def _make_params(double_precision: bool = False, **components: dict) -> Bunch:
@@ -101,8 +101,8 @@ def test_complist_dot_counts_each_real_number_of_the_alms_once() -> None:
 
 
 def test_point_sources_component_rejects_non_intensity_pol() -> None:
-    params = _make_params(ps={"component_class": "RadioSources", "params": {
-        "polarization": "I", "template_path": "sources.txt", "nu_ref": 30.0}})
+    params = _make_params(ps={"component_class": "RadioSources",
+        "polarization": "I", "template_path": "sources.txt", "nu_ref": 30.0})
 
     with pytest.raises(ValueError, match="a PointSourcesComponent has no 'QU' view"):
         PointSourcesComponent(params, "ps", "QU")
@@ -120,7 +120,7 @@ def test_complist_split_for_pol_returns_requested_polarization_view() -> None:
 def _make_list(*configs: tuple[str, str], **settings) -> CompList:
     """A component list of CMB-class components, one per (name, polarization), with lmax 1.
 
-    `settings` are further settings for the `params` block of every component.
+    `settings` are further settings of every component.
     """
     components = {name: _make_component_cfg(polarization, **settings)
                   for name, polarization in configs}
@@ -255,14 +255,13 @@ def test_init_from_none_keeps_the_parameter_file_start(tmp_path) -> None:
 
 
 def _dust_cfg(**overrides) -> dict:
-    """A thermal dust component block; `overrides` are settings of its `params` block."""
-    return {"component_class": "ThermalDust", "params": {
-        "polarization": "IQU", "lmax": 2, "beta": 1.5, "T": 20.0, "nu_ref": [857.0, 353.0],
-        "units": "uK_RJ", **overrides}}
+    """A thermal dust component block; `overrides` add or replace settings."""
+    return {"component_class": "ThermalDust", "polarization": "IQU", "lmax": 2, "beta": 1.5,
+            "T": 20.0, "nu_ref": [857.0, 353.0], "units": "uK_RJ", **overrides}
 
 
 def _dust(pol: str, **overrides) -> ThermalDust:
-    """One view of a thermal dust component. `overrides` are settings of its `params` block."""
+    """One view of a thermal dust component. `overrides` add or replace settings."""
     return ThermalDust(_make_params(dust=_dust_cfg(**overrides)), "dust", pol)
 
 
@@ -396,11 +395,11 @@ def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
 
 def test_a_component_setting_that_is_left_out_or_misspelled_fails_at_startup() -> None:
     """The settings of a component are those the registry lists for its class."""
-    with pytest.raises(ValueError, match="'components.dust.params.T .*needs a value"):
+    with pytest.raises(ValueError, match="'components.dust.T .*needs a value"):
         _make_params(dust=_dust_cfg(T=None))
-    with pytest.raises(ValueError, match="Unknown parameter 'components.dust.params.betta"):
+    with pytest.raises(ValueError, match="Unknown parameter 'components.dust.betta"):
         _make_params(dust=_dust_cfg(betta=1.6))
-    with pytest.raises(ValueError, match="'components.dust.params.polarization .*not one of"):
+    with pytest.raises(ValueError, match="'components.dust.polarization .*not one of"):
         _make_params(dust=_dust_cfg(polarization="P"))
 
 
@@ -448,7 +447,7 @@ def test_spinning_dust_converts_its_units_at_nu_ref(tmp_path) -> None:
     np.savetxt(template, np.column_stack([np.logspace(0, 3, 50), np.ones(50)]))
     params = {"polarization": "I", "Cl_prior": {"amplitude": 100.0}, "lmax": 4, "units": "uK_CMB",
               "template_path": str(template), "nu_peak": 30.0, "nu_ref": 22.0}
-    ame = SpinningDust(_make_params(ame={"component_class": "SpinningDust", "params": params}),
+    ame = SpinningDust(_make_params(ame={"component_class": "SpinningDust", **params}),
                        "ame", "I")
 
     cmb_to_rj = (1*pysm3u.uK_CMB).to(pysm3u.uK_RJ,
@@ -466,7 +465,7 @@ def test_spinning_dust_rejects_a_reference_frequency_outside_its_template(tmp_pa
     params = {"polarization": "I", "lmax": 4, "template_path": str(template), "nu_peak": 30.0,
               "nu_ref": 200.0}
     with pytest.raises(ValueError, match="outside the template range"):
-        SpinningDust(_make_params(ame={"component_class": "SpinningDust", "params": params}),
+        SpinningDust(_make_params(ame={"component_class": "SpinningDust", **params}),
                      "ame", "I")
 
 
@@ -585,7 +584,7 @@ def _make_radio_sources(template_path, nu_ref=30.0):
     from commander4.sky import RadioSources
     cfg = {"polarization": "I", "nu_ref": nu_ref, "template_path": str(template_path)}
     return RadioSources(_make_params(radsources={"component_class": "RadioSources",
-                                                 "params": cfg}), "radsources", "I")
+                                                 **cfg}), "radsources", "I")
 
 
 def test_radio_source_amplitudes_round_trip_through_a_chain(tmp_path) -> None:

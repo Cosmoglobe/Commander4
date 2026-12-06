@@ -88,41 +88,38 @@ compsep:
 components:
   cmb:
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior:
-        amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
-        beta: [0.0, -0.5]
-        l_pivot: 20
-      lmax: 191
+    polarization: "IQU"
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    lmax: 191
 
   dust:
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior:
-        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-        l_pivot: 50
-      beta: 1.54
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      lmax: 191
+    polarization: "IQU"
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    lmax: 191
 
   sync:
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      # Synchrotron is constrained almost entirely by the 30 GHz band, whose 70' beam has little
-      # power left at l ~ 190; the Gaussian rolloff keeps those prior-dominated modes finite.
-      Cl_prior:
-        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-        l_pivot: 50
-        FWHM: 30.0                   # arcmin
-      beta: -3.1
-      nu_ref: 30
-      units: "uK_RJ"
-      lmax: 191
+    polarization: "IQU"
+    # Synchrotron is constrained almost entirely by the 30 GHz band, whose 70' beam has little
+    # power left at l ~ 190; the Gaussian rolloff keeps those prior-dominated modes finite.
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+      FWHM: 30.0                   # arcmin
+    beta: -3.1
+    nu_ref: 30
+    units: "uK_RJ"
+    lmax: 191
 
 # ----------------------------------------
 # EXPERIMENTS

@@ -13,8 +13,7 @@ from commander4.standalone_tools.check_params import check_parameter_file, main
 def _valid_params() -> dict:
     return {
         **copy.deepcopy(BASE),
-        "components": {"CMB": {"component_class": "CMB",
-                               "params": {"polarization": "I", "lmax": 10}}},
+        "components": {"CMB": {"component_class": "CMB", "polarization": "I", "lmax": 10}},
         "experiments": {"Example": {**BAND, "bands": {"Band": {"detectors": {"detector": {}}}}}},
         "compsep": {},
     }
@@ -81,7 +80,7 @@ def test_unimplemented_component_class_is_rejected(tmp_path) -> None:
 
 def test_unused_component_parameter_is_rejected(tmp_path) -> None:
     params = _valid_params()
-    params["components"]["CMB"]["params"]["unused_setting"] = 1
+    params["components"]["CMB"]["unused_setting"] = 1
 
     with pytest.raises(ValueError, match="unused_setting"):
         check_parameter_file(_write_params(tmp_path, params))

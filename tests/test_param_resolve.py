@@ -30,7 +30,7 @@ gibbs: {num_iterations: 2}
 resources: {tod: {num_threads: 1}, compsep: {num_threads: 1}}
 output: {dir: out}
 components:
-  cmb: {component_class: CMB, params: {polarization: IQU, lmax: 40}}
+  cmb: {component_class: CMB, polarization: IQU, lmax: 40}
 experiments:
   EXP:
     experiment_id: general
@@ -94,8 +94,7 @@ def test_an_int_is_accepted_for_a_float_and_none_where_the_default_is_none() -> 
 
 @pytest.mark.parametrize("value, ok", [(0.5, True), ([0.5, 1.0], True), ([0.5, 1.0, 2.0], False)])
 def test_a_per_pol_value_is_one_number_or_an_I_QU_pair(value, ok: bool) -> None:
-    written = {"components": {"cmb": {"component_class": "CMB",
-                                      "params": {"Cl_prior": {"beta": value}}}}}
+    written = {"components": {"cmb": {"component_class": "CMB", "Cl_prior": {"beta": value}}}}
     if ok:
         _check(written)
     else:
@@ -103,12 +102,17 @@ def test_a_per_pol_value_is_one_number_or_an_I_QU_pair(value, ok: bool) -> None:
             _check(written)
 
 
-def test_the_keys_of_params_depend_on_the_component_class() -> None:
-    dust = {"component_class": "ThermalDust", "params": {"T": 20.0, "beta": 1.5}}
+def test_the_keys_of_a_component_depend_on_its_class() -> None:
+    dust = {"component_class": "ThermalDust", "T": 20.0, "beta": 1.5}
     _check({"components": {"dust": dust}})
-    cmb = {"component_class": "CMB", "params": {"T": 20.0}}
-    with pytest.raises(ValueError, match="Unknown parameter 'components.cmb.params.T"):
+    cmb = {"component_class": "CMB", "T": 20.0}
+    with pytest.raises(ValueError, match="Unknown parameter 'components.cmb.T"):
         _check({"components": {"cmb": cmb}})
+    # The class is checked first, since it decides the other keys.
+    with pytest.raises(ValueError, match="Did you mean 'ThermalDust'"):
+        _check({"components": {"dust": {**dust, "component_class": "Thermaldust"}}})
+    with pytest.raises(ValueError, match="'components.dust.component_class' is required"):
+        _check({"components": {"dust": {"T": 20.0}}})
 
 
 # --------------------------------------------------------------------------------------

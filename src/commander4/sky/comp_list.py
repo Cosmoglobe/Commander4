@@ -61,7 +61,7 @@ class CompList:
         for comp_name in params.components:
             component = params.components[comp_name]
             component_cls = getattr(sky, component.component_class)
-            for pol in SPLIT_POLS[component.params.polarization]:
+            for pol in SPLIT_POLS[component.polarization]:
                 comp_list.append(component_cls(params, comp_name, pol))
         return cls(comp_list)
 

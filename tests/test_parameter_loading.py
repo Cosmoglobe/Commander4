@@ -269,11 +269,11 @@ def test_simgen_uses_the_shared_loader_without_rewriting_component_fields(tmp_pa
 
     parameter_file = tmp_path / "sim.yml"
     parameter_file.write_text(
-        "components:\n  Dust:\n    params:\n      nu0: 353\n", encoding="utf-8",
+        "components:\n  Dust:\n    nu0: 353\n", encoding="utf-8",
     )
 
     params, params_dict = load_simgen_params(str(parameter_file))
 
-    assert params.components.Dust.params.nu0 == 353
-    assert "nu_ref" not in params.components.Dust.params
-    assert "nu_ref" not in params_dict["components"]["Dust"]["params"]
+    assert params.components.Dust.nu0 == 353
+    assert "nu_ref" not in params.components.Dust
+    assert "nu_ref" not in params_dict["components"]["Dust"]

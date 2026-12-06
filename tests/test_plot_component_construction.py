@@ -13,7 +13,7 @@ from param_fakes import BASE
 def _cmb_params() -> Bunch:
     """The resolved parameters of one IQU CMB component with lmax 11."""
     return params_from_dict({**BASE, "components": {"CMB": {
-        "component_class": "CMB", "params": {"polarization": "IQU", "lmax": 11}}}})
+        "component_class": "CMB", "polarization": "IQU", "lmax": 11}}})
 
 
 def test_plotter_uses_live_component_lmax_and_polarization_views() -> None:

@@ -127,34 +127,30 @@ compsep:
 components:
   cmb:
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 2048
+    polarization: "IQU"
+    lmax: 2048
 
   dust:
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      beta: 1.56
-      T: 20
-      nu_ref: 545.0
-      lmax: 4096
+    polarization: "IQU"
+    beta: 1.56
+    T: 20
+    nu_ref: 545.0
+    lmax: 4096
 
   sync:
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      beta: -3.1
-      nu_ref: 30
-      lmax: 1024
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 1024
 
   ff: !disable
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      T: 7000
-      nu_ref: 40
-      lmax: 1024
+    polarization: "I"
+    T: 7000
+    nu_ref: 40
+    lmax: 1024
 
 # ----------------------------------------
 # EXPERIMENTS

@@ -63,7 +63,7 @@ def check_value(entry: P, value, location: str) -> None:
             raise ValueError(f"'{location}' is {single!r}, but must be of type {names}.")
 
 
-def check_written(block: dict, spec: dict, path: tuple, where: dict) -> None:
+def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) -> None:
     """Check one block of the file against its registry block.
 
     Args:
@@ -71,6 +71,16 @@ def check_written(block: dict, spec: dict, path: tuple, where: dict) -> None:
         path: The names leading to the block, for error messages.
         where: The "file:line" of every key, from `load_params`.
     """
+    if isinstance(spec, Switch):
+        # The key `spec.on` decides which keys the block may hold, so it is checked first.
+        on_path = path + (spec.on,)
+        if spec.on not in block:
+            raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
+                             f"{list(spec.cases)}.")
+        on_entry = next(iter(spec.cases.values()))[spec.on]  # The same entry in every case.
+        check_value(on_entry, block[spec.on],
+                    f"{dotted(on_path)} ({where.get(on_path, 'unknown')})")
+        spec = spec.cases[block[spec.on]]
     known = [key for key in spec if key not in (DOC, ANY_NAME)]
     for key, value in block.items():
         location = f"{dotted(path + (key,))} ({where.get(path + (key,), 'unknown')})"
@@ -86,11 +96,6 @@ def check_written(block: dict, spec: dict, path: tuple, where: dict) -> None:
         if isinstance(entry, P):
             check_value(entry, value, location)
             continue
-        if isinstance(entry, Switch):
-            if block.get(entry.on) not in entry.cases:
-                raise ValueError(f"'{location}' needs '{entry.on}' to be one of "
-                                 f"{list(entry.cases)}.")
-            entry = entry.cases[block[entry.on]]
         if value is not None and not isinstance(value, dict):
             raise ValueError(f"'{location}' must be a block of parameters, not {value!r}.")
         check_written(value or {}, entry, path + (key,), where)
@@ -115,7 +120,8 @@ def apply_levels(written: dict) -> dict:
     return tree
 
 
-def fill_defaults(block: dict, spec: dict, path: tuple, where: dict, origins: dict) -> dict:
+def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
+                  origins: dict) -> dict:
     """One complete block: every key of `spec`, from `block` or else its default.
 
     Args:
@@ -124,6 +130,8 @@ def fill_defaults(block: dict, spec: dict, path: tuple, where: dict, origins: di
         where: The "file:line" of every key as written, from `load_params`.
         origins: Filled with where each value came from: its "file:line", or "default".
     """
+    if isinstance(spec, Switch):
+        spec = spec.cases[block[spec.on]]
     filled = {}
     for key, entry in spec.items():
         key_path = path + (key,)
@@ -149,8 +157,6 @@ def fill_defaults(block: dict, spec: dict, path: tuple, where: dict, origins: di
             if entry.path and isinstance(filled[key], str):
                 filled[key] = os.path.expanduser(os.path.expandvars(filled[key]))
         else:
-            if isinstance(entry, Switch):
-                entry = entry.cases[filled[entry.on]]
             filled[key] = fill_defaults(block.get(key) or {}, entry, key_path, where, origins)
     return filled
 

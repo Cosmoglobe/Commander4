@@ -5,8 +5,8 @@ also when component separation is off. Amplitudes are stored in uK_RJ at `nu_ref
 each component block is its name: the sampling groups refer to it, and the chain file stores the
 component under `comps/<name>/`.
 
-The legal keys of `params` depend on `component_class`. `COMPONENT_PARAMS` lists them per class,
-so a new component class needs one new entry there.
+The other keys of a component block depend on its `component_class`. `COMPONENT_PARAMS` lists
+them per class, so a new component class needs one new entry there.
 """
 from commander4.parameters.spec_types import P, REQUIRED, Switch
 from commander4.parameters.spec.compsep import MAP_UNITS, POLARIZATIONS
@@ -89,11 +89,12 @@ COMPONENT_PARAMS = dict(
     ),
 )
 
+COMPONENT_CLASS = P(REQUIRED, "The kind of component, which decides its SED and its other keys.",
+                    choices=tuple(COMPONENT_PARAMS))
+
 COMPONENTS = dict(
     _doc="The sky model: one block per component, under a short name of your choice.",
-    _any_name=dict(
-        component_class=P(REQUIRED, "The kind of component, which decides its SED.",
-                          choices=tuple(COMPONENT_PARAMS)),
-        params=Switch(on="component_class", cases=COMPONENT_PARAMS),
-    ),
+    _any_name=Switch(on="component_class", cases={
+        name: dict(component_class=COMPONENT_CLASS, **settings)
+        for name, settings in COMPONENT_PARAMS.items()}),
 )

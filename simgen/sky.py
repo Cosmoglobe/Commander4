@@ -57,12 +57,13 @@ def _build_c4_component(comp_cfg: Bunch, global_params: Bunch):
     """
     spec = COMPONENT_PARAMS[comp_cfg.component_class]
     cp = {"polarization": "IQU", "lmax": "full"}
-    cp.update({key: val for key, val in comp_cfg.params.items() if key in spec})
+    cp.update({key: val for key, val in comp_cfg.items() if key in spec})
     if cp["lmax"] == "full":
         cp["lmax"] = (global_params.nside * 5) // 2
-    path = ("components", comp_cfg._name, "params")
+    path = ("components", comp_cfg._name)
     c4_params = as_bunch_recursive({
-        "components": {comp_cfg._name: {"params": fill_defaults(cp, spec, path, {}, {})}},
+        "components": {comp_cfg._name: {"component_class": comp_cfg.component_class,
+                                        **fill_defaults(cp, spec, path, {}, {})}},
         "compsep": {"double_precision": bget(global_params, "double_precision", False)}})
     return getattr(c4comp, comp_cfg.component_class)(c4_params, comp_cfg._name, "I")
 
@@ -122,8 +123,8 @@ class DiffuseComponent(SkyComponent):
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
         self.c4 = _build_c4_component(comp_cfg, global_params)
-        self.nu_ref = _scalar_nu_ref(comp_cfg.params)
-        self.template_cfg = bget(comp_cfg.params, "template", Bunch())
+        self.nu_ref = _scalar_nu_ref(comp_cfg)
+        self.template_cfg = bget(comp_cfg, "template", Bunch())
         self.units = bget(global_params, "units", "uK_RJ")
         self._template_iqu: NDArray | None = None   # (3, npix_base), uK_RJ, unsmoothed
         self._alms: NDArray | None = None           # (3, nalm), TEB alms of the template
@@ -176,16 +177,16 @@ class CMBComponent(SkyComponent):
 
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
-        self.lmax = bget(comp_cfg.params, "lmax", 3 * global_params.nside - 1)
+        self.lmax = bget(comp_cfg, "lmax", 3 * global_params.nside - 1)
         if self.lmax == "full":
             self.lmax = (global_params.nside * 5) // 2
         # Commander4's CMB stores its amplitude in uK_RJ referenced to `nu_ref` (default 1 GHz,
         # where uK_RJ ~= uK_CMB), and its SED is the thermodynamic-to-RJ ratio relative to it.
-        self.nu_ref = float(bget(comp_cfg.params, "nu_ref", 1.0))
+        self.nu_ref = float(bget(comp_cfg, "nu_ref", 1.0))
         self.units = bget(global_params, "units", "uK_RJ")
         self.seed = int(bget(global_params, "seed", 0))
-        self.solar_dipole = bool(bget(comp_cfg.params, "solar_dipole", False))
-        self.cosmo = {**self._DEFAULT_COSMO, **bget(comp_cfg.params, "cosmology", {})}
+        self.solar_dipole = bool(bget(comp_cfg, "solar_dipole", False))
+        self.cosmo = {**self._DEFAULT_COSMO, **bget(comp_cfg, "cosmology", {})}
         self._alms: NDArray | None = None   # (3, nalm), uK_CMB
 
     def _build_alms(self) -> NDArray:
@@ -249,15 +250,14 @@ class GriddedPointSources(SkyComponent):
     """
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
-        p = comp_cfg.params
-        self.amplitude = float(bget(p, "amplitude", 1.0e3))
-        self.nlon = int(bget(p, "nlon", 12))
-        self.nlat = int(bget(p, "nlat", 6))
-        self.lon_range = bget(p, "lon_range_deg", [0.0, 360.0])
-        self.lat_range = bget(p, "lat_range_deg", [-80.0, 80.0])
-        self.beta = float(bget(p, "beta", 0.0))
-        self.nu_ref = float(bget(p, "nu_ref", 100.0))
-        self.polarization = bget(p, "polarization", "I")
+        self.amplitude = float(bget(comp_cfg, "amplitude", 1.0e3))
+        self.nlon = int(bget(comp_cfg, "nlon", 12))
+        self.nlat = int(bget(comp_cfg, "nlat", 6))
+        self.lon_range = bget(comp_cfg, "lon_range_deg", [0.0, 360.0])
+        self.lat_range = bget(comp_cfg, "lat_range_deg", [-80.0, 80.0])
+        self.beta = float(bget(comp_cfg, "beta", 0.0))
+        self.nu_ref = float(bget(comp_cfg, "nu_ref", 100.0))
+        self.polarization = bget(comp_cfg, "polarization", "I")
 
     def _source_pixels(self, nside: int) -> NDArray[np.integer]:
         # Avoid placing a duplicate source at both 0 and 360 deg when the grid spans the full circle.

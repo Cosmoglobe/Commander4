@@ -19,8 +19,7 @@ from commander4.standalone_tools.suggest_threads import (
 def _params_dict(num_threads: int | list[int] = 4) -> dict:
     params = {
         **copy.deepcopy(BASE),
-        "components": {"CMB": {"component_class": "CMB",
-                               "params": {"polarization": "IQU", "lmax": 10}}},
+        "components": {"CMB": {"component_class": "CMB", "polarization": "IQU", "lmax": 10}},
         "experiments": {"Example": {**BAND, "bands": {
             "Low": {"eval_nside": 128, "detectors": {"detector": {}}},
             "High": {"eval_nside": 1024, "detectors": {"detector": {}}},

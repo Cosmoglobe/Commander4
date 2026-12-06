@@ -106,7 +106,7 @@ def generate_cmb(freq, fwhm, units, nside, lmax, params):
 
 def generate_thermal_dust(freq, fwhm, units, nside, params):
     name = _comp_name(params, "ThermalDust")
-    nu_dust = _scalar_nu_ref(params.components[name].params)
+    nu_dust = _scalar_nu_ref(params.components[name])
 
     #d0 = constant beta 1.54 and T = 20
     dust = pysm3.Sky(nside=min(1024,nside), preset_strings=["d0"], output_unit=units)
@@ -123,7 +123,7 @@ def generate_thermal_dust(freq, fwhm, units, nside, params):
 
 def generate_sync(freq, fwhm, units, nside, params):
     name = _comp_name(params, "Synchrotron")
-    nu_sync = _scalar_nu_ref(params.components[name].params)
+    nu_sync = _scalar_nu_ref(params.components[name])
 
     # s5 = const beta -3.1
     sync = pysm3.Sky(nside=min(1024,nside), preset_strings=["s5"], output_unit=units)
@@ -140,7 +140,7 @@ def generate_sync(freq, fwhm, units, nside, params):
 
 def generate_ff(freq, fwhm, units, nside, params):
     name = _comp_name(params, "FreeFree")
-    nu_ff = _scalar_nu_ref(params.components[name].params)
+    nu_ff = _scalar_nu_ref(params.components[name])
 
     ff = pysm3.Sky(nside=min(1024,nside), preset_strings=["f1"], output_unit=units)
     ff_ref = ff.get_emission(nu_ff*u.GHz)

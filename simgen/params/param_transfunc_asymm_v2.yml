@@ -25,35 +25,32 @@ components:
   CMB:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      shortname: "cmb"
-      lmax: 191
-      solar_dipole: false
-      #template: {source: "fits", path: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"}
+    polarization: "IQU"
+    shortname: "cmb"
+    lmax: 191
+    solar_dipole: false
+    #template: {source: "fits", path: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"}
 
   ThermalDust:
     enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      shortname: "dust"
-      beta: 1.54             # <- truth for the MH sampler
-      T: 20
-      nu_ref: 353
-      lmax: 191
-      template: {source: "fits", path: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"}
+    polarization: "IQU"
+    shortname: "dust"
+    beta: 1.54             # <- truth for the MH sampler
+    T: 20
+    nu_ref: 353
+    lmax: 191
+    template: {source: "fits", path: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"}
 
   Synchrotron:
     enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      shortname: "sync"
-      beta: -3.1             # <- truth for the MH sampler
-      nu_ref: 30
-      lmax: 191
-      template: {source: "fits", path: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"}
+    polarization: "IQU"
+    shortname: "sync"
+    beta: -3.1             # <- truth for the MH sampler
+    nu_ref: 30
+    lmax: 191
+    template: {source: "fits", path: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"}
 
 simulation:
   # 2400 x 600 s = 16.7 days. The accelerated 18-day anti-Sun period sweeps 333 deg, while the

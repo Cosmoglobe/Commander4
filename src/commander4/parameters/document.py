@@ -5,6 +5,7 @@
     explain         the registry entry of one parameter
 """
 import textwrap
+from dataclasses import replace
 
 import yaml
 
@@ -63,7 +64,7 @@ def _comment(text: str, indent: str) -> list[str]:
 def template(spec: dict = RESOLVED, depth: int = 0) -> str:
     """The reference parameter file: every parameter with its default and its explanation.
 
-    A block that depends on a choice (such as a component's `params`) is shown once per choice.
+    A block that depends on a choice (such as a component, on its class) is shown once per choice.
     The text is a reference, not a file to run.
     """
     indent = INDENT * depth
@@ -77,9 +78,11 @@ def template(spec: dict = RESOLVED, depth: int = 0) -> str:
             lines.append(f"{indent}{key}: {default}")
             continue
         if isinstance(entry, Switch):
+            # One copy of the block per value of its key `entry.on`, which shows that value.
             for choice, case in entry.cases.items():
                 lines.append("")
-                lines.append(f"{indent}{key}:   # when {entry.on} is {choice}")
+                lines.append(f"{indent}{'<name>' if key == ANY_NAME else key}:")
+                case = {**case, entry.on: replace(case[entry.on], default=choice)}
                 lines.append(template(case, depth + 1))
             continue
         lines.append("")
@@ -94,13 +97,14 @@ def explain(dotted_path: str) -> str:
     """The registry entry of one parameter or block, as it may be written in a file, e.g.
     "experiments.<name>.tod_processing.corr_noise.cg.err_tol".
 
-    Names chosen by the user are written as they would be in a file, or as "<name>". In a
-    component's `params`, give its class next: "components.<name>.params.ThermalDust.beta".
+    Names chosen by the user are written as they would be in a file, or as "<name>". For a key of
+    a component, give its class after the component name: "components.<name>.ThermalDust.beta".
     """
     entry = WRITTEN
     for name in dotted_path.split("."):
         if isinstance(entry, Switch):
-            entry = entry.cases
+            # The block's keys depend on its key `entry.on`: that key or one of its values is next.
+            entry = {entry.on: next(iter(entry.cases.values()))[entry.on], **entry.cases}
         if name in entry:
             entry = entry[name]
         elif ANY_NAME in entry:

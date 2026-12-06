@@ -39,8 +39,8 @@ def _make_setup(start_beta: float = TRUE_BETA, **beta_settings):
     fixed, unless a test puts the per-pixel amplitude group `amp_group` in
     `group.update_amplitude_groups`.
     """
-    sync = {"component_class": "Synchrotron", "params": {
-        "lmax": LMAX, "polarization": "IQU", "nu_ref": 30.0, "beta": TRUE_BETA}}
+    sync = {"component_class": "Synchrotron",
+        "lmax": LMAX, "polarization": "IQU", "nu_ref": 30.0, "beta": TRUE_BETA}
     params = params_from_dict({**BASE, "components": {"sync": sync}, "compsep": {
         "double_precision": True,
         "bands": {"Band60": {"get_from": "file", "polarization": "I"}},

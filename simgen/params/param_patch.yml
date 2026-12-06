@@ -34,31 +34,28 @@ components:
   cmb:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 383
-      solar_dipole: false
+    polarization: "IQU"
+    lmax: 383
+    solar_dipole: false
 
   dust:
     enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      beta: 1.54
-      T: 20
-      nu_ref: 353
-      lmax: 383
-      template: {source: "pysm3", preset: "d0"}
+    polarization: "IQU"
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    lmax: 383
+    template: {source: "pysm3", preset: "d0"}
 
   sync:
     enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      beta: -3.1
-      nu_ref: 30
-      lmax: 383
-      template: {source: "pysm3", preset: "s5"}
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 383
+    template: {source: "pysm3", preset: "s5"}
 
 simulation:
   # For the raster strategy one scan = n_rows * samples_per_row = 30000 samples and

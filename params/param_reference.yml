@@ -192,11 +192,11 @@ compsep:
 
   bands:
 
-    # One band that CompSep sees. `get_from: <experiment>` takes the map TOD processing made, and
-    # needs only `polarization`. `get_from: file` reads a map from disk, and must describe it:
-    # signal_map, rms_map, fwhm and freq.
+    # One band that CompSep sees. `get_from: tod` takes the map TOD processing made of the
+    # experiment band with the same name, and needs only `polarization`. `get_from: file` reads a
+    # map from disk, and must describe it: signal_map, rms_map, fwhm and freq.
     <name>:
-      # An experiment name, or 'file'.
+      # tod: the map of the experiment band with this name. file: a map file. One of: tod, file.
       get_from: REQUIRED
       # Which Stokes parameters CompSep uses. An IQU band takes two CompSep ranks, an I or QU band
       # one. One of: I, QU, IQU.
@@ -240,234 +240,247 @@ compsep:
 components:
 
   <name>:
-    # The kind of component, which decides its SED. One of: CMB, ThermalDust, Synchrotron, FreeFree,
-    # SpinningDust, RadioSources.
-    component_class: REQUIRED
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: CMB
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
 
-    params:   # when component_class is CMB
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
-      # above are set by the prior alone.
-      lmax: REQUIRED
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: [0.0, 0.0]
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: [0.0, 0.0]
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: [0, 0]
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and uK_CMB are almost the same.
+    # One value, or an [I, QU] pair.
+    nu_ref: [1.0, 1.0]
 
-      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
-      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
-      # l_pivot is one number or an [I, QU] pair.
-      Cl_prior:
-        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
-        # none). One value, or an [I, QU] pair.
-        amplitude: null
-        # Slope of D_l. One value, or an [I, QU] pair.
-        beta: [0.0, 0.0]
-        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-        FWHM: [0.0, 0.0]
-        # The multipole at which `amplitude` is given.
-        l_pivot: 50
-        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
-        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
-        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-        l_apod: null
-        # Below this multipole the prior is tightened, which holds the large scales to the prior
-        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
-        # value, or an [I, QU] pair.
-        l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
-      # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-      units: null
-      # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
-      amp_prior_mean_map: null
-      # Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and uK_CMB are almost the same.
-      # One value, or an [I, QU] pair.
-      nu_ref: [1.0, 1.0]
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: ThermalDust
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
 
-    params:   # when component_class is ThermalDust
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
-      # above are set by the prior alone.
-      lmax: REQUIRED
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: [0.0, 0.0]
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: [0.0, 0.0]
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: [0, 0]
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Emissivity index of the modified blackbody. The start value when an MCMC group samples it.
+    beta: REQUIRED
+    # Dust temperature [K].
+    T: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
 
-      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
-      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
-      # l_pivot is one number or an [I, QU] pair.
-      Cl_prior:
-        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
-        # none). One value, or an [I, QU] pair.
-        amplitude: null
-        # Slope of D_l. One value, or an [I, QU] pair.
-        beta: [0.0, 0.0]
-        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-        FWHM: [0.0, 0.0]
-        # The multipole at which `amplitude` is given.
-        l_pivot: 50
-        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
-        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
-        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-        l_apod: null
-        # Below this multipole the prior is tightened, which holds the large scales to the prior
-        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
-        # value, or an [I, QU] pair.
-        l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
-      # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-      units: null
-      # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
-      amp_prior_mean_map: null
-      # Emissivity index of the modified blackbody. The start value when an MCMC group samples it.
-      beta: REQUIRED
-      # Dust temperature [K].
-      T: REQUIRED
-      # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
-      nu_ref: REQUIRED
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: Synchrotron
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
 
-    params:   # when component_class is Synchrotron
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
-      # above are set by the prior alone.
-      lmax: REQUIRED
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: [0.0, 0.0]
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: [0.0, 0.0]
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: [0, 0]
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Power-law index in brightness temperature. The start value when an MCMC group samples it.
+    beta: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
 
-      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
-      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
-      # l_pivot is one number or an [I, QU] pair.
-      Cl_prior:
-        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
-        # none). One value, or an [I, QU] pair.
-        amplitude: null
-        # Slope of D_l. One value, or an [I, QU] pair.
-        beta: [0.0, 0.0]
-        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-        FWHM: [0.0, 0.0]
-        # The multipole at which `amplitude` is given.
-        l_pivot: 50
-        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
-        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
-        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-        l_apod: null
-        # Below this multipole the prior is tightened, which holds the large scales to the prior
-        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
-        # value, or an [I, QU] pair.
-        l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
-      # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-      units: null
-      # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
-      amp_prior_mean_map: null
-      # Power-law index in brightness temperature. The start value when an MCMC group samples it.
-      beta: REQUIRED
-      # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
-      nu_ref: REQUIRED
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: FreeFree
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
 
-    params:   # when component_class is FreeFree
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
-      # above are set by the prior alone.
-      lmax: REQUIRED
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: [0.0, 0.0]
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: [0.0, 0.0]
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: [0, 0]
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Electron temperature [K].
+    T: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
 
-      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
-      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
-      # l_pivot is one number or an [I, QU] pair.
-      Cl_prior:
-        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
-        # none). One value, or an [I, QU] pair.
-        amplitude: null
-        # Slope of D_l. One value, or an [I, QU] pair.
-        beta: [0.0, 0.0]
-        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-        FWHM: [0.0, 0.0]
-        # The multipole at which `amplitude` is given.
-        l_pivot: 50
-        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
-        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
-        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-        l_apod: null
-        # Below this multipole the prior is tightened, which holds the large scales to the prior
-        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
-        # value, or an [I, QU] pair.
-        l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
-      # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-      units: null
-      # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
-      amp_prior_mean_map: null
-      # Electron temperature [K].
-      T: REQUIRED
-      # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
-      nu_ref: REQUIRED
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: SpinningDust
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
 
-    params:   # when component_class is SpinningDust
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
-      # above are set by the prior alone.
-      lmax: REQUIRED
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: [0.0, 0.0]
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: [0.0, 0.0]
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: [0, 0]
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # The tabulated spectrum: a text file with frequency and emissivity columns.
+    template_path: REQUIRED
+    # The table is shifted so that its peak is here [GHz].
+    nu_peak: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
 
-      # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
-      # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
-      # l_pivot is one number or an [I, QU] pair.
-      Cl_prior:
-        # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
-        # none). One value, or an [I, QU] pair.
-        amplitude: null
-        # Slope of D_l. One value, or an [I, QU] pair.
-        beta: [0.0, 0.0]
-        # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-        FWHM: [0.0, 0.0]
-        # The multipole at which `amplitude` is given.
-        l_pivot: 50
-        # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set:
-        # lmax, i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so
-        # that the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
-        l_apod: null
-        # Below this multipole the prior is tightened, which holds the large scales to the prior
-        # mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One
-        # value, or an [I, QU] pair.
-        l_tighten: [0, 0]
-      # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT).
-      # Not set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
-      units: null
-      # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
-      amp_prior_mean_map: null
-      # The tabulated spectrum: a text file with frequency and emissivity columns.
-      template_path: REQUIRED
-      # The table is shifted so that its peak is here [GHz].
-      nu_peak: REQUIRED
-      # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
-      nu_ref: REQUIRED
-
-    params:   # when component_class is RadioSources
-      # The Stokes parameters the component is defined in. One of: I, QU, IQU.
-      polarization: REQUIRED
-      # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-      # this component. The word 'none' keeps the start of the parameter file even when
-      # gibbs.init_chain is set.
-      init_from: null
-      # The source catalogue: position and flux per source.
-      template_path: REQUIRED
-      # Reference frequency of the catalogue fluxes [GHz].
-      nu_ref: REQUIRED
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: RadioSources
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
+    # this component. The word 'none' keeps the start of the parameter file even when
+    # gibbs.init_chain is set.
+    init_from: null
+    # The source catalogue: position and flux per source.
+    template_path: REQUIRED
+    # Reference frequency of the catalogue fluxes [GHz].
+    nu_ref: REQUIRED
 
 # The instruments and their data: what is on disk and how to read it.
 experiments:

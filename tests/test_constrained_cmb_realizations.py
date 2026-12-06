@@ -139,10 +139,9 @@ def test_cli_uses_component_lmax(
     monkeypatch.setattr(cr, "nthreads", 1)
     params = {
         **BASE,
-        "components": {"cmb": {"component_class": "CMB", "params": {
+        "components": {"cmb": {"component_class": "CMB",
             "polarization": "I", "lmax": lmax,
-            "Cl_prior": {"amplitude": None},
-        }}},
+            "Cl_prior": {"amplitude": None}}},
         "compsep": {"double_precision": True},
         "experiments": {"Sim": {**BAND, "bands": {"Band100": {"freq": 100.0}}}},
     }
@@ -438,15 +437,13 @@ def test_cli_reuses_setup_across_iterations_and_realizations(
     params = {
         **BASE,
         "components": {
-            "cmb": {"component_class": "CMB", "params": {
+            "cmb": {"component_class": "CMB",
+                "polarization": "I", "lmax": lmax,
+                "Cl_prior": {"amplitude": None}},
+            "dust": {"component_class": "ThermalDust",
                 "polarization": "I", "lmax": lmax,
                 "Cl_prior": {"amplitude": None},
-            }},
-            "dust": {"component_class": "ThermalDust", "params": {
-                "polarization": "I", "lmax": lmax,
-                "Cl_prior": {"amplitude": None},
-                "nu_ref": 100.0, "beta": 1.54, "T": 20.0,
-            }},
+                "nu_ref": 100.0, "beta": 1.54, "T": 20.0},
         },
         "compsep": {"double_precision": True},
         "experiments": {"Sim": {**BAND, "bands": bands}},
@@ -596,15 +593,13 @@ def test_cli_uses_thermodynamic_units_throughout(
     params = {
         **BASE,
         "components": {
-            "cmb": {"component_class": "CMB", "params": {
+            "cmb": {"component_class": "CMB",
                 "polarization": "I", "lmax": lmax, "nu_ref": cmb_ref,
-                "Cl_prior": {"amplitude": None},
-            }},
-            "dust": {"component_class": "ThermalDust", "params": {
+                "Cl_prior": {"amplitude": None}},
+            "dust": {"component_class": "ThermalDust",
                 "polarization": "I", "lmax": lmax,
                 "nu_ref": 353.0, "beta": 1.54, "T": 20.0,
-                "Cl_prior": {"amplitude": None},
-            }},
+                "Cl_prior": {"amplitude": None}},
         },
         "compsep": {"double_precision": True},
         "experiments": {"Sim": {**BAND, "bands": {
@@ -713,10 +708,9 @@ def saved_component_sample(request: pytest.FixtureRequest, tmp_path: Path) -> tu
         ("dust", "ThermalDust", {"nu_ref": 353.0, "beta": 1.54, "T": 20.0}),
         ("sync", "Synchrotron", {"nu_ref": 30.0, "beta": -3.1}),
     ]:
-        components[name] = {"component_class": component_class, "params": {
+        components[name] = {"component_class": component_class,
             "polarization": request.param, "lmax": lmax,
-            "Cl_prior": {"amplitude": None}, **sed,
-        }}
+            "Cl_prior": {"amplitude": None}, **sed}
     config = {**BASE, "components": components, "compsep": {"double_precision": True},
               "output": {"dir": str(tmp_path), "chains": {"write": [1]}}}
     params = params_from_dict(config)

@@ -29,7 +29,7 @@ def missing_files(block: dict, spec: dict, path: tuple = ()) -> list[str]:
     for key, value in block.items():
         entry = spec[key] if key in spec else spec[ANY_NAME]
         if isinstance(entry, Switch):
-            entry = entry.cases[block[entry.on]]
+            entry = entry.cases[value[entry.on]]
         if isinstance(entry, P):
             # `init_from: none` is a word, not a file.
             if (entry.path and isinstance(value, str) and value != "none"

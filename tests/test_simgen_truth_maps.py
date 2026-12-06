@@ -49,16 +49,15 @@ def _params(components: dict, bands: dict, nside: int = NSIDE) -> Bunch:
 
 def _dust_cfg(template_path: str, nu_ref: float = 353.0) -> dict:
     return {"enabled": True, "component_class": "ThermalDust",
-            "params": {"polarization": "IQU", "lmax": LMAX,
-                       "beta": 1.54, "T": 20.0, "nu_ref": nu_ref,
-                       "template": {"source": "fits", "path": template_path}}}
+            "polarization": "IQU", "lmax": LMAX, "beta": 1.54, "T": 20.0, "nu_ref": nu_ref,
+            "template": {"source": "fits", "path": template_path}}
 
 
 def _cmb_cfg(nu_ref: float | None = None) -> dict:
     params = {"polarization": "IQU", "lmax": LMAX, "solar_dipole": False}
     if nu_ref is not None:
         params["nu_ref"] = nu_ref
-    return {"enabled": True, "component_class": "CMB", "params": params}
+    return {"enabled": True, "component_class": "CMB", **params}
 
 
 def _band(freq: float, fwhm: float, nside: int = NSIDE) -> dict:
@@ -191,9 +190,8 @@ def test_gridded_point_sources_truth_map_is_unsmoothed():
 
     cfg = {"GriddedPointSources": {
         "enabled": True, "component_class": "GriddedPointSources",
-        "params": {"polarization": "I", "amplitude": 1.0e3,
-                   "nlon": 4, "nlat": 3, "lon_range_deg": [0.0, 90.0],
-                   "lat_range_deg": [-30.0, 30.0]}}}
+        "polarization": "I", "amplitude": 1.0e3, "nlon": 4, "nlat": 3,
+        "lon_range_deg": [0.0, 90.0], "lat_range_deg": [-30.0, 30.0]}}
     comp = build_components(_params(cfg, {"B100": _band(100.0, 30.0)}))[0]
 
     truth = comp.truth_map(NSIDE)
@@ -290,7 +288,7 @@ def test_truth_map_is_readable_as_a_commander4_init_map(tmp_path):
     comp_params = {"polarization": "IQU", "lmax": 3 * NSIDE - 1, "beta": 1.54, "T": 20.0,
                    "nu_ref": 353.0, "units": "uK_RJ"}
     c4_params = params_from_dict({**BASE, "components": {"ThermalDust": {
-        "component_class": "ThermalDust", "params": comp_params}}})
+        "component_class": "ThermalDust", **comp_params}}})
     c4_comp = ThermalDust(c4_params, "ThermalDust", "I")
 
     c4_comp.amps = _read_view_alms_from_fits(c4_comp, truth_path).astype(c4_comp.amps.dtype)

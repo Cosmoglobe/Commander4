@@ -62,7 +62,7 @@ class AmplitudeGroup:
         solver_ranks = {}
         polbands = enabled_compsep_polbands(params)
         for pol in ("I", "QU"):
-            has_comps = any(pol in SPLIT_POLS[params.components[comp].params.polarization]
+            has_comps = any(pol in SPLIT_POLS[params.components[comp].polarization]
                             for comp in comps)
             solver_ranks[pol] = [rank for rank, polband in enumerate(polbands) if has_comps
                                  and polband.pol == pol and polband.band_name in bands]

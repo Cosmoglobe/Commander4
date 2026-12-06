@@ -102,43 +102,40 @@ compsep:
 components:
   cmb:
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_CMB.fits" #"/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
-      Cl_prior:
-        amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
-        beta: [0.0, -0.5]
-        l_pivot: 20
-      units: "uK_RJ"
-      lmax: 191
+    polarization: "IQU"
+    init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_CMB.fits" #"/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    units: "uK_RJ"
+    lmax: 191
 
   dust:
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_ThermalDust.fits" #"/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
-      Cl_prior:
-        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-        l_pivot: 50
-      beta: 1.54
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      lmax: 191
+    polarization: "IQU"
+    init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_ThermalDust.fits" #"/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    lmax: 191
 
   sync:
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_Synchrotron.fits" #"/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
-      Cl_prior:
-        amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-        l_pivot: 50
-        FWHM: 30.0                   # arcmin
-      beta: -3.1                            # simulated truth
-      nu_ref: 30
-      units: "uK_RJ"
-      lmax: 191
+    polarization: "IQU"
+    init_from: "/mn/stornext/u3/leoab/c4_sims/simgen_transfunc_asymm/debug/truth_Synchrotron.fits" #"/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+      FWHM: 30.0                   # arcmin
+    beta: -3.1                            # simulated truth
+    nu_ref: 30
+    units: "uK_RJ"
+    lmax: 191
 
 # ----------------------------------------
 # EXPERIMENTS

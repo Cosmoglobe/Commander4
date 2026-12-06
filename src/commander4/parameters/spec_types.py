@@ -4,7 +4,7 @@ The registry is a nested dictionary with the shape of the parameter file. A valu
 
     P(...)        one parameter: its default, its explanation, and what values it accepts
     dict(...)     a block of parameters, i.e. a nested mapping in the parameter file
-    Switch(...)   a block whose legal keys depend on another key (e.g. on `component_class`)
+    Switch(...)   a block whose legal keys depend on one of its keys (e.g. on `component_class`)
 
 Two keys of a block have a special meaning. Both start with `_`, which no parameter does:
 
@@ -51,11 +51,12 @@ class P:
 
 @dataclass
 class Switch:
-    """A block whose legal keys depend on the value of a neighbouring key.
+    """A block whose legal keys depend on the value of one of its own keys.
 
     Attributes:
-        on: The neighbouring key, e.g. "component_class".
-        cases: The block for each value of that key.
+        on: That key, e.g. "component_class".
+        cases: The block for each value of that key. Every case holds the key itself as well,
+            with the same entry.
     """
     on: str
     cases: dict

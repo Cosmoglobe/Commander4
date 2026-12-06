@@ -22,7 +22,7 @@ from param_fakes import BASE
 def _params(output_dir: str, **cmb_params) -> Bunch:
     """The resolved parameters of a run writing to `output_dir`, with one CMB component whose
     `params` block holds `cmb_params` (none without them)."""
-    components = {"cmb": {"component_class": "CMB", "params": cmb_params}} if cmb_params else {}
+    components = {"cmb": {"component_class": "CMB", **cmb_params}} if cmb_params else {}
     params = params_from_dict({**BASE, "output": {"dir": output_dir, "chains": {"maps_nside": 2}},
                                "components": components, "compsep": {"double_precision": True}})
     params.resolved_text, params.code_version = "parameters", "test"

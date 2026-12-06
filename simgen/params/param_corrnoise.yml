@@ -30,10 +30,9 @@ components:
   cmb:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 191
-      solar_dipole: false    # A clean CAMB realization; no l=1 monopole/dipole to fight the 1/f.
+    polarization: "IQU"
+    lmax: 191
+    solar_dipole: false    # A clean CAMB realization; no l=1 monopole/dipole to fight the 1/f.
 
 simulation:
   # 2400 x 600 s = 16.7 days. Each 19500-sample scan is trimmed slightly to the closest smaller fast

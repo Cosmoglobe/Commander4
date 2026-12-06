@@ -44,8 +44,8 @@ class Component:
                              f"{pol!r} view. Its views are {self.legal_pols!r}.")
         self.comp_name = comp_name
         self.pol = pol
-        # The component's `params` block; its keys depend on the class (`parameters/spec/`).
-        self.cfg: Bunch = params.components[comp_name].params
+        # The component's block; its keys depend on the class (`parameters/spec/components.py`).
+        self.cfg: Bunch = params.components[comp_name]
         self.double_precision = params.compsep.double_precision
         # The SED parameters are attributes, because a sampler can change them. SpinningDust sets
         # its peak frequencies, which have other names in the file, in its own `__init__`.

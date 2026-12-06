@@ -104,37 +104,34 @@ compsep:
 components:
   cmb:
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior:
-        amplitude: [1.0e+6, 1.0e+4]
-        beta: [0.0, -0.5]
-        l_pivot: 20
-      init_from: "sim_debug/truth_cmb.fits"
-      units: "uK_RJ"
+    polarization: "IQU"
+    lmax: 47
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    init_from: "sim_debug/truth_cmb.fits"
+    units: "uK_RJ"
   dust:
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior:
-        amplitude: [1.0e+8, 1.0e+6]
-        l_pivot: 20
-      beta: 1.60
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_dust.fits"
+    polarization: "IQU"
+    lmax: 47
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]
+      l_pivot: 20
+    beta: 1.60
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_dust.fits"
   sync:
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      beta: -3.1
-      nu_ref: 30
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_sync.fits"
+    polarization: "IQU"
+    lmax: 47
+    beta: -3.1
+    nu_ref: 30
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_sync.fits"
 
 experiments:
   SimSat:

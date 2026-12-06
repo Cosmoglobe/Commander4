@@ -1,7 +1,7 @@
 """`c4-explain-param`: print the default and the explanation of a parameter, from the registry.
 
     c4-explain-param experiments.<name>.tod_processing.corr_noise.cg.err_tol
-    c4-explain-param components.<name>.params.ThermalDust.beta
+    c4-explain-param components.<name>.ThermalDust.beta
     c4-explain-param                  every parameter: the text of params/param_reference.yml
 """
 import argparse

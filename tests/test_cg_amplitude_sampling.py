@@ -53,8 +53,8 @@ def _make_params(double_precision: bool = True, **components) -> Bunch:
 
 def _cmb_list(params: Bunch, **fields) -> CompList:
     """A single intensity CMB component with zero amplitudes, in the precision of `params`.
-    `fields` are settings of its `params` block."""
-    cmb = {"component_class": "CMB", "params": {"lmax": LMAX, "polarization": "I", **fields}}
+    `fields` are further settings of the component."""
+    cmb = {"component_class": "CMB", "lmax": LMAX, "polarization": "I", **fields}
     comp_list = CompList.init_from_params(_make_params(params.compsep.double_precision, CMB=cmb))
     for comp in comp_list:
         comp.amps[:] = 0.0
@@ -269,8 +269,8 @@ def test_the_lhs_couples_a_diffuse_component_and_point_sources_symmetrically(tmp
     with open(tmp_path / "radio.dat", "w") as handle:
         handle.write("# Glon(deg) Glat(deg) I(mJy) alpha_I\n0.0 0.0 1.0 -0.7\n40.0 20.0 1.0 -0.5\n")
     params = _make_params()
-    source_params = _make_params(radsources={"component_class": "RadioSources", "params": {
-        "polarization": "I", "nu_ref": 30.0, "template_path": str(tmp_path/"radio.dat")}})
+    source_params = _make_params(radsources={"component_class": "RadioSources",
+        "polarization": "I", "nu_ref": 30.0, "template_path": str(tmp_path/"radio.dat")})
     rng = np.random.default_rng(0)
     vectors = []
     for random_comp in (0, 1):

@@ -17,17 +17,26 @@ components:
   cmb:
     enabled: true
     component_class: "CMB"
-    params: {polarization: "IQU", lmax: 47, solar_dipole: false}
+    polarization: "IQU"
+    lmax: 47
+    solar_dipole: false
   dust:
     enabled: true
     component_class: "ThermalDust"
-    params: {polarization: "IQU", beta: 1.54, T: 20, nu_ref: 353, lmax: 47,
-             template: {source: "pysm3", preset: "d0"}}
+    polarization: "IQU"
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    lmax: 47
+    template: {source: "pysm3", preset: "d0"}
   sync:
     enabled: true
     component_class: "Synchrotron"
-    params: {polarization: "IQU", beta: -3.1, nu_ref: 30, lmax: 47,
-             template: {source: "pysm3", preset: "s5"}}
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 47
+    template: {source: "pysm3", preset: "s5"}
 
 simulation:
   nscans: 24

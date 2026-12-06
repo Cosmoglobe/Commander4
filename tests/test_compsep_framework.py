@@ -26,7 +26,7 @@ from param_fakes import BAND, BASE
 def _make_component_cfg(polarization: str = "IQU", lmax: int = 2, **params) -> dict:
     """A CMB component block without a prior; `params` adds settings."""
     return {"component_class": "CMB",
-            "params": {"lmax": lmax, "polarization": polarization, **params}}
+            "lmax": lmax, "polarization": polarization, **params}
 
 
 def _params(components: dict, compsep: dict | None = None, **blocks) -> Bunch:
@@ -171,10 +171,10 @@ def test_a_group_written_empty_gets_the_defaults() -> None:
 
 
 def _make_spectral_comp_list() -> CompList:
-    sync = {"component_class": "Synchrotron", "params": {
-        "lmax": 2, "polarization": "IQU", "beta": -3.1, "nu_ref": 30.0}}
-    dust = {"component_class": "ThermalDust", "params": {
-        "lmax": 2, "polarization": "IQU", "beta": 1.56, "T": 20.0, "nu_ref": 545.0}}
+    sync = {"component_class": "Synchrotron",
+        "lmax": 2, "polarization": "IQU", "beta": -3.1, "nu_ref": 30.0}
+    dust = {"component_class": "ThermalDust",
+        "lmax": 2, "polarization": "IQU", "beta": 1.56, "T": 20.0, "nu_ref": 545.0}
     return CompList.init_from_params(_params({"Synchrotron": sync, "ThermalDust": dust}))
 
 
@@ -224,10 +224,7 @@ def test_a_per_pixel_group_with_point_sources_is_rejected_at_start_up() -> None:
 
 
 def test_unimplemented_component_classes_are_rejected_during_construction() -> None:
-    component = Bunch(
-        component_class="TemplateComponent",
-        params=Bunch(polarization="I"),
-    )
+    component = Bunch(component_class="TemplateComponent", polarization="I")
     with pytest.raises(NotImplementedError, match="not implemented"):
         CompList.init_from_params(Bunch(components=Bunch(Template=component), compsep=Bunch()))
 

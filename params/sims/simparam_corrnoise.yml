@@ -76,18 +76,17 @@ compsep:
 components:
   cmb:
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      # Start the chain at the simulated sky, so the very first TOD iteration already has the right
-      # sky model and n_corr never sees an unsubtracted signal.  This is simgen's component truth
-      # map: the input amplitude at nu_ref (1 GHz for the CMB) in uK_RJ, so `units` is the identity.
-      init_from: "../c4_sims/simgen_corrnoise_debug/truth_cmb.fits"
-      units: "uK_RJ"
-      Cl_prior:
-        amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
-        beta: [0.0, -0.5]
-        l_pivot: 20
-      lmax: 191
+    polarization: "IQU"
+    # Start the chain at the simulated sky, so the very first TOD iteration already has the right
+    # sky model and n_corr never sees an unsubtracted signal.  This is simgen's component truth
+    # map: the input amplitude at nu_ref (1 GHz for the CMB) in uK_RJ, so `units` is the identity.
+    init_from: "../c4_sims/simgen_corrnoise_debug/truth_cmb.fits"
+    units: "uK_RJ"
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    lmax: 191
 
 # ----------------------------------------
 # EXPERIMENTS

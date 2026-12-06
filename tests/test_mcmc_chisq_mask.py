@@ -23,7 +23,7 @@ NPIX = 12*NSIDE**2
 
 def _zero_sky() -> CompList:
     """A single CMB component with zero alms, so the realized sky is identically zero."""
-    cmb = {"component_class": "CMB", "params": {"lmax": 2, "polarization": "I"}}
+    cmb = {"component_class": "CMB", "lmax": 2, "polarization": "I"}
     comp_list = CompList.init_from_params(params_from_dict({
         **BASE, "components": {"CMB": cmb}, "compsep": {"double_precision": True}}))
     for comp in comp_list:
