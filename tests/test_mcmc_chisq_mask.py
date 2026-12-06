@@ -11,7 +11,7 @@ from mpi4py import MPI
 from pixell.bunch import Bunch
 
 from commander4.compsep.spectral_sampling import _read_chisq_mask
-from commander4.compsep.spectral_sampling import group_chisq
+from commander4.compsep.spectral_sampling import MCMCGroup, group_chisq
 from commander4.data_models.band_map import BandMap
 from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
@@ -59,6 +59,24 @@ class TestReadChisqMask:
         assert keep.size == NPIX
         # The four nside-2 children of the masked nside-1 pixel are dropped, nothing else.
         assert keep.sum() == NPIX - 4
+
+    def test_a_file_band_without_eval_nside_takes_the_resolution_of_its_file(self, tmp_path):
+        """Without `eval_nside` the band map keeps the resolution of its file, and so does the
+        mask."""
+        hp.write_map(str(tmp_path / "map.fits"), np.zeros(NPIX))
+        hp.write_map(str(tmp_path / "mask.fits"), np.ones(12))  # nside 1
+        sync = {"component_class": "Synchrotron", "lmax": 2, "polarization": "I",
+                "beta": -3.1, "nu_ref": 30.0}
+        params = params_from_dict({**BASE, "components": {"sync": sync}, "compsep": {
+            "bands": {"Map30": {"get_from": "file", "polarization": "I",
+                                "signal_map": {"path": str(tmp_path / "map.fits")}}},
+            "mcmc_sampling_groups": {"beta": {"sample": {"sync": {"beta": {"proposal_sigma": 0.1}}},
+                                              "chisq_mask": str(tmp_path / "mask.fits")}}}})
+        mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, band_name="Map30"))
+
+        group = MCMCGroup.init_from_params(params, "beta", [], mpi_info)
+
+        assert group.chisq_pixels.size == NPIX
 
 
 class TestMaskedChi2:

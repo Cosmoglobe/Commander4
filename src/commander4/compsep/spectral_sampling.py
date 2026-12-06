@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import healpy as hp
 import numpy as np
+from astropy.io import fits
 from mpi4py import MPI
 from numpy.typing import NDArray
 from pixell.bunch import Bunch
@@ -59,11 +60,14 @@ class MCMCGroup:
                              f"group(s) {unknown}. The amplitude groups are "
                              f"{list(groups_by_name)}.")
         update_amplitude_groups = [groups_by_name[n] for n in cfg.update_amplitude_groups]
-        # The band map arrives at the band's `eval_nside`.
+        # The band map arrives at the band's `eval_nside`, or else at the resolution of its file.
         chisq_pixels = slice(None)
         if mpi_info is not None and cfg.chisq_mask:
             band = compsep_band_source(params, mpi_info.compsep.band_name)
-            chisq_pixels = _read_chisq_mask(mpi_info.compsep.comm, cfg.chisq_mask, band.eval_nside)
+            nside = band.eval_nside
+            if nside is None:  # Only a file band may leave it out.
+                nside = fits.getheader(band.signal_map.path, 1)["NSIDE"]
+            chisq_pixels = _read_chisq_mask(mpi_info.compsep.comm, cfg.chisq_mask, nside)
         return cls(name=name, cfg=cfg, chisq_bands=chisq_bands, chisq_pixels=chisq_pixels,
                    update_amplitude_groups=update_amplitude_groups)
 
