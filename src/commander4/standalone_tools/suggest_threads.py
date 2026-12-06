@@ -10,7 +10,7 @@ from pixell.bunch import Bunch
 from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import resolve_params
-from commander4.parameters.bands import enabled_compsep_polbands
+from commander4.parameters.bands import compsep_band_source, enabled_compsep_polbands
 
 SHT_NSIDE_FLOOR = 512
 SHT_NSIDE_EXPONENT = 2.7
@@ -35,29 +35,11 @@ def estimate_compsep_sht_work(nside: int, polarization: str) -> float:
 
 def _compsep_band_nside(params: Bunch, band_name: str) -> int:
     """Return the resolution known from parameters before any map is read."""
-    band = params.compsep.bands[band_name]
-    if band.get_from == "file":
-        source = band
-        source_name = f"compsep.bands.{band_name}"
-    else:
-        experiment_name = band.get_from
-        if experiment_name not in params.experiments:
-            raise ValueError(
-                f"compsep.bands.{band_name}.get_from names unknown experiment "
-                f"{experiment_name!r}."
-            )
-        experiment = params.experiments[experiment_name]
-        if band_name not in experiment.bands:
-            raise ValueError(
-                f"Experiment {experiment_name!r} has no band {band_name!r}, referenced by "
-                f"compsep.bands.{band_name}.get_from."
-            )
-        source = experiment.bands[band_name]
-        source_name = f"experiments.{experiment_name}.bands.{band_name}"
-
-    if source.eval_nside is None:
-        raise ValueError(f"{source_name}.eval_nside is required to suggest a thread allocation.")
-    return source.eval_nside
+    nside = compsep_band_source(params, band_name).eval_nside
+    if nside is None:  # Only a file band may leave it out.
+        raise ValueError(f"compsep.bands.{band_name}.eval_nside is required to suggest a thread "
+                         "allocation.")
+    return nside
 
 
 def _default_compsep_threads(params: Bunch, num_ranks: int) -> int:

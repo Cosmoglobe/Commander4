@@ -27,8 +27,8 @@ def _params_dict(num_threads: int | list[int] = 4) -> dict:
         }}},
         "compsep": {
             "bands": {
-                "Low": {"polarization": "IQU", "get_from": "Example"},
-                "High": {"polarization": "I", "get_from": "Example"},
+                "Low": {"polarization": "IQU", "get_from": "tod"},
+                "High": {"polarization": "I", "get_from": "tod"},
             },
             "cg_sampling_groups": {"amplitudes": {}},
         },

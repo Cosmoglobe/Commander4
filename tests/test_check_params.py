@@ -29,7 +29,7 @@ def _write_params(tmp_path, params: dict, filename: str = "params.yml") -> str:
 def test_valid_file_reports_task_count_and_sampling_groups(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "bands": {"Band": {"get_from": "Example", "polarization": "I"}},
+        "bands": {"Band": {"get_from": "tod", "polarization": "I"}},
         "cg_sampling_groups": {"amplitudes": {}},
     }
 

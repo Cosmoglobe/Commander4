@@ -63,7 +63,7 @@ compsep:
   bands:
     ### TOD BANDS ###
     SO_LAT_i1ws0_f090:
-      get_from: SO_LAT
+      get_from: tod
       polarization: "IQU"
 
     ###### HASLAM MAPS ######

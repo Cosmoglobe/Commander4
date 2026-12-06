@@ -410,7 +410,7 @@ def test_mcmc_group_with_a_wrong_sample_block_fails_at_startup(dust, message) ->
 def _lmax_check_params(comp_lmax: int, band_nside: int = 64, l_apod: int | None = None) -> Bunch:
     """One TOD band and one CMB component, with no band `lmax` set (so 3*nside-1)."""
     comp = _make_component_cfg("I", comp_lmax, Cl_prior=dict(amplitude=1.0e+8, l_apod=l_apod))
-    params = _params({"CMB": comp}, {"bands": {"BandA": {"get_from": "EXP", "polarization": "I"}}},
+    params = _params({"CMB": comp}, {"bands": {"BandA": {"get_from": "tod", "polarization": "I"}}},
                      experiments={"EXP": {**BAND, "bands": {"BandA": {"eval_nside": band_nside}}}})
     return CompList.init_from_params(params), params
 

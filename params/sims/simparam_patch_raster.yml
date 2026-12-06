@@ -67,14 +67,14 @@ compsep:
 
   bands:
     Band100GHz:
-      get_from: PatchSat
+      get_from: tod
       polarization: "I"
     # Band150GHz:
-    #   get_from: PatchTel
+    #   get_from: tod
     #   enabled: true
     #   polarization: "IQU"
     # Band220GHz:
-    #   get_from: PatchTel
+    #   get_from: tod
     #   enabled: true
     #   polarization: "IQU"
 

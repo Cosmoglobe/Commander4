@@ -17,8 +17,8 @@ def _tod_band(band_weight: float | str) -> dict:
 
 
 # Compsep ranks are only allocated when there is a sampling group to run on them.
-COMPSEP = {"bands": {"BandA": {"polarization": "IQU", "get_from": "First"},
-                     "BandB": {"polarization": "QU", "get_from": "Second"},
+COMPSEP = {"bands": {"BandA": {"polarization": "IQU", "get_from": "tod"},
+                     "BandB": {"polarization": "QU", "get_from": "tod"},
                      "FileBand": {"polarization": "I", "get_from": "file"}},
            "cg_sampling_groups": {"amps": {}}}
 
@@ -149,10 +149,9 @@ def test_a_compsep_rank_knows_its_tod_partners(rank: int, band_name: str, pol: s
 
 
 def test_a_compsep_band_without_its_tod_band_is_rejected_at_start_up() -> None:
-    compsep_comm = SimpleNamespace(Get_rank=lambda: 0, Get_size=lambda: 4,
-                                   Split=lambda color, key: None)
-    with pytest.raises(RuntimeError, match="has no TOD band 'BandA'"):
-        init_mpi_compsep(_params(), compsep_comm, 1, {"BandB": 1}, COMPSEP_RANKS)
+    bands = {**COMPSEP["bands"], "BandC": {"polarization": "I", "get_from": "tod"}}
+    with pytest.raises(ValueError, match="no experiment has a band 'BandC'"):
+        enabled_compsep_polbands(_params(compsep={**COMPSEP, "bands": bands}))
 
 
 @pytest.mark.skipif(MPI.COMM_WORLD.Get_size() != 4, reason="requires exactly four MPI ranks")

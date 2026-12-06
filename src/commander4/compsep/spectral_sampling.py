@@ -14,7 +14,7 @@ from pixell.bunch import Bunch
 from commander4.compsep.amplitude_sampling import AmplitudeGroup, sample_amplitudes
 from commander4.data_models.band_map import BandMap
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.bands import names_or_all
+from commander4.parameters.bands import compsep_band_source, names_or_all
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 
@@ -59,13 +59,10 @@ class MCMCGroup:
                              f"group(s) {unknown}. The amplitude groups are "
                              f"{list(groups_by_name)}.")
         update_amplitude_groups = [groups_by_name[n] for n in cfg.update_amplitude_groups]
-        # The band map arrives at the band's `eval_nside` (TOD bands: in the experiment block; map
-        # bands: in the compsep block).
+        # The band map arrives at the band's `eval_nside`.
         chisq_pixels = slice(None)
         if mpi_info is not None and cfg.chisq_mask:
-            band = params.compsep.bands[mpi_info.compsep.band_name]
-            if band.get_from != "file":
-                band = params.experiments[band.get_from].bands[mpi_info.compsep.band_name]
+            band = compsep_band_source(params, mpi_info.compsep.band_name)
             chisq_pixels = _read_chisq_mask(mpi_info.compsep.comm, cfg.chisq_mask, band.eval_nside)
         return cls(name=name, cfg=cfg, chisq_bands=chisq_bands, chisq_pixels=chisq_pixels,
                    update_amplitude_groups=update_amplitude_groups)

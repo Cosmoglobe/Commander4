@@ -66,13 +66,13 @@ compsep:
 
   bands:
     Band90GHz:
-      get_from: PatchTel
+      get_from: tod
       polarization: "IQU"
     Band150GHz:
-      get_from: PatchTel
+      get_from: tod
       polarization: "IQU"
     Band220GHz:
-      get_from: PatchTel
+      get_from: tod
       polarization: "IQU"
 
 # ----------------------------------------

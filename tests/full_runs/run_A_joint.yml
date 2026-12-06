@@ -77,10 +77,10 @@ compsep:
       numstep: 1
   bands:
     Band030:
-      get_from: SimSat
+      get_from: tod
       polarization: "IQU"
     Band100:
-      get_from: SimSat
+      get_from: tod
       polarization: "IQU"
     # An nside-8 map among nside-16 bands: the CG solver gets bands at two resolutions.
     Band353:

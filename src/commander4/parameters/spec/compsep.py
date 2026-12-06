@@ -69,10 +69,11 @@ MAP_FILE = dict(
 )
 
 COMPSEP_BAND = dict(
-    _doc="One band that CompSep sees. `get_from: <experiment>` takes the map TOD processing made, "
-         "and needs only `polarization`. `get_from: file` reads a map from disk, and must "
-         "describe it: signal_map, rms_map, fwhm and freq.",
-    get_from=P(REQUIRED, "An experiment name, or 'file'.", type=str),
+    _doc="One band that CompSep sees. `get_from: tod` takes the map TOD processing made of the "
+         "experiment band with the same name, and needs only `polarization`. `get_from: file` "
+         "reads a map from disk, and must describe it: signal_map, rms_map, fwhm and freq.",
+    get_from=P(REQUIRED, "tod: the map of the experiment band with this name. file: a map file.",
+               choices=("tod", "file")),
     polarization=P(REQUIRED, "Which Stokes parameters CompSep uses. An IQU band takes two CompSep "
                    "ranks, an I or QU band one.", choices=POLARIZATIONS),
     eval_nside=P(None, "File bands: the resolution CompSep works at. The map is regraded to it. "

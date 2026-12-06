@@ -75,11 +75,11 @@ compsep:
     ### TOD BANDS ###
     # These are bands received from the TOD processing, and listed under `experiments`.
     AKARI065: !disable
-      get_from: Akari
+      get_from: tod
       polarization: "I"
 
     AKARI090:
-      get_from: Akari
+      get_from: tod
       polarization: "I"
 
     ### MAP BANDS ###

@@ -81,59 +81,59 @@ compsep:
   bands:
     ### TOD BANDS ###
     SO_SAT_ws0_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws0_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws1_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws1_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws2_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws2_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws3_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws3_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws4_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws4_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws5_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws5_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws6_f090:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     SO_SAT_ws6_f150:
-      get_from: SO_SAT
+      get_from: tod
       polarization: "IQU"
 
     ###### HASLAM MAPS ######

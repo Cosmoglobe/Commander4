@@ -52,7 +52,7 @@ experiments:
 compsep:
   cg_sampling_groups: {amps: {}}
   bands:
-    A: {get_from: EXP, polarization: IQU}
+    A: {get_from: tod, polarization: IQU}
 """
 
 

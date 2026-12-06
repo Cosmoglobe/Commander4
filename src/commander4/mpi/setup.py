@@ -266,9 +266,6 @@ def init_mpi_compsep(params: Bunch, compsep_comm: MPI.Comm, num_threads: int,
     # A band read from file has no TOD side. A band's I polband sends its sky to the TOD side, or
     # its QU polband if the band has no I polband.
     get_from = params.compsep.bands[polband.band_name].get_from
-    if get_from != "file" and polband.band_name not in tod_masters:
-        raise RuntimeError(f"'compsep.bands.{polband.band_name}' takes its map from {get_from!r}, "
-                           f"but that experiment has no TOD band {polband.band_name!r}.")
     tod_sender = None if get_from == "file" else tod_masters[polband.band_name]
     sends_sky = polband.pol == "I" or "I" not in compsep_ranks[polband.band_name]
     # `pol_comm` holds all I polbands, or all QU polbands; the solver communicators of the

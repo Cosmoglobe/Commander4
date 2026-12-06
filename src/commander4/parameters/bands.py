@@ -1,4 +1,5 @@
-"""Which bands and polbands run, and two rules on band settings (`names_or_all`, `band_lmax`).
+"""Which bands and polbands run, and rules on band settings (`names_or_all`, `band_lmax`,
+`compsep_band_source`).
 
 The blocks of the parameter file are described in the registry (`parameters/spec/`).
 """
@@ -71,9 +72,15 @@ def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
     if not compsep_enabled(params):
         return ()
 
+    tod_band_names = [name for _, experiment in params.experiments.items()
+                      for name in experiment.bands]
     polbands_by_pol: dict[str, list[CompSepPolBandConfig]] = {"I": [], "QU": []}
     for band_name in params.compsep.bands:
         band = params.compsep.bands[band_name]
+        if band.get_from == "tod" and band_name not in tod_band_names:
+            raise ValueError(f"'compsep.bands.{band_name}' takes its map from TOD processing, but "
+                             f"no experiment has a band {band_name!r}. The TOD bands are "
+                             f"{tod_band_names}.")
         for pol in SPLIT_POLS[band.polarization]:
             polbands_by_pol[pol].append(CompSepPolBandConfig(band_name=band_name, pol=pol))
     return tuple(polbands_by_pol["I"] + polbands_by_pol["QU"])
@@ -109,6 +116,20 @@ def band_lmax(band: Bunch, nside: int) -> int:
         nside: The band's map resolution, i.e. its `eval_nside`.
     """
     return 3*nside - 1 if band.lmax is None else band.lmax
+
+
+def compsep_band_source(params: Bunch, band_name: str) -> Bunch:
+    """The block that describes the map of a CompSep band, with its `eval_nside` and `lmax`.
+
+    That is its `compsep.bands` entry for a `get_from: file` band, and the experiment band of the
+    same name for a `get_from: tod` band. Band names are unique across experiments.
+    """
+    if params.compsep.bands[band_name].get_from == "file":
+        return params.compsep.bands[band_name]
+    for _, experiment in params.experiments.items():
+        if band_name in experiment.bands:
+            return experiment.bands[band_name]
+    raise ValueError(f"'compsep.bands.{band_name}': no experiment has a band {band_name!r}.")
 
 
 # The three method-specific sections a sampling group can live in. Compsep exists to run these, so

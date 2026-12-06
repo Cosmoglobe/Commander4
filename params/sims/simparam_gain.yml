@@ -69,13 +69,13 @@ compsep:
 
   bands:
     Band30GHz:
-      get_from: SimSat
+      get_from: tod
       polarization: "IQU"
     Band100GHz:
-      get_from: SimSat
+      get_from: tod
       polarization: "IQU"
     Band217GHz:
-      get_from: SimSat
+      get_from: tod
       polarization: "IQU"
 
 # ----------------------------------------

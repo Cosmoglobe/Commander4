@@ -16,8 +16,8 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.bands import (band_lmax, compsep_enabled, enabled_compsep_polbands,
-                                          enabled_tod_bands)
+from commander4.parameters.bands import (band_lmax, compsep_band_source, compsep_enabled,
+                                          enabled_compsep_polbands, enabled_tod_bands)
 
 
 def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=True) -> Bunch:
@@ -26,7 +26,7 @@ def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=Tru
     `groups` adds one CG sampling group, since compsep ranks are only allocated when there is
     something to sample. Pass `groups=False` for a run without any.
     """
-    compsep = {"bands": {name: {"get_from": "EXP", "polarization": pol}
+    compsep = {"bands": {name: {"get_from": "tod", "polarization": pol}
                          for name, pol in compsep_bands}}
     if groups:
         compsep["cg_sampling_groups"] = {"amps": {}}
@@ -49,7 +49,7 @@ def test_a_disabled_band_contributes_nothing(tmp_path):
         "compsep:\n"
         "  cg_sampling_groups: {amps: {}}\n"
         "  bands:\n"
-        "    BandA: {get_from: EXP, polarization: IQU}\n"
+        "    BandA: {get_from: tod, polarization: IQU}\n"
         "    BandB: !disable\n")
     written, _ = load_params(str(tmp_path / "params.yml"))
     written["experiments"]["EXP"].update(BAND)
@@ -99,6 +99,18 @@ def test_band_lmax_is_the_bands_own_or_the_full_healpix_bandlimit():
     assert band_lmax(Bunch(lmax=None), 64) == 191
     assert band_lmax(Bunch(lmax=None), 512) == 1535
     assert band_lmax(Bunch(lmax=150), 64) == 150
+
+
+def test_a_compsep_band_is_described_by_its_tod_band_or_by_its_own_entry():
+    """A `get_from: tod` band is found by its name alone, in whichever experiment holds it."""
+    params = params_from_dict({**BASE, "compsep": {"bands": {
+        "BandB": {"get_from": "tod", "polarization": "I"},
+        "Map30": {"get_from": "file", "polarization": "I", "eval_nside": 16}}},
+        "experiments": {"EXP": {**BAND, "bands": {"BandA": {}}},
+                        "EXP2": {**BAND, "bands": {"BandB": {}}}}})
+
+    assert compsep_band_source(params, "BandB") is params.experiments.EXP2.bands.BandB
+    assert compsep_band_source(params, "Map30") is params.compsep.bands.Map30
 
 
 # ===================================================================
