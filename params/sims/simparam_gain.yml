@@ -61,13 +61,11 @@ compsep:
     sample_amps_CG:
       comps: [cmb, sync, dust]
       bands: [Band30GHz, Band100GHz, Band217GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 200
       max_iter_pol: 200
       err_tol: 0.0
       preconditioner: JointPreconditioner
-
-  mcmc_sampling_groups: {}
 
   bands:
     Band30GHz:
@@ -154,18 +152,18 @@ experiments:
         enabled: true
         from_iter: 2
         calibrate_against: orbital_dipole
-        downsample_time: 1.0  # [s] Averaging chunk for the gain-calibration TODs (0 = off).
+        downsample_time: 1.0
 
       rel_gain:
         enabled: true
         from_iter: 3
         calibrate_against: sky
-        downsample_time: 1.0  # [s] Averaging chunk for the gain-calibration TODs (0 = off).
+        downsample_time: 1.0
 
       temporal_gain:
         enabled: false                  # the missing simgen feature.
         from_iter: 4
-        downsample_time: 1.0  # [s] Averaging chunk for the gain-calibration TODs (0 = off).
+        downsample_time: 1.0
 
       sigma0:
         enabled: True            # Still re-estimate the white-noise level each iteration.

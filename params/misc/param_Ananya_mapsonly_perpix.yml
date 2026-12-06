@@ -197,16 +197,12 @@ components:
     component_class: "CMB"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       lmax: 1024
 
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: 545
@@ -216,8 +212,6 @@ components:
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: 30
       lmax: 512

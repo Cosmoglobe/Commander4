@@ -131,8 +131,6 @@ components:
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior:
-        amplitude: null
       beta: -3.1
       nu_ref: 30
       units: "uK_RJ"

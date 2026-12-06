@@ -62,13 +62,11 @@ compsep:
     sample_amps_CG:
       comps: [cmb, sync, dust]
       bands: [Band30GHz, Band44GHz, Band70GHz, Band100GHz, Band217GHz, Band353GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 300
       max_iter_pol: 300
       err_tol: 0.0
       preconditioner: JointPreconditioner
-
-  mcmc_sampling_groups: {}
 
   bands:
     Band30GHz:
@@ -147,7 +145,7 @@ experiments:
     noise_prior:
       fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
       alpha: [-2.7, .inf]
-    psd_fit_nu_min: 0.0     # [Hz] The frequency range the 1/f parameters are fitted over.
+    psd_fit_nu_min: 0.0  # [Hz]
     psd_fit_nu_max: 10.0
 
     tod_processing:

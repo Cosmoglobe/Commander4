@@ -109,16 +109,12 @@ components:
     component_class: "CMB"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       lmax: 1024
 
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU" #I Q U
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: 545
@@ -128,8 +124,6 @@ components:
     component_class: "Synchrotron"
     params:
       polarization: "IQU" #I Q U
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: 30
       lmax: 1024
@@ -138,8 +132,6 @@ components:
     component_class: "FreeFree"
     params:
       polarization: "I"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       T: 7000
       nu_ref: 40
       lmax: 1024
@@ -174,7 +166,7 @@ experiments:
     noise_prior:
       fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
       alpha: [-2.7, .inf]
-    psd_fit_nu_min: 0.0     # [Hz] The frequency range the 1/f parameters are fitted over.
+    psd_fit_nu_min: 0.0  # [Hz]
     psd_fit_nu_max: 10.0
 
     tod_processing:

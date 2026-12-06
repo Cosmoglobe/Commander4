@@ -49,16 +49,12 @@ output:
       orbital_dipole_maps: True
       corr_noise_maps: True
       sky_model_maps: True
-      residual_maps: True   # maps/res: binned TOD residual (C3 tod_<freq>_res). One extra
-                            # map accumulator per mapmaker.
-      hit_maps: True        # maps/nhit: per-pixel count of unflagged samples.
-      cov_maps: False       # maps/cov: the 6 unique elements of P^T N^-1 P, of which only the
-                            # inverse diagonal survives as maps/rms. Six full-sky float64 maps.
-      chisq_map: True       # chisq/map in the compsep chain (C3 chisq_<postfix>.fits).
-      compsep_residual_maps: False  # residuals/<band>_<pol>: full-resolution per-band residuals
-                            # (C3 res_<band>_<postfix>.fits). Gathers every band map onto the
-                            # compsep master, so it is memory-heavy.
-      ncorr_tods: False   # DEBUG ONLY: full per-sample n_corr TODs (very large data).
+      residual_maps: True
+      hit_maps: True
+      cov_maps: False
+      chisq_map: True
+      compsep_residual_maps: False
+      ncorr_tods: False
 
 # ----------------------------------------
 # COMPONENT SEPARATION
@@ -66,19 +62,15 @@ output:
 compsep:
   double_precision: false
 
-  # CG amplitude sampling groups: each is a conditional constrained realization of its
-  # components' amplitudes, conditioning on the components it does not list.
   cg_sampling_groups:
     sample_amps_CG:
       comps: "all"
       bands: "all"
-      optimize: false   # constrained realization (was the sample_amplitudes default)
+      optimize: false
       max_iter: 100
       max_iter_pol: 100
       err_tol: 0.0  # No stopping criterium.
       preconditioner: JointPreconditioner
-
-  mcmc_sampling_groups: {}
 
   bands:
     ### TOD BANDS ###
@@ -109,16 +101,12 @@ components:
     component_class: "CMB"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       lmax: 1024
 
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: [857, 353]  # [I, QU]
@@ -129,8 +117,6 @@ components:
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: [0.408, 30]  # [I, QU]
       units: "uK_RJ"
@@ -140,8 +126,6 @@ components:
     component_class: "FreeFree"
     params:
       polarization: "I"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       T: 7000
       nu_ref: 40
       units: "uK_RJ"
@@ -158,8 +142,6 @@ components:
     component_class: "SpinningDust"
     params:
       polarization: "I"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
       nu_peak: 25.3  # Ghz
       nu_ref: 22.0  # Ghz
@@ -172,7 +154,7 @@ experiments:
   PlanckLFI:
     # The instrument: reader, flag bits, noise priors, bands and detectors.
     ? !include "../instruments/planck_lfi.yml"
-    min_unmasked_fraction: 0.75  # Read-time cut: drop detector-scans with less unflagged data.
+    min_unmasked_fraction: 0.75
     max_rms_ratio: 6.0           # Read-time cut: drop detector-scans whose TOD RMS is above 6x
                                  # their detector's median (e.g. PID 1, with a -0.19 V offset).
 
@@ -181,34 +163,34 @@ experiments:
       abs_gain:
         enabled: true
         from_iter: 2
-        calibrate_against: orbital_dipole # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-        downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+        calibrate_against: orbital_dipole
+        downsample_time: 1.0
 
       rel_gain:
         enabled: true
         from_iter: 2
-        calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-        downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+        calibrate_against: sky
+        downsample_time: 1.0
 
       temporal_gain:
         enabled: true
         from_iter: 2
-        calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-        downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
+        calibrate_against: sky
+        downsample_time: 1.0
 
       sigma0:
-        enabled: True            # Re-estimate sigma0 from the n_corr-subtracted residual.
-        method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
-        decimation: 1          # Block-average factor for the sigma0 estimator.
+        enabled: True
+        method: pairwise
+        decimation: 1
       corr_noise:
         enabled: True
         from_iter: 2
-        sample_psd_params: True     # Resample noise-model params (needs corr_noise.enabled).
-        monopole: keep                # keep | remove (C3's nomono) | only (C3's onlymono).
-        psd_bin: False                # Fit every Fourier mode (False) or mode-weighted binned PSD.
+        sample_psd_params: True
+        monopole: keep
+        psd_bin: False
         cg:
-          max_iter: 60                # Max CG iterations; 0 -> skip CG, use stationary fallback.
-          err_tol: 1.0e-4             # Correlated-noise CG convergence tolerance.
+          max_iter: 60
+          err_tol: 1.0e-4
 
     bands:
       # Only 30 GHz.

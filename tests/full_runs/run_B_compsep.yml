@@ -111,15 +111,11 @@ components:
     params:
       polarization: "I"
       lmax: 47
-      Cl_prior:
-        amplitude: null
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior:
-        amplitude: null
       beta: 1.60
       T: 20
       nu_ref: 353
@@ -129,8 +125,6 @@ components:
     params:
       polarization: "IQU"
       lmax: 47
-      Cl_prior:
-        amplitude: null
       beta: -3.1
       nu_ref: 30
       units: "uK_RJ"

@@ -128,21 +128,12 @@ components:
     component_class: "CMB"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
-      # Optional mean mu of the Gaussian amplitude prior a ~ N(mu, S), as a FITS sky map (C3's
-      # COMP_AMP_PRIOR_MAP). Read once at startup and converted exactly like an `init_from` map --
-      # same `units` conversion at nu_ref, same l = 3*nside-1 truncation, same iterative inverse
-      # SHT -- then enters the CG right-hand side as S^{-1/2} mu. Omitted means a zero-mean prior.
-      # amp_prior_mean_map: "/path/to/cmb_prior_mean.fits"
       lmax: 1024
 
   dust:
     component_class: "ThermalDust"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: 1.56
       T: 20
       nu_ref: 545
@@ -152,8 +143,6 @@ components:
     component_class: "Synchrotron"
     params:
       polarization: "IQU"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       beta: -3.1
       nu_ref: 30
       lmax: 512
@@ -162,8 +151,6 @@ components:
     component_class: "FreeFree"
     params:
       polarization: "I"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       T: 7000
       nu_ref: 40
       lmax: 512
@@ -179,8 +166,6 @@ components:
     component_class: "SpinningDust"
     params:
       polarization: "I"
-      Cl_prior:
-        amplitude: null  # No amplitude prior.
       template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
       nu_peak: 25.3  # Ghz
       nu_ref: 22.0  # Ghz

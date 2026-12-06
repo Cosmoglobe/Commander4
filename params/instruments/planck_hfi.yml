@@ -30,7 +30,7 @@ noise_prior_bounds:
 noise_prior:
   fknee: [0.1, .inf]    # [mean, rms]; an rms of .inf is a flat prior.
   alpha: [-1.0, .inf]
-psd_fit_nu_min: 0.0     # [Hz] The frequency range the 1/f parameters are fitted over.
+psd_fit_nu_min: 0.0  # [Hz]
 psd_fit_nu_max: 2.0
 
 bands:

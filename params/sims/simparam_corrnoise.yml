@@ -47,7 +47,7 @@ output:
       orbital_dipole_maps: False
       corr_noise_maps: True    # The point of the test.
       sky_model_maps: True
-      ncorr_tods: False        # DEBUG ONLY: full per-sample n_corr TODs (very large).
+      ncorr_tods: False
 
 # ----------------------------------------
 # COMPONENT SEPARATION
@@ -59,13 +59,11 @@ compsep:
     sample_amps_CG:
       comps: [cmb]
       bands: [Band100GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 200
       max_iter_pol: 200
       err_tol: 0.0
       preconditioner: JointPreconditioner
-
-  mcmc_sampling_groups: {}
 
   bands:
     Band100GHz:
@@ -131,7 +129,7 @@ experiments:
         downsample_time: 1.0
 
       sigma0:
-        enabled: True                  # Re-estimate sigma0 from the n_corr-subtracted residual.
+        enabled: True
         method: pairwise
         decimation: 1
       corr_noise:
@@ -140,9 +138,9 @@ experiments:
         # `init_from` -- and n_corr would happily absorb the whole sky.  The CMB component below starts
         # from the simulation's own truth map, so the residual is pure noise from the first iteration.
         from_iter: 1
-        sample_psd_params: True            # Sample fknee and alpha (needs corr_noise.enabled).
+        sample_psd_params: True
         monopole: keep  # Try `only` to compare against the offset-only model.
-        psd_bin: False                       # Fit every Fourier mode rather than a binned PSD.
+        psd_bin: False
         cg:
           max_iter: 60
           err_tol: 1.0e-6                   # Tight: the n_corr solve is the object of the test.

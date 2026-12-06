@@ -58,13 +58,11 @@ compsep:
     sample_amps_CG:
       comps: [cmb, sync, dust]
       bands: [Band90GHz, Band150GHz, Band220GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 300
       max_iter_pol: 300
       err_tol: 0.0
       preconditioner: JointPreconditioner
-
-  mcmc_sampling_groups: {}
 
   bands:
     Band90GHz:

@@ -66,8 +66,6 @@ compsep:
       comps: [cmb, sync, dust]
       bands: [Band30GHz, Band44GHz, Band70GHz, Band100GHz, Band217GHz, Band353GHz]
 
-  mcmc_sampling_groups: {}
-
   bands:
     Band30GHz:
       get_from: SimSat
