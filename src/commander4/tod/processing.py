@@ -44,12 +44,12 @@ def init_tod_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart) \
         experiment_data (DetectorGroupTOD): The TOD data for the band of this process.
         tod_samples_by_chain (dict[int, TODSamples]): Each chain's samples, by chain number.
     """
-    my_experiment = params.experiments[mpi_info.band.experiment_name]
-    my_band = my_experiment.bands[mpi_info.band.band_name]
+    experiment_name = mpi_info.band.experiment_name
+    my_band = params.experiments[experiment_name].bands[mpi_info.band.band_name]
     band_comm = mpi_info.band.comm
 
     t0 = time.time()
-    experiment_data = read_tods_from_file(band_comm, params, my_experiment, my_band)
+    experiment_data = read_tods_from_file(band_comm, params, experiment_name, my_band)
     mpi_info.tod.comm.Barrier()
     if mpi_info.tod.rank == 0:
         logger.summary(f"TOD: Finished reading all files in {time.time()-t0:.1f}s.")

@@ -7,7 +7,8 @@ fixed values to ``TODReader.__init__``, and overrides one of the reader's steps 
 need logic that the base class lacks. They all return the same `DetectorGroupTOD`, so nothing
 downstream needs to know which one ran.
 
-Add a new experiment by writing such a subclass and registering it in ``experiment_tod_readers``.
+Add a new experiment by writing such a subclass, registering it in ``experiment_tod_readers``, and
+adding its key to `EXPERIMENT_IDS` in the registry.
 """
 from collections.abc import Sequence
 from mpi4py import MPI
@@ -19,7 +20,7 @@ import numpy as np
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import TODBandConfig
+from commander4.parameters.bands import TODBandConfig
 from commander4.simulations.inplace_litebird_sim import replace_tod_with_sim
 from commander4.file_io.experiments.base_reader import TODReader
 from commander4.file_io.experiments.akari import AkariReader
@@ -32,7 +33,8 @@ from commander4.file_io.experiments.SO_SAT import SOSATReader
 logger = logging.getLogger(__name__)
 
 # Known experiments and the reader class each one uses. The parameter file's `experiment_id`
-# selects the entry, and every key matches the module name its class is imported from.
+# selects the entry, and every key matches the module name its class is imported from. The
+# registry lists the same keys in `EXPERIMENT_IDS` (parameters/spec/experiments.py).
 experiment_tod_readers = {
     "akari" : AkariReader,
     # The standard format with no instrument-specific values. Everything `simgen` writes reads
@@ -151,7 +153,7 @@ def tod_band_weights(params: Bunch, tod_bands: Sequence[TODBandConfig]) -> list[
 
 
 @benchmark("fileread-tod")
-def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch,
+def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, experiment_name: str,
                         my_band: Bunch) -> DetectorGroupTOD:
     """Read this rank's share of one band's scans.
 
@@ -165,18 +167,13 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
 
     Args:
         band_comm: The band's MPI communicator; each rank reads a disjoint set of scans.
-        params, my_experiment, my_band: The full parameter file, and this band's experiment and
-            band blocks.
+        params: The full parameter file.
+        experiment_name, my_band: The name of this band's experiment, and the band's block.
 
     Returns:
         This rank's `DetectorGroupTOD`. The reader may drop scans (empty or bad data), so it can
         hold fewer scans than the rank was given.
     """
-    if my_band.experiment_id not in experiment_tod_readers:
-        raise ValueError("A band in the parameter file has experiment_id = "\
-                f"{my_band.experiment_id}, which is not in {experiment_tod_readers.keys()}. "\
-                "You either misspelled the experiment ID, or your experiment does not yet have a "\
-                "specified TOD reader. See this file for how to add it.")
     band_name = my_band._name
     rank, nranks = band_comm.Get_rank(), band_comm.Get_size()
 
@@ -212,8 +209,7 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, my_experiment: Bunch
                     f"{counts.min()} to {counts.max()} scans per rank, largest total weight "
                     f"{weight_per_rank.max()/weight_per_rank.mean():.2f} x the mean.")
     my_scans = band_comm.scatter(scans_per_rank, root=0)
-    reader = experiment_tod_readers[my_band.experiment_id](
-        band_comm, params, my_experiment, my_band)
+    reader = experiment_tod_readers[my_band.experiment_id](band_comm, experiment_name, my_band)
     experiment_data = reader.read(my_scans)
 
     if reader.tod_is_simulated:

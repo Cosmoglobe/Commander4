@@ -8,7 +8,7 @@ from pixell.bunch import Bunch
 from commander4.diagnostics import log as _log  # noqa: F401 (registers logger.summary etc.)
 from commander4.mpi.setup import init_mpi, init_mpi_compsep, init_mpi_tod, split_tod_ranks
 from commander4.parameters.resolve import params_from_dict
-from commander4.parameters.schema import TODBandConfig, enabled_compsep_polbands, enabled_tod_bands
+from commander4.parameters.bands import TODBandConfig, enabled_compsep_polbands, enabled_tod_bands
 from param_fakes import BAND, BASE
 
 

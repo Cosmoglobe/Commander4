@@ -13,7 +13,7 @@ import yaml
 from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import dotted, resolve_params
-from commander4.parameters.schema import (SAMPLING_GROUP_SECTIONS, compsep_enabled,
+from commander4.parameters.bands import (SAMPLING_GROUP_SECTIONS, compsep_enabled,
                                           enabled_compsep_polbands, enabled_tod_bands)
 from commander4.parameters.spec import RESOLVED
 from commander4.parameters.spec_types import ANY_NAME, P, Switch

@@ -16,7 +16,7 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.schema import (band_lmax, compsep_enabled, enabled_compsep_polbands,
+from commander4.parameters.bands import (band_lmax, compsep_enabled, enabled_compsep_polbands,
                                           enabled_tod_bands)
 
 

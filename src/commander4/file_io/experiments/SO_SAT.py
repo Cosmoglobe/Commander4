@@ -14,5 +14,5 @@ class SOSATReader(TODReader):
     The instrument's values (flag bits, noise priors, bands, detectors) are in
     ``params/instruments/so_sat.yml``, which a run file includes.
     """
-    def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch):
-        super().__init__(band_comm, params, experiment, band, boresight_pointing=True)
+    def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch):
+        super().__init__(band_comm, experiment_name, band, boresight_pointing=True)

@@ -15,6 +15,6 @@ class PlanckHFIReader(TODReader):
     The instrument's values (flag bits, noise priors, bands, detectors) are in
     ``params/instruments/planck_hfi.yml``, which a run file includes.
     """
-    def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch):
-        super().__init__(band_comm, params, experiment, band,
-                         pol_eff_from_instrument_file=True, hfi_demodulation=True)
+    def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch):
+        super().__init__(band_comm, experiment_name, band, pol_eff_from_instrument_file=True,
+                         hfi_demodulation=True)

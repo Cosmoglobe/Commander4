@@ -19,8 +19,9 @@ from commander4.compression.huffman_encoding import (build_huffman_tree, huffman
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.file_io.experiments.base_reader import find_good_fourier_size
 from commander4.parameters.resolve import params_from_dict
+from commander4.parameters.spec.experiments import EXPERIMENT_IDS
 from param_fakes import BAND, BASE
-from commander4.parameters.schema import enabled_tod_bands
+from commander4.parameters.bands import enabled_tod_bands
 from simgen.writers import write_filelist, write_scan_file
 
 NTOD = 67  # Not a fast FFT size, so the reader trims every scan.
@@ -70,11 +71,16 @@ def make_params(directory: Path, paths: list[str], det_names: list[str],
 
 def read(params: Bunch, comm: MPI.Comm = MPI.COMM_SELF) -> DetectorGroupTOD:
     band = params.experiments.Exp.bands.Band
-    return tod_reader.read_tods_from_file(comm, params, params.experiments.Exp, band)
+    return tod_reader.read_tods_from_file(comm, params, "Exp", band)
 
 
 def tod(value: float = 1.0) -> np.ndarray:
     return np.full(NTOD, value, dtype=np.float32) + np.arange(NTOD, dtype=np.float32)*1e-3
+
+
+def test_the_registry_knows_every_reader_and_no_other() -> None:
+    """The registry lists the experiment IDs by hand, so that checking a file loads no reader."""
+    assert set(EXPERIMENT_IDS) == set(tod_reader.experiment_tod_readers)
 
 
 def test_standard_scan_is_read_by_detector_name(tmp_path: Path) -> None:

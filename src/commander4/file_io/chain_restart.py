@@ -26,7 +26,7 @@ from pixell.bunch import Bunch
 
 from commander4.diagnostics import log  # noqa: F401  (adds the `logger.summary` level)
 from commander4.file_io import paths
-from commander4.parameters.schema import enabled_tod_bands
+from commander4.parameters.bands import enabled_tod_bands
 
 logger = logging.getLogger(__name__)
 

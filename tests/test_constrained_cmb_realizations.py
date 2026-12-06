@@ -15,9 +15,10 @@ from scipy.special import sph_harm_y
 
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
 from commander4.parameters.resolve import params_from_dict
+from commander4.parameters.spec.compsep import MAP_UNITS
 from param_fakes import BAND, BASE
 from commander4.standalone_tools import constrained_cmb_realizations as cr
-from commander4.units import SUPPORTED_BAND_UNITS, rj_to_band_unit_factor
+from commander4.units import rj_to_band_unit_factor
 
 
 @pytest.mark.parametrize("nsides", [[4], [2, 4, 8]])
@@ -583,7 +584,7 @@ def test_invalid_batch_options_are_rejected(options: list[str], monkeypatch: pyt
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("stored_unit", [*SUPPORTED_BAND_UNITS, "mixed"])
+@pytest.mark.parametrize("stored_unit", [*MAP_UNITS, "mixed"])
 def test_cli_uses_thermodynamic_units_throughout(
     stored_unit: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -9,7 +9,7 @@ from mpi4py import MPI
 from pixell.bunch import Bunch
 
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import (
+from commander4.parameters.bands import (
     compsep_enabled,
     enabled_compsep_polbands,
     enabled_tod_bands,

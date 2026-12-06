@@ -10,7 +10,7 @@ from pixell.bunch import Bunch
 from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import resolve_params
-from commander4.parameters.schema import enabled_compsep_polbands
+from commander4.parameters.bands import enabled_compsep_polbands
 
 SHT_NSIDE_FLOOR = 512
 SHT_NSIDE_EXPONENT = 2.7

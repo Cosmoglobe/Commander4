@@ -8,10 +8,10 @@ factor D relating the two, evaluated at band centre with a delta bandpass.
 import functools
 import pysm3.units as pysm3_u
 
-
-# Accepted `band_unit` values; uK_RJ is the internal convention (identity), the rest go through
-# pysm3's CMB<->RJ equivalency at band centre.
-SUPPORTED_BAND_UNITS = ("uK_RJ", "mK_RJ", "K_RJ", "uK_CMB", "mK_CMB", "K_CMB", "MJy/sr")
+# The accepted units are those of the registry. uK_RJ is the internal convention (identity), the
+# rest go through pysm3's CMB<->RJ equivalency at band centre. The check below also covers units
+# read back from chain files, which the registry never sees.
+from commander4.parameters.spec.compsep import MAP_UNITS
 
 
 @functools.lru_cache(maxsize=None)
@@ -23,8 +23,8 @@ def rj_to_band_unit_factor(nu_GHz: float, band_unit: str | None) -> float:
     """
     if band_unit is None or band_unit == "uK_RJ":
         return 1.0
-    if band_unit not in SUPPORTED_BAND_UNITS:
-        raise ValueError(f"Unsupported band_unit {band_unit!r}; expected one of {SUPPORTED_BAND_UNITS}.")
+    if band_unit not in MAP_UNITS:
+        raise ValueError(f"Unsupported band_unit {band_unit!r}; expected one of {MAP_UNITS}.")
     try:
         return float((1.0 * pysm3_u.uK_RJ).to(
             pysm3_u.Unit(band_unit),

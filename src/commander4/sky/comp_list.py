@@ -24,7 +24,7 @@ from commander4.data_models.band import Band
 from commander4.data_models.band_map import BandMap
 from commander4.sky.component import Component
 from commander4.sky.diffuse_components import DiffuseComponent
-from commander4.parameters.schema import SPLIT_POLS
+from commander4.parameters.bands import SPLIT_POLS
 from commander4.math_utils.arithmetic import inplace_scale_add, inplace_add_scaled_vec
 from commander4.math_utils.sht import alm_to_map
 

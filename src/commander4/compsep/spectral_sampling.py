@@ -14,7 +14,7 @@ from pixell.bunch import Bunch
 from commander4.compsep.amplitude_sampling import AmplitudeGroup, sample_amplitudes
 from commander4.data_models.band_map import BandMap
 from commander4.diagnostics.performance import benchmark
-from commander4.parameters.schema import names_or_all
+from commander4.parameters.bands import names_or_all
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 

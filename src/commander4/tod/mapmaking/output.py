@@ -10,7 +10,7 @@ from pixell.bunch import Bunch
 
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.band_map import BandMap
-from commander4.parameters.schema import band_lmax
+from commander4.parameters.bands import band_lmax
 
 
 def finalize_band_maps(map_signal: NDArray, map_inv_var: NDArray,

@@ -41,9 +41,9 @@ from commander4.data_models.scan_tod import ScanTOD
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pointing import (PixelPointing, ScanBoresightPointing,
                                              DetectorBoresightPointing)
-from commander4.parameters.schema import band_lmax
+from commander4.parameters.bands import band_lmax
 from commander4.tod.noise.psd import NoisePSD, NoisePSDOof
-from commander4.math_utils.transfer_func import _tau_sec, _build_from_node
+from commander4.math_utils.transfer_func import _build_from_node
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +61,9 @@ class TODReader:
 
     Args:
         band_comm: The band's MPI communicator.
-        params, experiment, band: The full parameter file, and this band's experiment and band
-            blocks. The band's ``detectors`` set the full-band detector order: a detector's
-            position there is its ``det_idx_fullband``.
+        experiment_name: The name of this band's experiment in the parameter file.
+        band: The band's block of the parameter file. Its ``detectors`` set the full-band
+            detector order: a detector's position there is its ``det_idx_fullband``.
         noise_model: The band's noise PSD model. None means `NoisePSDOof`. Its priors and fit
             range come from the band block (`NoisePSD.apply_param_file`).
         boresight_pointing: The files store one boresight path per scan plus each detector's
@@ -74,15 +74,14 @@ class TODReader:
 
     Read from the band block of the parameter file: ``band_unit``, ``bad_data_bitmask``, the noise
     priors and fit range, ``min_unmasked_fraction`` for `keep_detector`, ``max_rms_ratio`` (None
-    disables the cut) for `drop_level_outliers`, and ``replace_tod_with_sim``. The experiment
-    block is used only for its name. A reader subclass holds what the file format needs, not
-    instrument values: those are in the parameter file.
+    disables the cut) for `drop_level_outliers`, and ``replace_tod_with_sim``. A reader subclass
+    holds what the file format needs, not instrument values: those are in the parameter file.
     """
-    def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch, *,
+    def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch, *,
                  noise_model: NoisePSD | None = None, boresight_pointing: bool = False,
                  pol_eff_from_instrument_file: bool = False, hfi_demodulation: bool = False):
         self.band_comm = band_comm
-        self.experiment = experiment
+        self.experiment_name = experiment_name
         self.band = band
         self.det_names = list(band.detectors)
         self.lmax = band_lmax(band, band.eval_nside)
@@ -157,7 +156,7 @@ class TODReader:
 
         # Ranks that read no scan get the sample rate from the others.
         fsamp = self.band_comm.allreduce(fsamp, op=MPI.MAX)
-        return DetectorGroupTOD(scans, self.experiment._name, self.band._name,
+        return DetectorGroupTOD(scans, self.experiment_name, self.band._name,
                                 self.band.eval_nside, self.band.freq, self.band.fwhm, fsamp,
                                 len(self.det_names), self.band.polarization, self.noise_model,
                                 tf=(_build_from_node(self.band.transfer_function)

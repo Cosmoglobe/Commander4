@@ -16,7 +16,7 @@ from commander4 import sky
 from commander4.compsep.cg_solver import CGAmplitudeSolver
 from commander4.compsep.perpix_solver import solve_compsep_perpix
 from commander4.data_models.band_map import BandMap
-from commander4.parameters.schema import SPLIT_POLS, enabled_compsep_polbands, names_or_all
+from commander4.parameters.bands import SPLIT_POLS, enabled_compsep_polbands, names_or_all
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import DiffuseComponent

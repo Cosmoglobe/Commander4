@@ -14,14 +14,13 @@ have no default. They are facts about the instrument, and belong in the instrume
 (`params/instruments/`), which a run file includes.
 """
 from commander4.parameters.spec_types import P, REQUIRED
-from commander4.parameters.spec.compsep import POLARIZATIONS
+from commander4.parameters.spec.compsep import MAP_UNITS, POLARIZATIONS
 from commander4.parameters.spec.tod_processing import TOD_PROCESSING
 
-# The modules of `file_io/experiments/`. Listed here, not imported, so that checking a parameter
-# file does not load the numerical code.
+# The keys of `experiment_tod_readers` in `file_io/tod_reader.py`. Listed here, not imported, so
+# that checking a parameter file does not load the numerical code. A test keeps the two equal.
 EXPERIMENT_IDS = ("general", "planck_lfi", "planck_hfi", "akari", "SO_LAT", "SO_SAT",
                   "litebird_sim_spawndetectors")
-BAND_UNITS = ("uK_RJ", "mK_RJ", "K_RJ", "uK_CMB", "mK_CMB", "K_CMB", "MJy/sr")
 
 BAND = dict(
     _doc="One band of TOD. Any of these keys may be written on the experiment instead.",
@@ -39,7 +38,7 @@ BAND = dict(
            "set: 3*eval_nside - 1.", type=int),
     band_unit=P(REQUIRED, "The unit of the gains (the detector `gain` entries and the scan files' "
                 "`scalars`), and of the maps in the chain. Internally everything is uK_RJ.",
-                choices=BAND_UNITS),
+                choices=MAP_UNITS),
 
     # --- The file format and the instrument ---
     experiment_id=P(REQUIRED, "The file format, which selects the TOD reader: a module of "

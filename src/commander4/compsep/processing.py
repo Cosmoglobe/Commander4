@@ -22,7 +22,7 @@ from commander4.compsep.spectral_sampling import MCMCGroup, sample_spectral_para
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
-from commander4.parameters.schema import band_lmax
+from commander4.parameters.bands import band_lmax
 from commander4.diagnostics.performance import benchmark, bench_summary, bench_reset
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
     """
     amplitude_groups = []
     for section in ("cg_sampling_groups", "per_pixel_sampling_groups"):
-        for name in params.compsep[section] if section in params.compsep else ():
+        for name in params.compsep[section]:
             amplitude_groups.append(AmplitudeGroup.init_from_params(params, section, name,
                                                                     mpi_info))
     # CG and per-pixel are two solvers for the same step, and a run uses one of them.
@@ -46,8 +46,7 @@ def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
                          "configure only one method.")
 
     mcmc_groups = []
-    section = "mcmc_sampling_groups"
-    for name in params.compsep[section] if section in params.compsep else ():
+    for name in params.compsep.mcmc_sampling_groups:
         mcmc_groups.append(MCMCGroup.init_from_params(params, name, amplitude_groups, mpi_info))
     return amplitude_groups, mcmc_groups
 

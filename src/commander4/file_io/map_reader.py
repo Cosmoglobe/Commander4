@@ -7,7 +7,7 @@ import logging
 import pysm3.units as pysm3_u
 from pixell.bunch import Bunch
 
-from commander4.parameters.schema import band_lmax
+from commander4.parameters.bands import band_lmax
 from commander4.data_models.band_map import BandMap
 
 logger = logging.getLogger(__name__)
