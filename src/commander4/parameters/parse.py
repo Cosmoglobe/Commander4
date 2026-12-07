@@ -73,13 +73,16 @@ ParamLoader.add_implicit_resolver(
 def code_version() -> str:
     """The git commit of the C4 source in use, or else the version of the installed package.
 
-    Call it on one rank only: it starts a `git` process.
+    "(dirty)" is added when tracked files have uncommitted changes, so the commit alone does not
+    give the code that ran. Call it on one rank only: it starts `git` processes.
     """
     try:
-        result = subprocess.run(["git", "-C", os.path.dirname(__file__), "rev-parse", "HEAD"],
-                                capture_output=True, text=True)
+        git = ["git", "-C", os.path.dirname(__file__)]
+        result = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True)
         if result.returncode == 0:
-            return f"git {result.stdout.strip()}"
+            changes = subprocess.run(git + ["status", "--porcelain", "--untracked-files=no"],
+                                     capture_output=True, text=True).stdout
+            return f"git {result.stdout.strip()}" + (" (dirty)" if changes.strip() else "")
     except OSError:  # No git on this machine.
         pass
     return f"version {importlib.metadata.version('commander4')}"
@@ -139,8 +142,11 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
     # wherever the `? !include` stands.
     included = {}     # The keys of all files included in this block.
     included_at = {}  # The keys of each included file, by the position of its `? !include`.
-    for index, (key_node, _) in enumerate(node.value):
+    for index, (key_node, value_node) in enumerate(node.value):
         if key_node.tag == "!include":
+            if value_node.value != "":  # The value of a key would be dropped without a word.
+                raise ValueError(f"{loader.name}:{key_node.start_mark.line + 1}: "
+                                 "`? !include <path>` takes no value.")
             name = os.path.expanduser(os.path.expandvars(key_node.value))
             file_where = {}
             tree = _read_file(os.path.join(os.path.dirname(loader.name), name), path, file_where,

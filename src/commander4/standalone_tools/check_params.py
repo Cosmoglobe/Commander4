@@ -31,6 +31,11 @@ def missing_files(block: dict, spec: dict, path: tuple = ()) -> list[str]:
         if isinstance(entry, Switch):
             entry = entry.cases[value[entry.on]]
         if isinstance(entry, P):
+            # `init_chain` may end in ":<iteration>", as `file_io/chain_restart.py` reads it.
+            if path + (key,) == ("gibbs", "init_chain") and isinstance(value, str):
+                directory, _, iteration = value.rpartition(":")
+                if directory and iteration.isdigit():
+                    value = directory
             # `init_from: none` is a word, not a file.
             if (entry.path and isinstance(value, str) and value != "none"
                     and path + (key,) != ("output", "dir") and not os.path.exists(value)):

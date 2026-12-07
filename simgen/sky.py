@@ -332,7 +332,7 @@ def build_components(params: Bunch) -> list[SkyComponent]:
     """Instantiate enabled sky components from the (C4-style) top-level ``components`` block."""
     components = []
     for _, comp_cfg in params.components.items():
-        if not bget(comp_cfg, "enabled", False):
+        if not bget(comp_cfg, "enabled", True):
             continue
         cls = _COMPONENT_BUILDERS.get(comp_cfg.component_class)
         if cls is None:

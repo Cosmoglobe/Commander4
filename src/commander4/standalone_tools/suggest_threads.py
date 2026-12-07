@@ -4,7 +4,9 @@ The suggestion shares the threads out in proportion to each rank's spherical-har
 can be pasted into `resources.compsep.num_threads`.
 """
 import argparse
+import sys
 
+import yaml
 from pixell.bunch import Bunch
 
 from commander4.parameters.bunch import as_bunch_recursive
@@ -153,6 +155,8 @@ def main() -> int:
     """Print the thread suggestion for the parameter file named on the command line."""
     parser = argparse.ArgumentParser(prog="c4-suggest-threads", description=__doc__.split("\n")[0])
     parser.add_argument("parameter_file")
+    parser.add_argument("--set", action="append", default=[], metavar="PATH=VALUE",
+                        help="Replace a value of the file, as `commander4 --set` does.")
     parser.add_argument(
         "--compsep-threads-per-node", type=int,
         help=("Threads per node dedicated to CompSep. By default, use the current total CompSep "
@@ -162,10 +166,16 @@ def main() -> int:
                         help="Nodes dedicated to CompSep (default: 1).")
     args = parser.parse_args()
 
-    params = as_bunch_recursive(resolve_params(*load_params(args.parameter_file))[0])
-    suggestion = suggest_compsep_thread_counts(
-        params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
-    )
+    try:
+        params = as_bunch_recursive(
+            resolve_params(*load_params(args.parameter_file, tuple(args.set)))[0])
+        suggestion = suggest_compsep_thread_counts(
+            params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
+        )
+    # A mistake in the file, or a missing included file: the message is enough.
+    except (ValueError, OSError, yaml.YAMLError) as error:
+        print(f"{args.parameter_file}: {error}", file=sys.stderr)
+        return 1
     if suggestion:
         print("CompSep SHT scaling: (max(nside, 512) / 512)^2.7, with spin-2 weighted by 2.")
         print(f"Suggested resources.compsep.num_threads: {suggestion}")

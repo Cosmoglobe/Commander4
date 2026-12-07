@@ -141,6 +141,11 @@ experiments:
       corr_noise_alpha: -1.0
 
     band_unit: "uK_RJ"
+    band_weight: 24
+    eval_nside: 512
+    polarization: "IQU"
+    processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+    filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
 
     # The 1/f noise model.
     noise_prior_bounds:
@@ -178,157 +183,92 @@ experiments:
 
     bands:
       LiteBIRD40GHz_L1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 66.93 # [arcmin]
         freq: 40.0 # [GHz]
         sigma0_rts: 35.96
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD40GHz_L1.yml"
 
       LiteBIRD61GHz_L1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 47.58 # [arcmin]
         freq: 61.0 # [GHz]
         sigma0_rts: 18.9
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD61GHz_L1.yml"
 
       LiteBIRD50GHz_L2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 56.07 # [arcmin]
         freq: 50.0 # [GHz]
         sigma0_rts: 20.61
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD50GHz_L2.yml"
 
       LiteBIRD77GHz_L2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 39.0 # [arcmin]
         freq: 77.0 # [GHz]
         sigma0_rts: 10.51
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD77GHz_L2.yml"
 
       LiteBIRD94GHz_M1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 47.58 # [arcmin]
         freq: 94.0 # [GHz]
         sigma0_rts: 7.2
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD94GHz_M1.yml"
 
       LiteBIRD145GHz_M1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 56.07 # [arcmin]
         freq: 145.0 # [GHz]
         sigma0_rts: 4.41
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD145GHz_M1.yml"
 
       LiteBIRD118GHz_M2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 39.0 # [arcmin]
         freq: 118.0 # [GHz]
         sigma0_rts: 4.71
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD118GHz_M2.yml"
 
       LiteBIRD182GHz_M2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 32.72 # [arcmin]
         freq: 182.0 # [GHz]
         sigma0_rts: 3.4
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD182GHz_M2.yml"
 
       LiteBIRD217GHz_H1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 22.07 # [arcmin]
         freq: 217.0 # [GHz]
         sigma0_rts: 8.59
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD217GHz_H1.yml"
 
       LiteBIRD334GHz_H1:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 26.67 # [arcmin]
         freq: 334.0 # [GHz]
         sigma0_rts: 14.93
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD334GHz_H1.yml"
 
       LiteBIRD280GHz_H2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 18.0 # 17.85 # [arcmin]
         freq: 280.0 # [GHz]
         sigma0_rts: 11.27
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD280GHz_H2.yml"
 
       LiteBIRD402GHz_H2:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 18.0 # 15.12 # [arcmin]
         freq: 402.0 # [GHz]
         sigma0_rts: 33.62
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD402GHz_H2.yml"
 
       LiteBIRD570GHz_H3:
-        band_weight: 24
-        eval_nside: 512
         fwhm: 18.0 # 10.0 # [arcmin]
         freq: 570.0 # [GHz]
         sigma0_rts: 233.1
-        polarization: "IQU"
-        processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
-        filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
         detectors:
           ? !include "detectors/LiteBIRD570GHz_H3.yml"

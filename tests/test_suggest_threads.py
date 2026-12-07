@@ -1,6 +1,7 @@
 """Tests for `c4-suggest-threads`, which shares the CompSep threads out by SHT work."""
 
 import copy
+import re
 import sys
 
 import pytest
@@ -89,3 +90,9 @@ def test_command_prints_thread_suggestion(tmp_path, monkeypatch, capsys) -> None
     output = capsys.readouterr().out
     assert "CompSep SHT scaling:" in output
     assert "Suggested resources.compsep.num_threads: [1, 4, 3]" in output
+
+    # `--set` changes the file's values, as for a run: one band less leaves two ranks.
+    monkeypatch.setattr(sys, "argv", ["c4-suggest-threads", str(parameter_file),
+                                      "--set", "compsep.bands.High=!disable"])
+    assert main() == 0
+    assert re.search(r"num_threads: \[\d+, \d+\]\n", capsys.readouterr().out)

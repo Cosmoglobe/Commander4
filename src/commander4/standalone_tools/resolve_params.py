@@ -3,6 +3,9 @@
 The text is what a run writes to `<output dir>/params_resolved.yml`.
 """
 import argparse
+import sys
+
+import yaml
 
 from commander4.parameters.document import dump_resolved
 from commander4.parameters.parse import load_params
@@ -16,7 +19,13 @@ def main() -> int:
     parser.add_argument("--set", action="append", default=[], metavar="PATH=VALUE",
                         help="Replace a value of the file, as `commander4 --set` does.")
     args = parser.parse_args()
-    print(dump_resolved(*resolve_params(*load_params(args.parameter_file, tuple(args.set)))))
+    try:
+        tree, origins = resolve_params(*load_params(args.parameter_file, tuple(args.set)))
+    # A mistake in the file, or a missing included file: the message is enough.
+    except (ValueError, OSError, yaml.YAMLError) as error:
+        print(f"{args.parameter_file}: {error}", file=sys.stderr)
+        return 1
+    print(dump_resolved(tree, origins))
     return 0
 
 

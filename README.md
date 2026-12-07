@@ -50,7 +50,7 @@ The number of MPI ranks **must match the parameter file**. To quickly check how 
 
 Note that Commander4 cannot be run as a standalone script (e.g. python src/commander4/cli.py). It must be installed, and is then run as a binary. Note also that the binary should be called directly, and running `python commander4` will not work.
 
-There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [5. Standalone Tools](#5-standalone-tools).
+There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [4. Standalone tools](#4-standalone-tools).
 
 ### 2.1 Parameter file
 See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-explain-param <path>` prints one of them, e.g. `c4-explain-param experiments.<name>.tod_processing.mapmaker`.
@@ -61,9 +61,11 @@ A parameter file is six top-level blocks, each named after the part of the progr
 
 The MPI task counts are **derived**, not stated: component separation takes one task per `compsep.bands` view (one for I, one for QU), and every other task goes to TOD processing, with at least one per band. Without any sampling group under `compsep`, the run is TOD-only and takes no CompSep tasks. The TOD tasks are split between the bands in proportion to each band's `band_weight`: by default (`"auto"`) its number of detector-samples (ntod × detectors, from the filelists), or a number set on every band. Any `mpirun -n` that leaves each band at least one task works.
 
-Parameter files can include other parameter files with a line `? !include 'path/to/file.yml'`. The keys of the included file join the block the line stands in, at the place of the line. The `? ` makes the line valid YAML, so editors and YAML tools can read the file. The path is relative to the file that holds the line, unless it is absolute. `~` and environment variables such as `$HOME` are expanded, as in a shell. A key written in the block replaces the included one, key by key through nested blocks, above or below the `? !include` line. Otherwise a key may be written only once in a block, and two files included in one block may not set the same key. `<key>: !disable` deletes that key and everything below it, as if it had never been written; it also deletes a value that came from an included file. This is how to leave out an experiment, a band, a component, a sampling group or a CompSep band, which have no `enabled` key. Written after a key whose block is still below it, `!disable` keeps the block in the file but out of the run, and deleting the tag brings it back. A TOD step is off unless its `enabled` is true. YAML tags other than `!include` and `!disable` are an error.
+Parameter files can include other parameter files with a line `? !include 'path/to/file.yml'`. The keys of the included file join the block the line stands in, at the place of the line. The `? ` makes the line valid YAML, so editors and YAML tools can read the file. The path is relative to the file that holds the line, unless it is absolute. `~` and environment variables such as `$HOME` are expanded, as in a shell. A key written in the block replaces the included one, key by key through nested blocks, above or below the `? !include` line. Otherwise a key may be written only once in a block, and two files included in one block may not set the same key. `<key>: !disable` deletes that key and everything below it, as if it had never been written; it also deletes a value that came from an included file. This is how to leave out an experiment, a band, a component, a sampling group or a CompSep band, which have no `enabled` key. Written after a key whose block is still below it, `!disable` keeps the block in the file but out of the run, and deleting the tag brings it back. A band may also `!disable` a key written on its experiment. Mapmaking always runs and sigma0 is estimated unless switched off; every other TOD step is off unless its `enabled` is true. YAML tags other than `!include` and `!disable` are an error.
 
-What is the same in every run of an instrument is in its own file under `params/instruments/`: the reader, the flag bits, the noise priors and fit range, the bands and the detectors. A run file includes it in the experiment block, and adds or replaces what belongs to the run. An included file may not set `tod_processing`: what the TOD side does is a choice of the run, so it is always written in the run file.
+What is the same in every run of an instrument is in its own file under `params/instruments/`: the reader, the flag bits, the noise priors and fit range, the bands and the detectors. A run file includes it in the experiment block, and adds or replaces what belongs to the run. A file included in an experiment may not set `tod_processing`: what the TOD side does is a choice of the run, so it is always written in a run file. A run file may include a shared base run file at its top, and replace some of its values. A band's own value wins over its experiment's, also when the band's value comes from the instrument file; so a value the run writes on an experiment that every band replaces has no effect, and is an error.
+
+A CompSep band (`compsep.bands.<name>`) either takes the map TOD processing makes of the experiment band of the same name (`get_from: tod`), with that band's polarization unless `polarization` is set; or reads a map from disk (`get_from: file`), and then describes it: `polarization`, `freq`, `fwhm` and `signal_map`.
 
 ### 2.2 Output
 A run writes everything below the single directory named by `output.dir`, which it creates:
@@ -201,7 +203,9 @@ src/commander4/
   file_io/             # Everything that touches disk: chain writing, map reading, and:
     experiments/       #   TOD readers: base_reader.py reads the standard scan files. Each other
                        #   module is named after an `experiment_id` and subclasses it.
-  parameters/          # Parameter-file parsing (parse.py) and scoped lookup + validation (schema.py).
+  parameters/          # Parameter files: the registry of all parameters (spec/), reading the files
+                       #   (parse.py), checks and defaults (resolve.py), which bands run (bands.py),
+                       #   and the text made from the registry (document.py).
   mpi/                 # Communicator setup, and the transfer of maps and sky models between the two sides.
   math_utils/          # SHTs, alm helpers, FFTs, in-place array arithmetic, the CG iteration.
   diagnostics/         # Logging, performance profiling, and the plots written alongside a chain.
@@ -390,8 +394,8 @@ Commander4 reads Commander3's filelists, `scan_id "path" weight theta phi`, opti
 
 # 5. Benchmarking and optimization
 ### 5.1 cProfile
-Setting `output.profile = True` in the parameter file will place a `cProfile` wrapper around the main Commander4 call.
-This will dump one stats file per rank to `[output.dir]/stats/` at the end of the entire run.
+Setting `output.profiling: true` in the parameter file will place a `cProfile` wrapper around the main Commander4 call.
+This will dump one stats file per rank to `<output_dir>/logs/stats-<rank>` at the end of the entire run.
 
 ### 5.2 The internal benchmarking tool
 The script `src/commander4/diagnostics/performance.py` exposes a couple of benchmarking functions the code uses internally.

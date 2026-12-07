@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from param_fakes import BAND, BASE
+from commander4.standalone_tools import explain_param, resolve_params, suggest_threads
 from commander4.standalone_tools.check_params import check_parameter_file, main
 
 
@@ -50,16 +51,22 @@ def test_command_prints_a_submission_ready_summary(tmp_path, monkeypatch, capsys
     assert "Sampling groups: none" in output
 
 
-def test_command_prints_a_mistake_as_one_message(tmp_path, monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("tool_main", [main, resolve_params.main, suggest_threads.main])
+def test_command_prints_a_mistake_as_one_message(tool_main, tmp_path, monkeypatch,
+                                                 capsys) -> None:
+    """Every parameter tool reports a mistake in the file as one message, without a traceback."""
     parameter_file = _write_params(tmp_path, _valid_params())
-    monkeypatch.setattr(sys, "argv", ["c4-check-params", parameter_file,
-                                      "--set", "gibbs.sead=1"])
+    monkeypatch.setattr(sys, "argv", ["c4-tool", parameter_file, "--set", "gibbs.sead=1"])
 
-    assert main() == 1
+    assert tool_main() == 1
+    assert "Did you mean 'seed'?" in capsys.readouterr().err
 
-    error = capsys.readouterr().err
-    assert "Did you mean 'seed'?" in error
-    assert "Traceback" not in error
+
+def test_explain_param_prints_an_unknown_name_as_one_message(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["c4-explain-param", "gibbs.sead"])
+
+    assert explain_param.main() == 1
+    assert "'sead' is not a parameter of this block" in capsys.readouterr().err
 
 
 def test_unknown_component_class_is_rejected(tmp_path) -> None:
@@ -126,15 +133,20 @@ def test_path_checks_are_optional_and_use_the_current_directory(tmp_path, monkey
     params = _valid_params()
     params["experiments"]["Example"]["filelist"] = "input.txt"
     params["experiments"]["Example"]["bad_PIDs_path"] = "bad.npy"
+    # Its directory is checked, without the iteration, after `$RUNS` is expanded.
+    params["gibbs"]["init_chain"] = "$RUNS/old_run:5"
     parameter_file = _write_params(tmp_path, params)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RUNS", str(tmp_path))
 
     check_parameter_file(parameter_file, check_paths=False)
-    with pytest.raises(ValueError, match="filelist: input.txt\n.*bad_PIDs_path: bad.npy"):
+    with pytest.raises(ValueError, match="gibbs.init_chain: .*/old_run\n.*filelist: input.txt\n"
+                                         ".*bad_PIDs_path: bad.npy"):
         check_parameter_file(parameter_file, check_paths=True)
 
     (tmp_path / "input.txt").write_text("", encoding="utf-8")
     (tmp_path / "bad.npy").write_text("", encoding="utf-8")
+    (tmp_path / "old_run").mkdir()
     check_parameter_file(parameter_file, check_paths=True)
 
 

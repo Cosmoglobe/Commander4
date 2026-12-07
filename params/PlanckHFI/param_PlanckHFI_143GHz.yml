@@ -1,6 +1,6 @@
-# Parameter file for full TOD processing and CG component separation on Planck HFI TOD data at
-# native resolution.
-# Includes all six HFI bands and all detectors present in the TOD files.
+# Parameter file for TOD processing alone (no component separation) of the Planck HFI 143 GHz band
+# at native resolution, with all its detectors present in the TOD files. The other five HFI bands
+# are switched off at the bottom.
 
 # ----------------------------------------
 # GIBBS

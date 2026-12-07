@@ -97,8 +97,8 @@ BAND = dict(
                         "only. `{tau_ms: 10.0}` (or `tau_sec`) gives a single pole; "
                         "`{poles: [{amp, tau_ms}, ...]}` several; `{up: {...}, down: {...}}` an "
                         "asymmetric T, with optional `epsilon` and `mask_method`; "
-                        "`enabled: false` switches it off. Its shape is checked by "
-                        "`math_utils/transfer_func.py`. Not set: no T.", type=dict),
+                        "`enabled: false` switches it off. Its keys are not checked: a "
+                        "misspelled key is ignored. Not set: no T.", type=dict),
 
     # --- Detectors ---
     detectors=dict(

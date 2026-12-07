@@ -9,6 +9,7 @@ import numpy as np
 from commander4.diagnostics import plotting
 from commander4.standalone_tools.plot_chain import (
     ChainFile,
+    _load_params_from_chain,
     _parse_int_set,
     _read_detector_summary,
     _resample_map,
@@ -297,3 +298,12 @@ def test_none_mode_keeps_only_non_detector_tod_plots(tmp_path: Path):
     assert not (output_dir / "tod_traces/detrel_gain").exists()
     assert not (output_dir / "tod_scans").exists()
     assert not (output_dir / "tod_summaries").exists()
+
+
+def test_parameters_from_an_older_parameter_format_are_skipped(tmp_path: Path):
+    """A chain whose stored parameters no longer pass the registry still plots, without them."""
+    (tmp_path / "chains_bands").mkdir()
+    with h5py.File(tmp_path / "chains_bands" / "Exp_Band_chain01_iter0001.h5", "w") as handle:
+        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: 1\n"
+
+    assert _load_params_from_chain(str(tmp_path)) is None

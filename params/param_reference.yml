@@ -115,8 +115,8 @@ compsep:
   # Work in double precision: the alms of the diffuse components and the solvers. The band maps are
   # always single precision. Doubles the memory of the components.
   double_precision: false
-  # Smooth every band (signal and rms) to this resolution [arcmin] before solving. 0: off. Required
-  # by the per-pixel solver.
+  # Smooth every band (signal and rms) to this resolution [arcmin] before solving. 0: off. Needed by
+  # the per-pixel solver unless all input maps already share one FWHM.
   common_res_fwhm: 0.0
 
   # Amplitude sampling with the global CG solver. Groups run in the order written.
@@ -583,7 +583,7 @@ experiments:
         # The bolometer time response T, deconvolved by the CG mapmaker only. `{tau_ms: 10.0}` (or
         # `tau_sec`) gives a single pole; `{poles: [{amp, tau_ms}, ...]}` several; `{up: {...},
         # down: {...}}` an asymmetric T, with optional `epsilon` and `mask_method`; `enabled: false`
-        # switches it off. Its shape is checked by `math_utils/transfer_func.py`. Not set: no T.
+        # switches it off. Its keys are not checked: a misspelled key is ignored. Not set: no T.
         transfer_function: null
 
         # The detectors, by their names in the data files. Their order here is the column order of

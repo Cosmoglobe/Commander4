@@ -275,6 +275,15 @@ def test_numbers_with_an_exponent_are_read_as_numbers(tmp_path) -> None:
     assert all(isinstance(params_dict[key], float) for key in "abcd")
 
 
+def test_an_include_with_a_value_is_rejected(tmp_path) -> None:
+    (tmp_path / "sub.yml").write_text("name: sub\n", encoding="utf-8")
+    for value in ("other.yml", "{freq: 30.0}"):
+        (tmp_path / "params.yml").write_text(f"a:\n  ? !include sub.yml\n  : {value}\n",
+                                             encoding="utf-8")
+        with pytest.raises(ValueError, match=r"params.yml:2: `\? !include <path>` takes no value"):
+            load_params(str(tmp_path / "params.yml"))
+
+
 def test_unknown_tags_are_rejected(tmp_path) -> None:
     (tmp_path / "sub.yml").write_text("name: sub\n", encoding="utf-8")
     cases = {

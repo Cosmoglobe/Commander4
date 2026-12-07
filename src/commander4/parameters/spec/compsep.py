@@ -116,7 +116,8 @@ COMPSEP = dict(
                        "the solvers. The band maps are always single precision. Doubles the "
                        "memory of the components."),
     common_res_fwhm=P(0.0, "Smooth every band (signal and rms) to this resolution [arcmin] before "
-                      "solving. 0: off. Required by the per-pixel solver."),
+                      "solving. 0: off. Needed by the per-pixel solver unless all input maps "
+                      "already share one FWHM."),
     cg_sampling_groups=dict(
         _doc="Amplitude sampling with the global CG solver. Groups run in the order written.",
         _any_name=CG_SAMPLING_GROUP,

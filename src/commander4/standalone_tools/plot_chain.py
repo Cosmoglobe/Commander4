@@ -125,7 +125,14 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
             except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
                 LOGGER.debug("Could not read parameters from %s: %s", path, error)
                 continue
-            return params_from_dict(params_dict)
+            try:
+                return params_from_dict(params_dict)
+            except ValueError as error:
+                # Parameters written before a change of the parameter file; the maps and TODs
+                # still plot without them.
+                LOGGER.warning("The parameters in %s do not match this version of C4, so plots "
+                               "that need them are skipped: %s", path, error)
+                return None
     return None
 
 

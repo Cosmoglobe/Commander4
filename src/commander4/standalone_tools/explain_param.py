@@ -5,6 +5,7 @@
     c4-explain-param                  every parameter: the text of params/param_reference.yml
 """
 import argparse
+import sys
 
 from commander4.parameters.document import explain, template
 
@@ -16,7 +17,11 @@ def main() -> int:
                         help="The parameter or block, as written in a file. Names you choose "
                              "may be written as <name>.")
     args = parser.parse_args()
-    print(template() if args.path is None else explain(args.path))
+    try:
+        print(template() if args.path is None else explain(args.path))
+    except KeyError as error:  # No such parameter: the message names the legal ones.
+        print(error.args[0], file=sys.stderr)
+        return 1
     return 0
 
 
