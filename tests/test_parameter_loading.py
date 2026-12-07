@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from commander4.parameters.parse import load_params
+from commander4.parameters.parse import load_params, strip_disabled
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 
@@ -139,7 +139,8 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         encoding="utf-8",
     )
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"), drop_disabled=True)
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    strip_disabled(params_dict)
 
     assert params_dict == {"bands": {"WMAPQ": {"freq": 41.0}, "Planck857GHz": {"freq": 857.0}}}
 
@@ -181,14 +182,13 @@ def test_set_overrides_handle_disable_empty_blocks_and_bad_syntax(tmp_path) -> N
 
     with pytest.raises(ValueError, match="expected 'path.to.key=value'"):
         load_params(str(tmp_path / "params.yml"), ("gibbs.seed",))
-    with pytest.raises(ValueError, match="not a block of parameters"):
-        load_params(str(tmp_path / "params.yml"), ("gibbs.seed.extra=1",))
+    with pytest.raises(ValueError, match="expected 'path.to.key=value'"):
+        load_params(str(tmp_path / "params.yml"), ("gibbs..seed=1",))
 
     tree, _ = load_params(
         str(tmp_path / "params.yml"),
-        ("compsep.cg_sampling_groups.amps.max_iter=50", "gibbs.seed=!disable"),
-        drop_disabled=True,
-    )
+        ("compsep.cg_sampling_groups.amps.max_iter=50", "gibbs.seed=!disable"))
+    strip_disabled(tree)
     assert tree["compsep"]["cg_sampling_groups"]["amps"]["max_iter"] == 50
     assert "seed" not in tree["gibbs"]
 

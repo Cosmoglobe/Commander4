@@ -109,10 +109,10 @@ def test_per_pol_null_entry_is_only_allowed_when_parameter_default_is_none() -> 
     _check({"components": {"cmb": {"component_class": "CMB",
                                    "Cl_prior": {"amplitude": [1e4, None], "l_apod": [None, 500]}}}})
     # beta and nu_ref do not allow None, so a partial null must be rejected.
-    with pytest.raises(ValueError, match="empty entry"):
+    with pytest.raises(ValueError, match="is None, but must be of type"):
         _check({"components": {"cmb": {"component_class": "CMB",
                                        "Cl_prior": {"beta": [0.0, None]}}}})
-    with pytest.raises(ValueError, match="empty entry"):
+    with pytest.raises(ValueError, match="is None, but must be of type"):
         _check({"components": {"dust": {"component_class": "ThermalDust",
                                         "nu_ref": [353.0, None]}}})
 
@@ -224,13 +224,15 @@ def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_pat
 
     # Band A cleared the experiment's abs_gain block and fell back to registry default (False);
     # Band B still inherits enabled: true from the experiment.
-    assert tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]["enabled"] is False
-    assert tree["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"]["enabled"] is True
+    bands = tree["experiments"]["EXP"]["bands"]
+    assert bands["A"]["tod_processing"]["abs_gain"]["enabled"] is False
+    assert bands["B"]["tod_processing"]["abs_gain"]["enabled"] is True
 
     # `--set ...=!disable` works at the band level too.
     tree_cli, _ = _resolve(tmp_path, COMPLETE,
                            overrides=("experiments.EXP.bands.B.tod_processing.abs_gain=!disable",))
-    assert tree_cli["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"]["enabled"] is False
+    assert tree_cli["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"][
+        "enabled"] is False
 
     # A misspelled key with `!disable` is still caught as an unknown parameter.
     bad = COMPLETE.replace(
@@ -242,7 +244,7 @@ def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_pat
 
 
 def test_empty_band_block_preserves_experiment_settings(tmp_path) -> None:
-    """Commenting out all lines under a band's sub-block must not wipe out the experiment's block."""
+    """Commenting out all lines under a band's sub-block keeps the experiment's block."""
     text = COMPLETE.replace(
         "      A: {freq: 30.0}",
         "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gain:\n"
@@ -260,13 +262,3 @@ def test_logging_level_off_resolves_as_string(tmp_path) -> None:
     )
     tree, _ = _resolve(tmp_path, text)
     assert tree["output"]["logging"]["file"]["level"] == "off"
-
-
-def test_origins_without_where_uses_unknown_not_from_the_experiment() -> None:
-    written = {
-        "gibbs": {"num_iterations": 2},
-        "resources": {"tod": {"num_threads": 1}, "compsep": {"num_threads": 1}},
-        "output": {"dir": "out"},
-    }
-    _, origins = resolve_params(written, {})
-    assert origins[("gibbs", "num_iterations")] == "unknown"

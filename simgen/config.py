@@ -3,7 +3,7 @@
 from pixell.bunch import Bunch
 
 from commander4.parameters.bunch import as_bunch_recursive
-from commander4.parameters.parse import load_params as load_commander_params
+from commander4.parameters.parse import load_params as load_commander_params, strip_disabled
 
 
 def bget(bunch, key: str, default=None):
@@ -18,7 +18,8 @@ def load_params(parameter_file: str) -> tuple[Bunch, dict]:
 
     simgen has its own format, so its file is not checked against Commander4's registry.
     """
-    params_dict, _ = load_commander_params(parameter_file, drop_disabled=True)
+    params_dict, _ = load_commander_params(parameter_file)
+    strip_disabled(params_dict)
     return as_bunch_recursive(params_dict), params_dict
 
 

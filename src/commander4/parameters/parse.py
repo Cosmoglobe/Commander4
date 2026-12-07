@@ -22,16 +22,12 @@ import subprocess
 
 import yaml
 
-# The value of a key marked `!disable` while the tree is built and levels are applied. It replaces
-# an included or experiment-level value like any other value, and every key that holds it is removed
-# by `strip_disabled` (after `apply_levels` in C4, or inside `load_params(..., drop_disabled=True)`
-# for callers that do not resolve levels).
 class _Disabled:
-    """Singleton marker for `!disable`; survives `copy.deepcopy` by identity."""
-    def __copy__(self):
-        return self
+    """The value of a key marked `!disable`, until `strip_disabled` removes the key.
 
-    def __deepcopy__(self, memo):
+    It replaces an included or experiment-level value like any other value.
+    """
+    def __deepcopy__(self, memo):  # `apply_levels` copies the tree, and must keep this object.
         return self
 
     def __repr__(self) -> str:
@@ -180,11 +176,9 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
             value = DISABLED
         else:
             value = _build_tree(value_node, path + (key,), loader, where, included_by)
-        if value is None and isinstance(included.get(key), dict):
-            block[key] = included[key]
-            continue
-        if isinstance(value, dict) and isinstance(included.get(key), dict):
-            merge(included[key], value)  # Local beats included, key by key.
+        # An empty block (its lines commented out) keeps the included one.
+        if isinstance(included.get(key), dict) and (value is None or isinstance(value, dict)):
+            merge(included[key], value or {})  # Local beats included, key by key.
             value = included[key]
         block[key] = value
         where[path + (key,)] = f"{os.path.basename(loader.name)}:{line}"
@@ -200,46 +194,35 @@ def strip_disabled(block: dict) -> None:
             strip_disabled(value)
 
 
-def load_params(parameter_file: str, overrides: tuple[str, ...] = (), *,
-                drop_disabled: bool = False) -> tuple[dict, dict]:
+def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> tuple[dict, dict]:
     """Read a parameter file, the files it includes, and the `--set` values of the command line.
 
     Args:
         parameter_file: Path of the run's parameter file.
         overrides: Command-line values, each as "dotted.path=value". They win over the files.
-        drop_disabled: Remove `!disable` markers before returning. Left False for `resolve_params`,
-            which keeps them through `apply_levels` so a band can `!disable` an experiment key;
-            callers that do not resolve levels (such as simgen) pass True.
 
     Returns:
         The parameter tree exactly as written (nested dicts; no defaults), and `where`, which
-        maps the path of every key (a tuple of names) to the "file:line" that set it.
+        maps the path of every key (a tuple of names) to the "file:line" that set it. A key
+        marked `!disable` holds `DISABLED`; `resolve_params` removes it, after a band has used it
+        to remove a key of its experiment. Other callers use `strip_disabled`.
     """
     where: dict[tuple, str] = {}
     tree = _read_file(parameter_file, (), where)
 
     for override in overrides:
-        if "=" not in override:
-            raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
-        dotted, _, text = override.partition("=")
+        dotted, equals, text = override.partition("=")
         path = tuple(dotted.split("."))
-        if not dotted or any(part == "" for part in path):
+        if not equals or "" in path:
             raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
         block = tree
-        for depth, name in enumerate(path[:-1]):
-            child = block.get(name)
-            if child is None:
-                child = {}
-                block[name] = child
-            elif not isinstance(child, dict):
-                raise ValueError(f"Cannot apply --set '{dotted}': '{'.'.join(path[:depth + 1])}' "
-                                 f"is {child!r}, not a block of parameters.")
-            block = child
+        for name in path[:-1]:
+            if block.get(name) is None:
+                block[name] = {}
+            block = block[name]
         if text.strip() == "!disable":
             block[path[-1]] = DISABLED
         else:
             block[path[-1]] = yaml.load(text, Loader=ParamLoader)
         where[path] = "command line"
-    if drop_disabled:
-        strip_disabled(tree)
     return tree, where

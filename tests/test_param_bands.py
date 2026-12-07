@@ -16,8 +16,9 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.bands import (band_lmax, band_nside, compsep_band_source, compsep_enabled,
-                                          enabled_compsep_polbands, enabled_tod_bands)
+from commander4.parameters.bands import (band_lmax, band_nside, compsep_band_source,
+                                          compsep_enabled, enabled_compsep_polbands,
+                                          enabled_tod_bands)
 
 
 def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=True) -> Bunch:

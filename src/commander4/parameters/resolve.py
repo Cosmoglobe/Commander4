@@ -37,22 +37,18 @@ def check_value(entry: P, value, location: str) -> None:
             return
         raise ValueError(f"'{location}' is empty, but needs a value.")
     # An [I, QU] pair is checked value by value.
-    if entry.per_pol and isinstance(value, list):
-        if len(value) != 2:
-            raise ValueError(f"'{location}' is {value!r}, but must be one value or an [I, QU] pair.")
-        values = value
-    else:
-        values = [value]
+    values = value if entry.per_pol and isinstance(value, list) else [value]
+    if entry.per_pol and isinstance(value, list) and len(value) != 2:
+        raise ValueError(f"'{location}' is {value!r}, but must be one value or an [I, QU] pair.")
     # Without an explicit type, the type is that of the default (if there is one).
     expected = entry.type
     if expected is None and entry.choices is None and entry.default not in (REQUIRED, None):
         expected = type(entry.default)
     for single in values:
-        if single is None:
-            if entry.default is None:
-                continue
-            raise ValueError(f"'{location}' is {value!r}, which has an empty entry, "
-                             "but needs a value.")
+        # An empty half of a pair, e.g. [1e4, null], is legal where an empty value is. Elsewhere
+        # the type check below rejects it.
+        if single is None and entry.default is None:
+            continue
         if entry.choices is not None and single not in entry.choices:
             # In lower case, so that a wrong case (cg for CG) also finds its value.
             choices = {str(choice).lower(): choice for choice in entry.choices}
@@ -82,7 +78,7 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
     if isinstance(spec, Switch):
         # The key `spec.on` decides which keys the block may hold, so it is checked first.
         on_path = path + (spec.on,)
-        if spec.on not in block or block[spec.on] is DISABLED:
+        if spec.on not in block:
             raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
                              f"{list(spec.cases)}.")
         on_entry = next(iter(spec.cases.values()))[spec.on]  # The same entry in every case.
@@ -130,7 +126,6 @@ def apply_levels(written: dict) -> dict:
             if isinstance(raw_bands, dict):
                 for band_name, band in raw_bands.items():
                     if band is DISABLED:
-                        bands[band_name] = DISABLED
                         continue
                     # A copy for every band, so that no two bands share a block.
                     bands[band_name] = copy.deepcopy(shared)
@@ -163,16 +158,12 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
         elif isinstance(entry, P):
             if key in block:
                 filled[key] = block[key]
+                origins[key_path] = where.get(key_path, "unknown")
                 # A band key that is not written on the band was written on its experiment:
                 # ("experiments", exp, "bands", band, ...) -> ("experiments", exp, ...).
-                if key_path in where:
-                    origins[key_path] = where[key_path]
-                elif (len(key_path) > 4 and key_path[0] == "experiments"
-                      and key_path[2] == "bands"):
+                if key_path not in where and key_path[0] == "experiments":
                     origins[key_path] = (where.get(key_path[:2] + key_path[4:], "unknown")
                                          + ", from the experiment")
-                else:
-                    origins[key_path] = "unknown"
             elif entry.default is REQUIRED:
                 raise ValueError(f"'{dotted(key_path)}' is required, but not set. "
                                  f"It is: {entry.doc}")
