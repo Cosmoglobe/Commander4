@@ -2,38 +2,38 @@
 
 A real bolometer does not respond instantaneously to the incoming optical power: its thermal +
 readout chain acts as a causal low-pass filter, smearing and lagging sky features along the scan
-direction. A ``TransferFunction`` models this as a multiplicative filter ``H(f)`` applied to a
+direction. A `TransferFunction` models this as a multiplicative filter `H(f)` applied to a
 detector's clean signal TOD:
 
     apply(signal, fsamp) -> ndarray            # circular FFT convolution, signal shape (ntod,)
 
 Two models are provided, using the Planck HFI bolometers as the baseline behaviour:
 
-* ``SinglePole``: a single thermal time constant ``tau``, ``H(f) = 1 / (1 + 2*pi*i*f*tau)``. This
+* `SinglePole`: a single thermal time constant `tau`, `H(f) = 1 / (1 + 2*pi*i*f*tau)`. This
   is the common case and the one most sims want (one number per detector); HFI time constants are of
   order ~10 ms.
-* ``MultiPole``: a sum of single-pole responses ``H(f) = (sum_k a_k / (1 + 2*pi*i*f*tau_k)) / sum_k
-  a_k``, the "LFER"-style model HFI actually uses (a handful of time constants). DC-normalised so
-  ``H(0) = 1``.
+* `MultiPole`: a sum of single-pole responses `H(f) = (sum_k a_k / (1 + 2*pi*i*f*tau_k)) / sum_k
+  a_k`, the "LFER"-style model HFI actually uses (a handful of time constants). DC-normalised so
+  `H(0) = 1`.
 
-Both are normalised to unit DC gain (``H(0) = 1``), so the mean/calibration of the signal is
+Both are normalised to unit DC gain (`H(0) = 1`), so the mean/calibration of the signal is
 preserved and only its temporal shape changes. The filter is applied on a **mirrored** (reflected)
-copy of the scan (``[x, x[::-1]]`` extended to length ``2*ntod``, filtered, first ``ntod`` samples
-kept), i.e. exactly C4's ``forward_rfft_mirrored`` / ``backward_rfft_mirrored`` convention
+copy of the scan (`[x, x[::-1]]` extended to length `2*ntod`, filtered, first `ntod` samples
+kept), i.e. exactly C4's `forward_rfft_mirrored` / `backward_rfft_mirrored` convention
 ([utils/math_operations.py]). The reflection makes the scan boundary value-continuous, so the causal
 kernel's tail does not wrap the scan's *end* onto its *start* (as plain circular convolution would).
-This is the operator (``T = R F^-1 H F E``, with reflect-extend ``E`` / restrict ``R``) the
-Commander4 CG mapmaker's ``apply_T`` must match to deconvolve exactly this response.
+This is the operator (`T = R F^-1 H F E`, with reflect-extend `E` / restrict `R`) the
+Commander4 CG mapmaker's `apply_T` must match to deconvolve exactly this response.
 
-Frequency convention (for wiring the matching deconvolution later): ``H`` here is a function of
-*physical* frequency in Hz, evaluated on ``rfftfreq(2*ntod, d=1/fsamp)`` (the mirrored length). The
-mapmaker's ``T_omega`` receives the *normalised* grid ``rfftfreq(2*ntod)`` (cycles/sample), so the
-equivalent single-pole filter there is ``H(f_norm) = 1 / (1 + 2*pi*i*(f_norm*fsamp)*tau)``, the
-same ``H`` with ``tau`` in seconds and ``fsamp`` in Hz. Note the mapmaker's adjoint ``apply_T_adjoint``
-must conjugate the filter (``H*``), not flip the frequency array, to be the true transpose of ``T``.
+Frequency convention (for wiring the matching deconvolution later): `H` here is a function of
+*physical* frequency in Hz, evaluated on `rfftfreq(2*ntod, d=1/fsamp)` (the mirrored length). The
+mapmaker's `T_omega` receives the *normalised* grid `rfftfreq(2*ntod)` (cycles/sample), so the
+equivalent single-pole filter there is `H(f_norm) = 1 / (1 + 2*pi*i*(f_norm*fsamp)*tau)`, the
+same `H` with `tau` in seconds and `fsamp` in Hz. Note the mapmaker's adjoint `apply_T_adjoint`
+must conjugate the filter (`H*`), not flip the frequency array, to be the true transpose of `T`.
 
-Add a new model by subclassing ``TransferFunction`` (implement ``response``); extend
-``make_detector_transfer`` to build it from the parameter file.
+Add a new model by subclassing `TransferFunction` (implement `response`); extend
+`make_detector_transfer` to build it from the parameter file.
 """
 import logging
 from abc import ABC, abstractmethod
@@ -52,7 +52,7 @@ class TransferFunction(ABC):
 
     @abstractmethod
     def response(self, freqs_hz: NDArray[np.floating]) -> NDArray[np.complexfloating]:
-        """The complex filter ``H(f)`` sampled at the given physical frequencies [Hz]."""
+        """The complex filter `H(f)` sampled at the given physical frequencies [Hz]."""
 
     def apply(self, 
         signal: NDArray[np.floating],
@@ -61,21 +61,21 @@ class TransferFunction(ABC):
         adjoint = False,
         nthreads = 1
     ) -> NDArray[np.floating]:
-        """Filter ``signal`` with this transfer function via a mirrored FFT over the scan.
+        """Filter `signal` with this transfer function via a mirrored FFT over the scan.
 
-        The forward operator is ``T = R F^-1 diag(H) F E`` where ``E`` reflect-extends the scan to
-        length ``2N`` (``x -> [x, x[::-1]]``), ``H = T_omega`` is the filter evaluated on the ``2N``
-        frequency grid, and ``R`` restricts back to the first ``N`` samples. The grid is in physical
-        Hz (``rfftfreq(2N, d=1/fsamp)``), so ``T_omega`` sees true frequencies and a time constant
-        is in seconds, not samples. Mirroring makes the scan boundary continuous so a causal ``H`` does
-        not wrap the scan's end onto its start (matching ``apply_N_inv`` and the simulator that bakes
-        ``H`` in).
+        The forward operator is `T = R F^-1 diag(H) F E` where `E` reflect-extends the scan to
+        length `2N` (`x -> [x, x[::-1]]`), `H = T_omega` is the filter evaluated on the `2N`
+        frequency grid, and `R` restricts back to the first `N` samples. The grid is in physical
+        Hz (`rfftfreq(2N, d=1/fsamp)`), so `T_omega` sees true frequencies and a time constant
+        is in seconds, not samples. Mirroring makes the scan boundary continuous so a causal `H` does
+        not wrap the scan's end onto its start (matching `apply_N_inv` and the simulator that bakes
+        `H` in).
 
-        The transpose is ``T^T = E^T F^-1 diag(H*) F R^T``: ``R^T`` zero-pads (``x -> [x, 0]``), the
-        filter is **conjugated** (``H*``; a frequency flip is *not* the transpose for a non-trivial
-        ``H``), and ``E^T`` folds the mirror back (``v -> v[:N] + v[N:][::-1]``). Implementing the two
-        directions as this exact adjoint pair keeps the mapmaking operator ``P^T T^T N^-1 T P``
-        symmetric, so the CG solve stays well-posed. At ``T_omega = 1`` both reduce to the identity.
+        The transpose is `T^T = E^T F^-1 diag(H*) F R^T`: `R^T` zero-pads (`x -> [x, 0]`), the
+        filter is **conjugated** (`H*`; a frequency flip is *not* the transpose for a non-trivial
+        `H`), and `E^T` folds the mirror back (`v -> v[:N] + v[N:][::-1]`). Implementing the two
+        directions as this exact adjoint pair keeps the mapmaking operator `P^T T^T N^-1 T P`
+        symmetric, so the CG solve stays well-posed. At `T_omega = 1` both reduce to the identity.
 
         Args:
             signal: One detector's clean signal TOD (ntod,), before noise.
@@ -84,7 +84,7 @@ class TransferFunction(ABC):
                 falling states for asymmetric TFs. Ignored for linear symmetric TFs.
 
         Returns:
-            The filtered TOD, same length and dtype as ``signal``. ``H(0) = 1`` preserves the DC
+            The filtered TOD, same length and dtype as `signal`. `H(0) = 1` preserves the DC
             level (and hence the gain calibration) up to the small mirrored-boundary effect.
         """
         n = signal.shape[-1]
@@ -106,10 +106,10 @@ class TransferFunction(ABC):
 
 
 class SinglePole(TransferFunction):
-    """First-order low-pass with a single thermal time constant: ``H(f) = 1/(1 + 2*pi*i*f*tau)``.
+    """First-order low-pass with a single thermal time constant: `H(f) = 1/(1 + 2*pi*i*f*tau)`.
 
     In the time domain this is convolution with a one-sided (causal) decaying exponential of
-    e-folding time ``tau``, giving the characteristic scan-direction lag and smearing of a bolometer.
+    e-folding time `tau`, giving the characteristic scan-direction lag and smearing of a bolometer.
     """
     def __init__(self, tau_sec: float):
         self.tau = float(tau_sec)
@@ -132,7 +132,7 @@ class SinglePole(TransferFunction):
                       tau_sec:float|None = None
                       ):
         """
-        Computes the TF response to a signal which has intensity A and gets switched off immediately before ``t[0]``.
+        Computes the TF response to a signal which has intensity A and gets switched off immediately before `t[0]`.
 
         Parameters can be specified to overwrite the fitted ones saved as members.
         """
@@ -141,9 +141,9 @@ class SinglePole(TransferFunction):
 
 
 class MultiPole(TransferFunction):
-    """Sum of single-pole responses (HFI "LFER" model): ``H = (sum_k a_k/(1+2*pi*i*f*tau_k))/sum a_k``.
+    """Sum of single-pole responses (HFI "LFER" model): `H = (sum_k a_k/(1+2*pi*i*f*tau_k))/sum a_k`.
 
-    The amplitudes ``a_k`` are forced to be normalised by their sum so ``H(0) = 1`` (unit DC gain), 
+    The amplitudes `a_k` are forced to be normalised by their sum so `H(0) = 1` (unit DC gain), 
     so that for N poles we have N taus and N-1 free amplitudes, setting amp(N) = 1.0 - sum(amps)
     the several-time-constant behaviour of the real HFI detectors while remaining a simple linear,
     calibration-preserving filter.
@@ -305,7 +305,7 @@ class AsymmetricTransferFunction(TransferFunction):
             epsilon: Hysteresis threshold relative to max(|s_dot|) to prevent rapid 
                 switching ("chattering") near peaks/troughs, for 'bin' masking method.
                 Factor giving the steepness of the sigmoid function for 'sigmoid' masking method,
-                as ``mask = sigmoid(epsilon*s_dot)``.
+                as `mask = sigmoid(epsilon*s_dot)`.
         """
         if not mask_method in ['bin', 'sigmoid']:
             raise ValueError("Unknown masking method specified.")
@@ -374,7 +374,7 @@ class AsymmetricTransferFunction(TransferFunction):
         prior_signal: NDArray[np.floating] | None = None,
         nthreads = 1
     ) -> NDArray[np.floating]:
-        """Applies asymmetric filtering to ``signal``. First filters then masks.
+        """Applies asymmetric filtering to `signal`. First filters then masks.
         """
         # Generate time-domain mask M (1 for rising, 0 for falling)
         ref_signal = prior_signal if prior_signal is not None else signal
@@ -395,7 +395,7 @@ class AsymmetricTransferFunction(TransferFunction):
         prior_signal: NDArray[np.floating] | None = None,
         nthreads = 1
     ) -> NDArray[np.floating]:
-        """Applies adjoint of asymmetric filtering to ``signal``. First masks then filters.
+        """Applies adjoint of asymmetric filtering to `signal`. First masks then filters.
         """
         # Generate time-domain mask M (1 for rising, 0 for falling)
         ref_signal = prior_signal if prior_signal is not None else signal
@@ -421,11 +421,11 @@ class AsymmetricTransferFunction(TransferFunction):
         adjoint = False,
         nthreads = 1
     ) -> NDArray[np.floating]:
-        """Applies asymmetric filtering to ``signal``.
+        """Applies asymmetric filtering to `signal`.
 
-        If ``prior_signal`` is provided (e.g. during CG solving), it is used to determine 
-        the rising/falling state mask. If ``prior_signal`` is None (e.g. forward simulations),
-        the mask is derived directly from ``signal``. ``prior_signal`` is assumed to be already
+        If `prior_signal` is provided (e.g. during CG solving), it is used to determine 
+        the rising/falling state mask. If `prior_signal` is None (e.g. forward simulations),
+        the mask is derived directly from `signal`. `prior_signal` is assumed to be already
         correctly smoothed to the telescope FWHM.
 
         In the adjoint operator, masking is applied before.
@@ -446,10 +446,10 @@ class AsymmetricTransferFunction(TransferFunction):
                         )
 
 def _tau_sec(spec: Bunch | dict) -> float | None:
-    """Read a time constant from a param block, accepting ``tau_sec`` or ``tau_ms`` (None if absent).
+    """Read a time constant from a param block, accepting `tau_sec` or `tau_ms` (None if absent).
 
-    Uses ``bget`` (subscript) rather than attribute access so it works on both a ``Bunch`` and a
-    plain ``dict``, since the ``poles`` list entries arrive as dicts (the loader does not bunch-ify
+    Uses `bget` (subscript) rather than attribute access so it works on both a `Bunch` and a
+    plain `dict`, since the `poles` list entries arrive as dicts (the loader does not bunch-ify
     list elements).
     """
     if bget(spec, "tau_sec", None) is not None:
@@ -460,13 +460,13 @@ def _tau_sec(spec: Bunch | dict) -> float | None:
 
 
 def _build_from_node(node: Bunch) -> TransferFunction | None:
-    """Build a transfer function from a spec node holding either ``poles`` or a single ``tau_*``.
+    """Build a transfer function from a spec node holding either `poles` or a single `tau_*`.
 
-    A ``poles`` list (each entry an ``{amp, tau_ms|tau_sec}`` block) gives a ``MultiPole``; a single
-    ``tau_ms``/``tau_sec`` gives a ``SinglePole``. A missing or zero time constant means identity, for
-    which we return ``None`` (no filtering) so the caller can skip the FFT entirely.
+    A `poles` list (each entry an `{amp, tau_ms|tau_sec}` block) gives a `MultiPole`; a single
+    `tau_ms`/`tau_sec` gives a `SinglePole`. A missing or zero time constant means identity, for
+    which we return `None` (no filtering) so the caller can skip the FFT entirely.
 
-    For an asymmetric TF, both ``up`` and ``down`` correctly defined. the ``mask_method`` and ``epsilon``
+    For an asymmetric TF, both `up` and `down` correctly defined. the `mask_method` and `epsilon`
     parameters will default to 'bin' and 0.05 respectively, if not specified.
     """
     enabled = bget(node, "enabled", True)
@@ -506,10 +506,10 @@ def _build_from_node(node: Bunch) -> TransferFunction | None:
 def make_detector_transfer(det_spec: Bunch, global_default: Bunch | None) -> TransferFunction | None:
     """Resolve one detector's bolometer transfer function from the parameter file.
 
-    Resolution order (first that applies wins): a per-detector ``tau_ms``/``tau_sec`` shorthand, a
-    per-detector ``transfer_function`` block (single ``tau_*`` or a ``poles`` list), then the run-wide
-    ``simulation.transfer_function`` default. Any level may set ``enabled: false`` to force identity.
-    Returns ``None`` (no filtering) when nothing is configured or the response is identity.
+    Resolution order (first that applies wins): a per-detector `tau_ms`/`tau_sec` shorthand, a
+    per-detector `transfer_function` block (single `tau_*` or a `poles` list), then the run-wide
+    `simulation.transfer_function` default. Any level may set `enabled: false` to force identity.
+    Returns `None` (no filtering) when nothing is configured or the response is identity.
     """
     if _tau_sec(det_spec) is not None:
         node = det_spec

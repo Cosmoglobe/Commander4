@@ -133,7 +133,7 @@ class Noise(TODStep):
         """Draw the correlated noise of the focused detector-scan, and its noise parameters.
 
         Records the new noise parameters and the CG diagnostics of the draw, and returns the
-        realization ``n_corr``, in detector units. Every random draw comes from ``rng``.
+        realization `n_corr`, in detector units. Every random draw comes from `rng`.
         """
         cfg, sigma0_cfg = self.cfg, self.sigma0_cfg
         res = sample_correlated_noise(

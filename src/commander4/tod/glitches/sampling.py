@@ -161,7 +161,7 @@ class Glitches(TODStep):
 
         Let T be the (ntod, nevent) matrix whose columns are the faint events' unit-amplitude
         pulses, and r the data with everything except those pulses removed:
-        ``view.get_tod(keep=("faint_glitches",))``. With white noise N at the current sigma0, the
+        `view.get_tod(keep=("faint_glitches",))`. With white noise N at the current sigma0, the
         amplitudes have a Gaussian posterior with mean (T^T N^-1 T)^-1 T^T N^-1 r and covariance
         (T^T N^-1 T)^-1; a Gibbs step draws from it.
         Cut samples are left out. [C3: `comm_tod_cray::fit_amps`; C3 prototype:
@@ -180,7 +180,7 @@ class Glitches(TODStep):
         events.
 
         For each type, the residual around every event, with the faint pulses left in
-        (``view.get_tod(keep=("faint_glitches",))``), is cut out and stacked over events; the sum
+        (`view.get_tod(keep=("faint_glitches",))`), is cut out and stacked over events; the sum
         of exponentials is then refitted to the stack. One detector's scans are spread over the
         band's ranks, so the stacks are combined over `band_comm`.
         [C3 prototype: `templates.stacking`, `templates.glitch_estimation`.]
@@ -196,7 +196,7 @@ class Glitches(TODStep):
 def _detect_bright_glitches(view: TODView) -> GlitchEvents:
     """Find the bright glitches of the focused detector-scan and fit each one.
 
-    The search runs on the residual ``view.get_tod(keep=("bright_glitches",))``. Up to the sign of
+    The search runs on the residual `view.get_tod(keep=("bright_glitches",))`. Up to the sign of
     each sample, that is the raw TOD minus the two parity baselines and the modulated, gain-scaled
     sky. A sample above 30 sigma starts a candidate, which lasts until the rms over 10 samples
     falls below 2 sigma. Each candidate gets a joint fit of its own pulse and a baseline step (see
@@ -219,7 +219,7 @@ def _detect_faint_glitches(view: TODView, events: GlitchEvents,
                            template_taus: NDArray[np.floating]) -> GlitchEvents:
     """Find the faint glitches of the focused detector-scan and give each a type.
 
-    A matched filter correlates the residual ``view.get_tod()``, which has the bright events
+    A matched filter correlates the residual `view.get_tod()`, which has the bright events
     removed already, with the template shape. Peaks with a signal-to-noise above 30
     that lie at least 0.05 s apart become events. Each event then gets one fitted amplitude per
     type, and keeps the type with the lowest chi^2. [C3: `comm_tod_cray::detect_events`,

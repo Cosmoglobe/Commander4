@@ -1,10 +1,10 @@
-"""HDF5 output in the ``litebird_sim`` and Planck reader formats.
+"""HDF5 output in the `litebird_sim` and Planck reader formats.
 
 Each scan is written to its own file with the pointing/TOD layout consumed by the Commander4
-LiteBIRD and Planck readers; a per-band ``filelist.txt`` maps scan ids to file paths. Pointing is
+LiteBIRD and Planck readers; a per-band `filelist.txt` maps scan ids to file paths. Pointing is
 Huffman-compressed with a *single per-scan tree* shared across the band's detectors (pix, psi and
-flag all decode with the file's ``hufftree``/``huffsymb``). Each detector also carries Planck-style
-``scalars``: gain, sigma0, fknee and alpha.
+flag all decode with the file's `hufftree`/`huffsymb`). Each detector also carries Planck-style
+`scalars`: gain, sigma0, fknee and alpha.
 """
 import logging
 import os
@@ -27,22 +27,22 @@ def write_scan_file(path: str, pid: int, data_nside: int, fsamp: float, npsi: in
                     vsun: NDArray, det_names: list[str], det_pix: dict[str, NDArray],
                     det_psi: dict[str, NDArray], det_tod: dict[str, NDArray],
                     det_scalars: dict[str, NDArray], compress: bool = True) -> None:
-    """Write one scan to ``path`` in the litebird per-detector format.
+    """Write one scan to `path` in the litebird per-detector format.
 
     Args:
         pid: Scan id (the HDF5 group name is its 6-digit form).
         data_nside: nside at which pixel indices are stored (reader remaps to eval_nside).
-        npsi: Number of psi digitization bins (only used when ``compress`` is True).
-        vsun: Orbital velocity (3,) at the scan midpoint [m/s, Galactic], stored as ``common/vsun``.
+        npsi: Number of psi digitization bins (only used when `compress` is True).
+        vsun: Orbital velocity (3,) at the scan midpoint [m/s, Galactic], stored as `common/vsun`.
         det_pix/det_psi/det_tod: Per-detector pixel (int, data_nside), psi (rad), and TOD arrays.
-        det_scalars: Per-detector ``[gain, sigma0, fknee, alpha]`` arrays, which the reader uses as
+        det_scalars: Per-detector `[gain, sigma0, fknee, alpha]` arrays, which the reader uses as
             the chain's starting gain and noise parameters. The gain is in TOD units per sky unit,
             and sigma0 in sky units, as in C3's files: the reader multiplies it by the gain.
-        compress: If True (default), ``pix`` and ``psi`` are Huffman-compressed (opaque payloads the
-            reader detects by type). If False they are stored as plain ``int32``/``float32`` arrays,
-            which the reader reads directly (``PixelPointing`` auto-detects). NOTE:
-            ``flag`` is always Huffman-compressed because that reader unconditionally decodes it; the
-            per-scan ``hufftree``/``huffsymb`` therefore always exist (built from the flag stream).
+        compress: If True (default), `pix` and `psi` are Huffman-compressed (opaque payloads the
+            reader detects by type). If False they are stored as plain `int32`/`float32` arrays,
+            which the reader reads directly (`PixelPointing` auto-detects). NOTE:
+            `flag` is always Huffman-compressed because that reader unconditionally decodes it; the
+            per-scan `hufftree`/`huffsymb` therefore always exist (built from the flag stream).
     """
     # The flag stream (all zeros -> first differences all zero) is always Huffman-encoded; its
     # symbol set (just 0) is what the per-scan tree must cover at minimum.
@@ -91,7 +91,7 @@ def write_scan_file(path: str, pid: int, data_nside: int, fsamp: float, npsi: in
 
 
 def write_filelist(path: str, entries: list[tuple[int, str]]) -> None:
-    """Write a band ``filelist.txt``: a count header then one ``pid "abs_path" 1 0.0 0.0`` per scan.
+    """Write a band `filelist.txt`: a count header then one `pid "abs_path" 1 0.0 0.0` per scan.
 
     Matches the parsing in the litebird/planck readers (first line skipped; 5 whitespace tokens per
     line; the path is quoted and the surrounding quotes are stripped on read).

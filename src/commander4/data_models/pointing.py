@@ -19,7 +19,7 @@ def remap_pix_nside(pix: NDArray[np.integer], nside_from: int, nside_to: int,
     """Convert RING HEALPix pixel indices from one nside to another.
 
     Args:
-        pix: RING pixel indices at ``nside_from``.
+        pix: RING pixel indices at `nside_from`.
         nside_from: The nside the indices are given at.
         nside_to: The nside to convert them to.
         nthreads: Threads to use; defaults to the OMP_NUM_THREADS environment variable.

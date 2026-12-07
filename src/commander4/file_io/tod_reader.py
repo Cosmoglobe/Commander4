@@ -1,13 +1,13 @@
 """Read one band's TOD: choose this rank's scans, run the experiment's reader, finish the band.
 
-Every experiment reader is `TODReader` (``file_io/experiments/base_reader.py``) or a subclass of it,
-in the module of ``file_io/experiments/`` named after the ``experiment_id`` it is registered under
+Every experiment reader is `TODReader` (`file_io/experiments/base_reader.py`) or a subclass of it,
+in the module of `file_io/experiments/` named after the `experiment_id` it is registered under
 below. `TODReader` reads the standard Commander scan-file format. A subclass passes its experiment's
-fixed values to ``TODReader.__init__``, and overrides one of the reader's steps only if its files
+fixed values to `TODReader.__init__`, and overrides one of the reader's steps only if its files
 need logic that the base class lacks. They all return the same `DetectorGroupTOD`, so nothing
 downstream needs to know which one ran.
 
-Add a new experiment by writing such a subclass, registering it in ``experiment_tod_readers``, and
+Add a new experiment by writing such a subclass, registering it in `experiment_tod_readers`, and
 adding its key to `EXPERIMENT_IDS` in the registry.
 """
 from collections.abc import Sequence
@@ -49,7 +49,7 @@ experiment_tod_readers = {
 
 
 def split_by_sky_position(vectors: NDArray, weights: NDArray, nparts: int) -> NDArray:
-    """Assign each scan to one of ``nparts`` ranks: equal total weight per rank, with each rank's
+    """Assign each scan to one of `nparts` ranks: equal total weight per rank, with each rank's
     scans close together on the sky, so that they overlap and the rank's maps hold few pixels.
 
     Recursive bisection: sort the scans along the direction in which their pointing-plane normals
@@ -70,7 +70,7 @@ def split_by_sky_position(vectors: NDArray, weights: NDArray, nparts: int) -> ND
     rank = np.zeros(len(weights), dtype=np.int64)
 
     def split(indices: NDArray, first_rank: int, nranks: int) -> None:
-        """Give the scans ``indices`` to the ``nranks`` ranks from ``first_rank`` on."""
+        """Give the scans `indices` to the `nranks` ranks from `first_rank` on."""
         if nranks == 1 or len(indices) < 2:
             rank[indices] = first_rank
             return
@@ -92,8 +92,8 @@ def split_by_sky_position(vectors: NDArray, weights: NDArray, nparts: int) -> ND
 def select_scans(my_band: Bunch) -> list[list[str]]:
     """The filelist rows of the scans one band reads, sorted by scan ID.
 
-    Keeps the scans with IDs from ``scan_id_start`` (included) to ``scan_id_stop`` (excluded), and
-    drops the scans listed in ``bad_PIDs_path`` and those whose filelist row gives ntod 0, which
+    Keeps the scans with IDs from `scan_id_start` (included) to `scan_id_stop` (excluded), and
+    drops the scans listed in `bad_PIDs_path` and those whose filelist row gives ntod 0, which
     means the file holds no data for them. Scan IDs increase with time, but the rows of a filelist
     need not (the LFI and HFI filelists are not), so the scans are selected and ordered by scan ID.
 
@@ -130,7 +130,7 @@ def select_scans(my_band: Bunch) -> list[list[str]]:
 def tod_band_weights(params: Bunch, tod_bands: Sequence[TODBandConfig]) -> list[float]:
     """The weights by which the TOD ranks are split between the bands (see `split_tod_ranks`).
 
-    A band's weight is its ``band_weight`` if the parameter file sets one. Otherwise ("auto") it is
+    A band's weight is its `band_weight` if the parameter file sets one. Otherwise ("auto") it is
     the band's number of detector-samples: the sum of ntod (the filelist's 6th column) over the
     scans it reads (see `select_scans`), times its number of detectors. If any of these scans, in
     any band, has no ntod, every band counts its scans instead (number of scans times detectors),
@@ -163,7 +163,7 @@ def read_tods_from_file(band_comm: MPI.Comm, params: Bunch, experiment_name: str
     only what every selected scan has: if a scan lacks ntod, every scan gets weight 1, and if one
     lacks a normal, every scan gets the same one. Without both, the scans are split into equal
     blocks in time. Each rank then reads its share with the band's reader. If the band sets
-    ``replace_tod_with_sim``, the TOD is then replaced by a simulation.
+    `replace_tod_with_sim`, the TOD is then replaced by a simulation.
 
     Args:
         band_comm: The band's MPI communicator; each rank reads a disjoint set of scans.

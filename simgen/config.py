@@ -7,14 +7,14 @@ from commander4.parameters.parse import load_params as load_commander_params, st
 
 
 def bget(bunch, key: str, default=None):
-    """``dict.get`` for a ``Bunch``, a dictionary, or ``None``."""
+    """`dict.get` for a `Bunch`, a dictionary, or `None`."""
     if bunch is None:
         return default
     return bunch[key] if key in bunch else default
 
 
 def load_params(parameter_file: str) -> tuple[Bunch, dict]:
-    """Load simgen parameters with Commander4's normal YAML and ``? !include`` handling.
+    """Load simgen parameters with Commander4's normal YAML and `? !include` handling.
 
     simgen has its own format, so its file is not checked against Commander4's registry.
     """

@@ -27,29 +27,29 @@ logger = logging.getLogger(__name__)
 class TODView:
     """Materialize one detector at a time and build derived TOD views on demand.
 
-    The view keeps only the currently focused detector decoded in memory. Calling ``focus()``
+    The view keeps only the currently focused detector decoded in memory. Calling `focus()`
     always discards the previous detector's cached arrays, which matches the one-detector-at-a-time
     TOD-processing architecture.
 
     The TODs a view gives:
-      * ``raw_tod``: the data as stored, in detector units.
-      * ``get_tod(keep=...)``: the data minus every model the chain has sampled (HFI baselines,
+      * `raw_tod`: the data as stored, in detector units.
+      * `get_tod(keep=...)`: the data minus every model the chain has sampled (HFI baselines,
         jumps, glitches, the gain-scaled sky, orbital dipole and far sidelobes, ...). This is the
-        TOD to use. A sampling step names its own model in ``keep`` to get its residual, so a new
+        TOD to use. A sampling step names its own model in `keep` to get its residual, so a new
         model reaches every step without changes there.
-      * ``get_sky_tod()``, ``get_orbital_dipole_tod()`` and ``get_far_sidelobe_tod()``: the three
+      * `get_sky_tod()`, `get_orbital_dipole_tod()` and `get_far_sidelobe_tod()`: the three
         signal models, in uK_RJ.
 
-    Downsampling. The view carries a single ``downsample_factor``, fixed at construction: a step
-    that wants a coarser rate builds its own view at that rate. ``raw_tod``, the corrected TOD
-    behind ``get_tod`` and the *internal* full-rate pointing stay at full resolution, because model
+    Downsampling. The view carries a single `downsample_factor`, fixed at construction: a step
+    that wants a coarser rate builds its own view at that rate. `raw_tod`, the corrected TOD
+    behind `get_tod` and the *internal* full-rate pointing stay at full resolution, because model
     TODs must be integrated over each block rather than sampled at its center. Every quantity
     exposed downstream is at the active resolution:
-    ``pix`` / ``psi`` take block centers, the model and data getters (``get_tod``, ``get_sky_tod``,
-    ``get_orbital_dipole_tod``, ``get_far_sidelobe_tod``) are block-averaged over
-    the block's good samples, and ``get_mask`` keeps a block when more than ``mask_threshold`` of
+    `pix` / `psi` take block centers, the model and data getters (`get_tod`, `get_sky_tod`,
+    `get_orbital_dipole_tod`, `get_far_sidelobe_tod`) are block-averaged over
+    the block's good samples, and `get_mask` keeps a block when more than `mask_threshold` of
     its samples pass.
-    ``downsample_factor == 1`` (the default) is a no-op, so callers that never downsample see the
+    `downsample_factor == 1` (the default) is a no-op, so callers that never downsample see the
     full-rate arrays unchanged.
     """
 
@@ -72,17 +72,17 @@ class TODView:
             experiment_data: Static TOD container for the current band.
             tod_samples: The current chain state: the samples applied to the TOD (gain, noise,
                 jumps, ...).
-            compsep_output: The band's sky model at this rank's local pixels (``PixelDomain``).
+            compsep_output: The band's sky model at this rank's local pixels (`PixelDomain`).
                 Needed by every TOD that has the sky removed.
             downsample_factor: Block-averaging factor applied to every derived TOD/mask the view
                 returns (1 = full resolution). Each operation that needs a coarser rate (e.g. gain
                 calibration) constructs its own view at the desired factor.
-            proc_mask_type: Processing mask this view works under, in ``get_mask``'s vocabulary.
+            proc_mask_type: Processing mask this view works under, in `get_mask`'s vocabulary.
                 Block-averaging averages over it, so a caller that cuts on the same mask gets the
-                block average and the surviving-block count over the same samples. ``get_mask``
+                block average and the surviving-block count over the same samples. `get_mask`
                 callers still name their own mask.
             mask_threshold: Fraction of a block's samples that must pass the mask for the block to
-                survive downsampling. Unused at ``downsample_factor == 1``.
+                survive downsampling. Unused at `downsample_factor == 1`.
         """
         self.experiment_data = experiment_data
         self.tod_samples = tod_samples
@@ -117,11 +117,11 @@ class TODView:
 
         Args:
             iscan: Scan index, local to this rank.
-            det: The detector to focus on, an element of ``scans[iscan].detectors`` (which holds
+            det: The detector to focus on, an element of `scans[iscan].detectors` (which holds
                 only the detectors actually present in that scan). Its full-band index
-                ``det.det_idx_fullband`` is the column used to address every per-detector sample
+                `det.det_idx_fullband` is the column used to address every per-detector sample
                 array, so detectors absent from a scan are simply skipped rather than misaligning
-                the dense ``(nscans, ndet)`` arrays.
+                the dense `(nscans, ndet)` arrays.
         """
         self._det = det
         self._iscan = iscan
@@ -133,16 +133,16 @@ class TODView:
         """Focus on each present detector-scan in turn, yielding this re-focused view.
 
         Canonical detector-scan loop for TOD processing. It folds away the per-detector boilerplate
-        (``focus`` + the ``accept`` check) and, importantly, never exposes a per-scan detector
-        position that could be mistaken for a dense-array column: address the ``(nscans, ndet)``
-        sample arrays through ``view.idet`` (the full-band column) and ``view.iscan`` only.
+        (`focus` + the `accept` check) and, importantly, never exposes a per-scan detector
+        position that could be mistaken for a dense-array column: address the `(nscans, ndet)`
+        sample arrays through `view.idet` (the full-band column) and `view.iscan` only.
 
         The same view instance is re-focused and yielded on every iteration (matching the
         one-detector-at-a-time design), so callers must consume each view within the loop body and
         not retain it across iterations.
 
         Args:
-            accepted_only: If True, skip detector-scans whose ``accept`` flag is False (bad data);
+            accepted_only: If True, skip detector-scans whose `accept` flag is False (bad data);
                 if False (default), every present detector-scan is yielded (e.g. white-noise/jump
                 passes).
 
@@ -166,7 +166,7 @@ class TODView:
 
     @property
     def idet(self) -> int:
-        """Full-band detector index (``det_idx_fullband``): the column in per-detector arrays."""
+        """Full-band detector index (`det_idx_fullband`): the column in per-detector arrays."""
         self._require_focus()
         return self._idet
 
@@ -198,7 +198,7 @@ class TODView:
     @property
     def accept(self) -> bool:
         """Whether the focused detector-scan is accepted, i.e. present *and* not flagged as bad
-        data. ``accept`` (data quality) is distinct from ``present`` (data exists at all)."""
+        data. `accept` (data quality) is distinct from `present` (data exists at all)."""
         self._require_focus()
         return bool(self.tod_samples.selection.accept[self._iscan, self._idet])
 
@@ -214,10 +214,10 @@ class TODView:
     def _block_indices(self) -> NDArray[np.integer]:
         """Block-center sample indices mapping the active resolution back to the full rate.
 
-        For ``factor == 1`` this is ``arange(ntod)``; otherwise the full-rate stream is cut into
-        contiguous blocks of ``factor`` samples and only the leading complete blocks are kept (the
+        For `factor == 1` this is `arange(ntod)`; otherwise the full-rate stream is cut into
+        contiguous blocks of `factor` samples and only the leading complete blocks are kept (the
         trailing partial block, if any, is dropped), matching the data block-averaging. Cached per
-        detector (reset by ``_clear_cache``).
+        detector (reset by `_clear_cache`).
         """
         if self._ds_indices is None:
             factor, ntod = self._downsample_factor, self.detector.ntod
@@ -247,7 +247,7 @@ class TODView:
         """Block-average a full-rate array over its good samples (identity when factor == 1).
 
         Averaging over the good samples alone, rather than over the whole block, is what makes the
-        fractional keep threshold in ``_downsample_keep`` safe: a surviving block may still contain
+        fractional keep threshold in `_downsample_keep` safe: a surviving block may still contain
         flagged samples, and including those would move its mean by many sigma. Model TODs go
         through here too, so model and data are averaged over the same samples -- Planck sweeps
         more than a degree during a 0.2 s block, so averaging them over different subsets would not
@@ -266,7 +266,7 @@ class TODView:
     def _downsample_keep(self, mask: NDArray[np.bool_]) -> NDArray[np.bool_]:
         """Reduce a full-rate boolean mask onto the active resolution by its kept fraction.
 
-        A block survives when more than ``mask_threshold`` of its samples pass. [C3:
+        A block survives when more than `mask_threshold` of its samples pass. [C3:
         `comm_tod_mod.f90::downsample_tod`, whose `threshold` argument defaults to the same 0.5.]
         Requiring *every* sample instead is far too strict for HFI, where cosmic-ray glitches leave
         short flagged stretches all over the TOD: at 857 GHz that rejects 78% of the one-second
@@ -298,7 +298,7 @@ class TODView:
     def _fullres_pix_local(self) -> NDArray[np.integer]:
         """Full-rate pointing as local pixel indices, i.e. indices into this rank's map buffers.
 
-        Converted once per detector (``PixelDomain.to_local``) and shared by every map that the
+        Converted once per detector (`PixelDomain.to_local`) and shared by every map that the
         detector-scan touches.
         """
         if self._pix_local is None:
@@ -321,9 +321,9 @@ class TODView:
 
     @property
     def pix_local(self) -> NDArray[np.integer]:
-        """``pix`` as local pixel indices, for indexing this rank's map buffers (``PixelDomain``).
+        """`pix` as local pixel indices, for indexing this rank's map buffers (`PixelDomain`).
 
-        Use this, not ``pix``, wherever a map is accumulated or read; ``pix`` stays the global
+        Use this, not `pix`, wherever a map is accumulated or read; `pix` stays the global
         HEALPix index for everything that needs a sky position (masks, dipole, sidelobes).
         """
         if self._downsample_factor == 1:
@@ -347,11 +347,11 @@ class TODView:
     def _project_processing_mask(self, mask_type: str = "") -> NDArray[np.bool_] | None:
         """Project a processing-mask HEALPix map onto the focused detector's pointing.
 
-        The named ``mask_type`` is used when the band defines one under ``processing_masks:``;
-        otherwise the band's default ``processing_mask:`` is used; if neither exists, returns
-        ``None`` (no processing cut). A named type the band does not define falls back to the
+        The named `mask_type` is used when the band defines one under `processing_masks:`;
+        otherwise the band's default `processing_mask:` is used; if neither exists, returns
+        `None` (no processing cut). A named type the band does not define falls back to the
         default *silently*, so single-mask bands need no per-operation entries (mistyped
-        ``processing_masks:`` keys are caught at config load, not per sample). The map is looked up
+        `processing_masks:` keys are caught at config load, not per sample). The map is looked up
         at its native nside, converting the pointing from the detector's evaluation nside when the
         two differ.
         """
@@ -390,13 +390,13 @@ class TODView:
         """Return a boolean keep-mask for the focused TOD at the active resolution.
 
         Combines the bad-data flag cut and a sky processing mask; either can be switched off. When
-        the view is downsampled, the full-rate cut is reduced by ``_downsample_keep``.
+        the view is downsampled, the full-rate cut is reduced by `_downsample_keep`.
 
         Args:
             good_data_mask: Whether to exclude samples flagged as bad by the bit-flag cut.
             proc_mask: Whether to apply a sky processing mask.
-            proc_mask_type: Which processing mask to apply: a key under ``processing_masks:`` in
-                the band's parameter section, or "" to use the default ``processing_mask:`` entry.
+            proc_mask_type: Which processing mask to apply: a key under `processing_masks:` in
+                the band's parameter section, or "" to use the default `processing_mask:` entry.
         """
         return self._downsample_keep(self._fullres_mask(good_data_mask, proc_mask, proc_mask_type))
 
@@ -464,7 +464,7 @@ class TODView:
     def get_orbital_dipole_tod(self) -> NDArray[np.floating]:
         """Evaluate the orbital dipole for the focused detector at the active resolution.
 
-        Like ``get_sky_tod``, the dipole is built at full rate and block-averaged.
+        Like `get_sky_tod`, the dipole is built at full rate and block-averaged.
         """
         if self._orbital_dipole is None:
             full = get_s_orb_tod(self.detector, self.experiment_data, self._fullres_pix)
@@ -500,7 +500,7 @@ class TODView:
     def get_far_sidelobe_tod(self) -> NDArray[np.floating]:
         """The far-sidelobe pickup of the focused detector, in uK_RJ, at the active resolution.
 
-        Like ``get_sky_tod``, it is built at full rate and block-averaged. It is zero when no
+        Like `get_sky_tod`, it is built at full rate and block-averaged. It is zero when no
         far-sidelobe model is built (`FarSidelobes.build`), i.e. when the step is off or before its
         `from_iter`.
         """

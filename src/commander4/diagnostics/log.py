@@ -136,7 +136,7 @@ def init_loggers(logger_params, log_file_path: str | None = None,
             (see file_io.paths.log_file_path, which names it from the run ID and places it inside
             the run's logs directory), because the directory has to exist before the file handler
             here opens it.
-        world_rank: MPI world rank included in every record. ``None`` is used by non-MPI callers.
+        world_rank: MPI world rank included in every record. `None` is used by non-MPI callers.
     """
 
     # A logger at level "off" is left out, as if it were not configured.
@@ -244,15 +244,15 @@ def report_fatal(error: BaseException, logger: logging.Logger, world_rank: int,
     A Python exception normally reaches this function on only the failing rank. Some shared errors
     can reach many ranks at almost the same time, however, and printing every traceback would flood
     both the terminal and the shared log. Ranks therefore compete to create one run-specific file.
-    The operating system guarantees that ``O_EXCL`` lets only one rank create it. That owner writes
+    The operating system guarantees that `O_EXCL` lets only one rank create it. That owner writes
     the traceback and the only CRITICAL record; other ranks wait briefly and stay silent.
 
-    ``stderr`` is the process's diagnostic text stream and is where the console logging handler
+    `stderr` is the process's diagnostic text stream and is where the console logging handler
     writes. If logging or the output directory is unavailable, stderr is the last-resort location
     because Slurm normally captures it even when Commander4 cannot open its own files.
 
     Returns:
-        The traceback path when one was written, otherwise ``None``.
+        The traceback path when one was written, otherwise `None`.
     """
     error_name = type(error).__name__
     error_text = str(error)

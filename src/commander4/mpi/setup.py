@@ -282,7 +282,7 @@ def split_tod_ranks(weights: list[float], ntask_tod: int) -> list[int]:
 
     Every band gets one rank, and each further rank goes to the band that has the most weight per
     rank at that point. This gives the smallest possible largest weight per rank.
-    Whole-number weights that sum to ``ntask_tod`` give exactly those numbers.
+    Whole-number weights that sum to `ntask_tod` give exactly those numbers.
     """
     counts = [1]*len(weights)
     for _ in range(ntask_tod - len(weights)):

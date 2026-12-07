@@ -1,7 +1,7 @@
 """TOD reader that spawns many synthetic detectors from one simulated pointing.
 
-``experiment_id: litebird_sim_spawndetectors``. Reads a single detector's pointing from a
-``litebird_sim`` file and reuses it for every detector in the band, so a scaling test can be run
+`experiment_id: litebird_sim_spawndetectors`. Reads a single detector's pointing from a
+`litebird_sim` file and reuses it for every detector in the band, so a scaling test can be run
 with an arbitrary detector count without simulating each one's pointing.
 """
 import h5py
@@ -27,7 +27,7 @@ class SpawnDetectorsReader(TODReader):
     """Spawn every band detector from the pointing of `SOURCE_DETECTOR`, for MPI scaling tests.
 
     Each spawned detector gets the shared pointing rotated by its own psi offset, and a zero TOD for
-    the in-place simulation (``replace_tod_with_sim: true``) to fill. Every detector is therefore
+    the in-place simulation (`replace_tod_with_sim: true`) to fill. Every detector is therefore
     present in every scan. The files' pointing must be stored uncompressed.
     """
     def read_scan_header(self, f: h5py.File, scan_id: int) -> Bunch | None:

@@ -84,7 +84,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
     """Run one TOD iteration for one band and chain, updating `tod_samples` in place.
 
     The function states the scientific order directly. Each step decides from its own settings
-    (``step.cfg``) whether it runs in this iteration. Correlated noise, sigma0, diagnostics, and
+    (`step.cfg`) whether it runs in this iteration. Correlated noise, sigma0, diagnostics, and
     data-selection vetoes run inside the mapmaking scan loop (`tod2map`) because they operate on
     one focused detector-scan and must occur at exact positions relative to map accumulation. For
     HFI, sigma0 is also estimated once right after demodulation.

@@ -1,20 +1,20 @@
 """Decoding of the Huffman-compressed TOD, pointing and flag arrays in the experiment scan files.
 
-The format is Commander3's (``commander_tod.py``). Each compressed array (``flag``, ``pix``,
-``psi``, ``ztod``) is one opaque HDF5 scalar, which h5py reads as numpy.void:
+The format is Commander3's (`commander_tod.py`). Each compressed array (`flag`, `pix`,
+`psi`, `ztod`) is one opaque HDF5 scalar, which h5py reads as numpy.void:
 
   * The array is stored as its first differences: the first sample, then each sample minus the one
     before, taken in the array's own integer dtype.
-  * Psi is first digitized into ``npsi`` bins over [0, 2*pi), numbered from 1.
+  * Psi is first digitized into `npsi` bins over [0, 2*pi), numbered from 1.
   * The differences are Huffman-coded with a tree shared by all detectors of a scan:
-    ``<pid>/common/hufftree`` and ``huffsymb`` for flag, pix and psi, and ``hufftree2`` and
-    ``huffsymb2`` for the TOD. Nodes 1..n are the n symbols, n+1..2n-1 the internal nodes, and the
+    `<pid>/common/hufftree` and `huffsymb` for flag, pix and psi, and `hufftree2` and
+    `huffsymb2` for the TOD. Nodes 1..n are the n symbols, n+1..2n-1 the internal nodes, and the
     tree array is [root, left children, right children] of the internal nodes.
   * The first byte of the bit stream is the number of padding bits after the last code word: 1..8
     from Commander3's writer, 0..7 from the SO writer.
 
 `HuffmanCompressedArray` holds one stored array and decodes it; the bit decoding itself is the C++
-``huffman_decode``. `huffman_encoding.py` writes this format.
+`huffman_decode`. `huffman_encoding.py` writes this format.
 """
 import numpy as np
 from numpy.typing import NDArray
@@ -27,8 +27,8 @@ class HuffmanCompressedArray:
     """One compressed 1-D array, decoded on demand.
 
     The stored values are differences between neighboring samples, and, Huffman encoded.
-    If ``nbins`` is given, the original array was digitized before that, such that bin i covers
-    ``[vmin + (i-1)*width, vmin + i*width)`` with ``width = (vmax - vmin)/nbins``, and `decode`
+    If `nbins` is given, the original array was digitized before that, such that bin i covers
+    `[vmin + (i-1)*width, vmin + i*width)` with `width = (vmax - vmin)/nbins`, and `decode`
     returns the bin centers.
 
     Args:

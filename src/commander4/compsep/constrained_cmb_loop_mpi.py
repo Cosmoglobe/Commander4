@@ -1,6 +1,6 @@
 """Constrained CMB realizations from multi-band maps, MPI version (one band per rank).
 
-Same solve as ``constrained_cmb_loop``, but each rank holds a single band's map and inverse noise
+Same solve as `constrained_cmb_loop`, but each rank holds a single band's map and inverse noise
 variance and the band sum in the CG operator becomes an allreduce. Not yet wired into the Gibbs
 loop.
 """

@@ -84,13 +84,13 @@ class Jumps(TODStep):
         """Detect jump discontinuities from the flag stream and store additive post-jump offsets.
 
         A jump is identified by a contiguous region with a non-zero
-        ``flag & experiments.[experiment_name].jump_bitmask``. For each region, the offset is
-        estimated from the last ``window`` valid samples before the jump and the first ``window``
+        `flag & experiments.[experiment_name].jump_bitmask`. For each region, the offset is
+        estimated from the last `window` valid samples before the jump and the first `window`
         valid samples after it, where validity is defined by the "jump" processing mask. The means
-        are taken of the residual ``get_tod(keep=("jumps",))``, which has every model but the
+        are taken of the residual `get_tod(keep=("jumps",))`, which has every model but the
         jumps removed, including the gain-scaled sky and orbital dipole, so a change of the sky
         across the jump is not taken as part of it. The offset is then added to all later samples
-        whenever a TOD is requested through ``TODView``.
+        whenever a TOD is requested through `TODView`.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
         jump_bitmask = self.jump_bitmask
@@ -154,7 +154,7 @@ def _detect_jumps(tod: NDArray[np.floating], flag: NDArray[np.integer],
     Args:
         tod: TOD in detector units to measure the offsets on, normally the residual.
         flag: Per-sample flag stream. Contiguous regions with a non-zero
-            ``flag & jump_bitmask`` mark jumps.
+            `flag & jump_bitmask` mark jumps.
         valid_mask: Boolean mask defining which samples are allowed in the pre/post windows.
         n_window: Number of valid samples to average on each side of a jump.
         jump_bitmask: Integer bitmask used to tag jumps in the flag stream.

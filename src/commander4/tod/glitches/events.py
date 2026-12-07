@@ -129,7 +129,7 @@ class GlitchEvents:
 
         A cosmic ray heats the bolometer like sky signal does, so its pulse is modulated like the
         sky and, after demodulation, has the sign of the sky. A bright event uses its own shape
-        ``a1 (exp(-t/tau1) - exp(-t/tau0)) + a2 (exp(-t/tau2) - exp(-t/tau0))``, with t counted from
+        `a1 (exp(-t/tau1) - exp(-t/tau0)) + a2 (exp(-t/tau2) - exp(-t/tau0))`, with t counted from
         t_dep and a fixed rise time tau0 = 2 ms [C3: `cray_event%build_cr_template`]. A faint
         event uses the detector's template shape for its type, a sum of exponentials scaled to a
         peak of 1, times the event's `amplitude` [C3 prototype: `templates.glitch_model_func`].

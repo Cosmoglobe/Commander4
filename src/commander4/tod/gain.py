@@ -42,13 +42,13 @@ def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel
     (BP7 Sec. 3.4).
 
     Solves the bordered linear system over the *active* detectors only, those with calibration
-    weight ``s_weights > 0``. A detector rejected on every scan (or with a vanishing calibrator)
+    weight `s_weights > 0`. A detector rejected on every scan (or with a vanishing calibrator)
     would add an all-zero row and column, and two of them would make the matrix singular. Such
     detectors are left out of the solve and keep their current relative gain.
 
     Args:
-        s_weights: Per-detector ``sum_scans s^T N^-1 s`` (calibration weight), (ndet,).
-        r_weights: Per-detector ``sum_scans s^T N^-1 r``, (ndet,).
+        s_weights: Per-detector `sum_scans s^T N^-1 s` (calibration weight), (ndet,).
+        r_weights: Per-detector `sum_scans s^T N^-1 r`, (ndet,).
         prev_rel_gain: Current relative gains, kept for the excluded detectors, (ndet,).
         rng: Random generator for the fluctuation term.
 
@@ -81,8 +81,8 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
                         rng: np.random.Generator) -> tuple[NDArray, float, float]:
     """Draw one detector's temporal gain for all its scans, in time order (BP7 Sec. 3.5).
 
-    The posterior has inverse covariance ``A + S^-1``. ``A`` is diagonal, holding each scan's
-    calibration weight ``s^T N^-1 s`` (`A_diag`), and ``S`` is the Wiener prior on the power
+    The posterior has inverse covariance `A + S^-1`. `A` is diagonal, holding each scan's
+    calibration weight `s^T N^-1 s` (`A_diag`), and `S` is the Wiener prior on the power
     spectrum of the gain over the scans, each taken to last `scan_duration` seconds. As in C3,
 
         S^-1(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12/D^2),
@@ -90,7 +90,7 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
     with f and `fknee` in Hz, D the `band_unit_factor`, and sigma0 the smallest gain uncertainty of
     a scan, estimated from `A_diag`. The series is mirrored at its ends, so the
     prior does not tie the last scan to the first. The draw solves
-    ``(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2`` (eq. 30) by preconditioned CG. Its mean over
+    `(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2` (eq. 30) by preconditioned CG. Its mean over
     the scans with data is removed, and at least one scan must have a weight above zero.
 
     Returns:
@@ -166,8 +166,8 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
 class Gain(TODStep):
     """The gain of one band's detector-scans on one rank, and the three steps that sample it.
 
-    The gain of detector-scan (iscan, idet) is ``abs_gain + rel_gain[idet] + temporal_gain[iscan,
-    idet]``, in [detector units]/uK_RJ. The terms are kept apart because they are sampled apart,
+    The gain of detector-scan (iscan, idet) is `abs_gain + rel_gain[idet] + temporal_gain[iscan,
+    idet]`, in [detector units]/uK_RJ. The terms are kept apart because they are sampled apart,
     and the relative gains under a constraint on their sum.
 
     Sampled:
@@ -176,21 +176,21 @@ class Gain(TODStep):
         temporal_gain: (nscans, ndet) Gain variation of each detector-scan of this rank.
 
     Attributes:
-        cfg: The settings of the three terms, as ``cfg.abs_gain``, ``cfg.rel_gain`` and
-            ``cfg.temporal_gain``: whether and from which iteration the term is sampled, the
+        cfg: The settings of the three terms, as `cfg.abs_gain`, `cfg.rel_gain` and
+            `cfg.temporal_gain`: whether and from which iteration the term is sampled, the
             calibrator it is sampled against, and the TOD it is sampled from (the averaging time
             in seconds, and the fraction of an averaged block that must be good).
-            ``cfg.temporal_gain`` also holds the slope and knee of its Wiener prior
+            `cfg.temporal_gain` also holds the slope and knee of its Wiener prior
             (`prior_alpha`, `prior_fknee`).
             The calibrator (`calibrate_against`, see `_calibration_sums`) is one of:
-              * ``orbital_dipole``: the CMB dipole from the observer's motion, alone. It is known
+              * `orbital_dipole`: the CMB dipole from the observer's motion, alone. It is known
                 from the spacecraft velocity and the CMB monopole temperature, without the sky
                 model, so it is the only *absolute* calibrator, and the default for the absolute
                 gain.
-              * ``sky``: the whole modelled signal, static sky and orbital dipole. The default for
+              * `sky`: the whole modelled signal, static sky and orbital dipole. The default for
                 the relative and temporal terms, which only track gain *differences* between
                 detectors or scans, so they can use all the signal there is.
-              * ``sky_no_dipole``: the static sky model from component separation, without the
+              * `sky_no_dipole`: the static sky model from component separation, without the
                 dipole.
         gain_prior: (ndet, 3) The temporal-gain Wiener prior each detector was sampled under, as
             (sigma0, fknee in Hz, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. sigma0
@@ -304,17 +304,17 @@ class Gain(TODStep):
                           rng: np.random.Generator) -> tuple[NDArray, NDArray]:
         """The two sums the gain term `term` is drawn from, for each detector-scan of this rank.
 
-        The model is ``d = g s_total + n``, with ``g = abs_gain + rel_gain + temporal_gain``. For
-        one term, fitted against the calibrator ``s`` (a part of ``s_total``), the residual is
-        ``r = g_term s + n``: the data with every signal removed at the full gain, and the term's
+        The model is `d = g s_total + n`, with `g = abs_gain + rel_gain + temporal_gain`. For
+        one term, fitted against the calibrator `s` (a part of `s_total`), the residual is
+        `r = g_term s + n`: the data with every signal removed at the full gain, and the term's
         own share added back. It is built from the gains as they are now, so each term is drawn
         given the latest draws of the others.
 
         Args:
-            term: "abs_gain", "rel_gain" or "temporal_gain"; its settings are ``self.cfg[term]``.
+            term: "abs_gain", "rel_gain" or "temporal_gain"; its settings are `self.cfg[term]`.
 
         Returns:
-            ``s^T N^-1 s`` and ``s^T N^-1 r``, both (nscans, ndet), 0 for rejected or absent
+            `s^T N^-1 s` and `s^T N^-1 r`, both (nscans, ndet), 0 for rejected or absent
             detector-scans.
         """
         experiment_data = tod_samples.experiment_data
@@ -377,8 +377,8 @@ class Gain(TODStep):
                         iteration: int, rng: np.random.Generator) -> None:
         """Draw the absolute gain g0, one number for the whole band (BP7 eq. 16).
 
-        The posterior is Gaussian, with mean ``sum(s^T N^-1 r) / sum(s^T N^-1 s)`` and standard
-        deviation ``1/sqrt(sum(s^T N^-1 s))``, summed over every detector-scan of the band.
+        The posterior is Gaussian, with mean `sum(s^T N^-1 r) / sum(s^T N^-1 s)` and standard
+        deviation `1/sqrt(sum(s^T N^-1 s))`, summed over every detector-scan of the band.
 
         Args:
             tod_samples: The band's sampled state, which the TOD views read.

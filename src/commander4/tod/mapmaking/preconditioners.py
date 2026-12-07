@@ -1,7 +1,7 @@
 """Preconditioners M ~ A^-1 for the CG mapmaker's normal equations.
 
-The mapmaking operator is ``A = P^T T^T N^-1 T P``. Dropping the transfer function ``T`` leaves
-``P^T N^-1 P``, which is exactly the per-pixel normal matrix the binned mapmaker accumulates
+The mapmaking operator is `A = P^T T^T N^-1 T P`. Dropping the transfer function `T` leaves
+`P^T N^-1 P`, which is exactly the per-pixel normal matrix the binned mapmaker accumulates
 (`BinnedMapmaker.map_cov`) -- block diagonal in pixels, and therefore cheap to
 invert. Every preconditioner here is built from that matrix; they differ only in how much of it they
 keep.

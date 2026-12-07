@@ -22,21 +22,21 @@ NUMPY_TO_MPI_DTYPE = {np.dtype(np.float64): MPI.DOUBLE, np.dtype(np.float32): MP
 # Commander4 builds each band map collaboratively: every rank accumulates the contributions of its
 # own detector-scans into a map, and the contributions are summed onto the band master, which holds
 # the full-sky result. The naive layout gives every rank a full-sky (npol, npix) buffer even when
-# its scans only ever touch a small fraction of the sky. ``PixelDomain`` factors out the pixel
+# its scans only ever touch a small fraction of the sky. `PixelDomain` factors out the pixel
 # bookkeeping and the reduction/scatter MPI so the per-rank buffers can instead hold only the pixels
 # that rank observes ("sparse" mode), while the master still ends up with a full-sky map.
 #
 # Two modes:
-#   - "full":   the historical behaviour. ``local_pix`` is the whole sky, ``to_local`` is the
-#               identity, and the collectives are a plain ``Reduce`` / ``Bcast`` over npix.
-#   - "sparse": each rank holds ``local_pix`` (the unique global pixels its scans touch, in the
-#               order the scans first reach them; see ``from_view``). ``to_local`` finds a pixel's
-#               local index in a hash table built once from ``local_pix`` (see
-#               ``build_pixel_hash`` in ``mapmaker_pymod.cc``), so its cost per sample does not
+#   - "full":   the historical behaviour. `local_pix` is the whole sky, `to_local` is the
+#               identity, and the collectives are a plain `Reduce` / `Bcast` over npix.
+#   - "sparse": each rank holds `local_pix` (the unique global pixels its scans touch, in the
+#               order the scans first reach them; see `from_view`). `to_local` finds a pixel's
+#               local index in a hash table built once from `local_pix` (see
+#               `build_pixel_hash` in `mapmaker_pymod.cc`), so its cost per sample does not
 #               depend on how many pixels the rank holds or how they are ordered.
-#               Local buffers are (npol, n_local). Reduction is a ``Gatherv`` of the local data to
+#               Local buffers are (npol, n_local). Reduction is a `Gatherv` of the local data to
 #               the master followed by a scatter-add into the full-sky map; the symmetric scatter
-#               (master -> ranks, for the CG LHS) is a ``Scatterv`` of the per-rank pixel slices.
+#               (master -> ranks, for the CG LHS) is a `Scatterv` of the per-rank pixel slices.
 #               Each rank sends and receives its values sorted by global pixel, so the master walks
 #               through the full-sky map in increasing memory order, which is faster than in visit
 #               order. The sorting is done by the ranks, in parallel; the master works alone.
@@ -49,9 +49,9 @@ class DistributedMap:
     """A full-sky map as the ranks of a band hold it, such as the band's realized sky model.
 
     Attributes:
-        local: The map at this rank's local pixels, ``(npol, n_local)``, held by every rank. This
-            is the form to index with the local pointing (``PixelDomain.to_local``).
-        full: The full-sky map, ``(npol, npix)``, on the band master; ``None`` on other ranks.
+        local: The map at this rank's local pixels, `(npol, n_local)`, held by every rank. This
+            is the form to index with the local pointing (`PixelDomain.to_local`).
+        full: The full-sky map, `(npol, npix)`, on the band master; `None` on other ranks.
     """
     local: NDArray
     full: NDArray | None
@@ -63,11 +63,11 @@ class PixelDomain:
     Attributes:
         comm: Band communicator across which the map is reduced.
         nside: HEALPix nside of the full-sky map.
-        npix: Full-sky pixel count (``12*nside**2``).
-        mode: ``"full"`` or ``"sparse"``.
+        npix: Full-sky pixel count (`12*nside**2`).
+        mode: `"full"` or `"sparse"`.
         local_pix: Unique global pixel ids held by this rank, in visit order (sparse mode), else
-            ``None``.
-        n_local: Length of the local buffer (``n_local == npix`` in full mode).
+            `None`.
+        n_local: Length of the local buffer (`n_local == npix` in full mode).
     """
 
     def __init__(self, comm: MPI.Comm, nside: int, mode: str,
@@ -111,9 +111,9 @@ class PixelDomain:
 
         The local pixel set is the union over *all present* detector-scans (the accept flag is
         ignored on purpose), so the domain is a static superset of both the masked and the unmasked
-        pointing used by every downstream mapmaker and does not change if ``accept`` toggles between
-        Gibbs iterations. Pointing is accessed through the ``TODView`` (``view.pix``), never decoded
-        directly. ``"full"`` mode skips the pass entirely.
+        pointing used by every downstream mapmaker and does not change if `accept` toggles between
+        Gibbs iterations. Pointing is accessed through the `TODView` (`view.pix`), never decoded
+        directly. `"full"` mode skips the pass entirely.
 
         The pixels are numbered in visit order: the order in which the detector-scans, taken in
         processing order, first reach them. Successive samples of a scan then mostly land next to
@@ -137,8 +137,8 @@ class PixelDomain:
     def to_local(self, pix: NDArray) -> NDArray:
         """Map global HEALPix indices to compact local-buffer indices (identity in full mode).
 
-        In sparse mode every pixel must be in ``local_pix``; one that is not raises a RuntimeError.
-        The result satisfies ``local_pix[to_local(pix)] == pix``.
+        In sparse mode every pixel must be in `local_pix`; one that is not raises a RuntimeError.
+        The result satisfies `local_pix[to_local(pix)] == pix`.
         """
         if self.mode == "full":
             return pix
@@ -146,10 +146,10 @@ class PixelDomain:
             return cpp_mapmaker.global_to_local(self._pixel_hash, np.asarray(pix, dtype=np.int64))
 
     def reduce_to_full(self, local_data: NDArray, root: int = 0) -> NDArray | None:
-        """Sum the per-rank local buffers into a full-sky map on ``root`` (else return ``None``).
+        """Sum the per-rank local buffers into a full-sky map on `root` (else return `None`).
 
-        Accepts a 1-D ``(n_local,)`` buffer (scalar maps) or a 2-D ``(npol, n_local)`` buffer; the
-        returned full-sky map matches the input rank (``(npix,)`` or ``(npol, npix)``).
+        Accepts a 1-D `(n_local,)` buffer (scalar maps) or a 2-D `(npol, n_local)` buffer; the
+        returned full-sky map matches the input rank (`(npix,)` or `(npol, npix)`).
         """
         rank = self.comm.Get_rank()
         if self.mode == "full":
@@ -181,8 +181,8 @@ class PixelDomain:
         """Send each rank the values of a full-sky map at its local pixels (inverse of reduce).
 
         Used by the CG LHS (full map -> per-rank operator slice) and by the sky-model distribution.
-        Returns an ``(npol, n_local)`` buffer on every rank. In full mode this is a plain broadcast
-        of the full-sky map. ``dtype`` selects the float precision of the exchanged buffers.
+        Returns an `(npol, n_local)` buffer on every rank. In full mode this is a plain broadcast
+        of the full-sky map. `dtype` selects the float precision of the exchanged buffers.
         """
         rank = self.comm.Get_rank()
         if self.mode == "full":

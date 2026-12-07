@@ -83,7 +83,7 @@ def sample_amplitudes(mpi_info: MPIInfo, group: AmplitudeGroup, band_map: BandMa
 
     Returns:
         The CG convergence history of each polarization that was solved, as
-        ``{"I": {...}, "QU": {...}}``, on every rank. Empty for the per-pixel method.
+        `{"I": {...}, "QU": {...}}`, on every rank. Empty for the per-pixel method.
     """
     compsep = mpi_info.compsep
     if not group.solver_ranks["I"] and not group.solver_ranks["QU"]:

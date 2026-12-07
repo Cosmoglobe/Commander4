@@ -1,4 +1,4 @@
-"""TOD reader for Planck LFI flight data (``experiment_id: planck_lfi``)."""
+"""TOD reader for Planck LFI flight data (`experiment_id: planck_lfi`)."""
 from commander4.file_io.experiments.base_reader import TODReader
 
 
@@ -6,6 +6,6 @@ class PlanckLFIReader(TODReader):
     """Planck LFI: the standard format.
 
     The instrument's values (flag bits, noise priors, bands, detectors) are in
-    ``params/instruments/planck_lfi.yml``, which a run file includes.
+    `params/instruments/planck_lfi.yml`, which a run file includes.
     """
     # TODO: Re-implement the per-detector bandpass shift (C3's `bandpass_shift`).

@@ -1,6 +1,6 @@
 """Layout of a Commander4 run's output directory.
 
-A run writes everything below the single ``output.dir``:
+A run writes everything below the single `output.dir`:
 
     <output_dir>/logs/              log file and cProfile dumps
     <output_dir>/chains_bands/      per-band TOD samples and output maps
@@ -11,7 +11,7 @@ The subdirectory names live here so that the run, the plotting tool and the stan
 agree on them, and so that reading a run's output needs only the one path the user configured.
 
 The band chain holds both halves of what the TOD side knows about one band at one Gibbs sample:
-the per-scan samples at the top level and the output maps under ``maps/``.
+the per-scan samples at the top level and the output maps under `maps/`.
 """
 import os
 
@@ -24,12 +24,12 @@ SUBDIRS = (LOGS, CHAINS_BANDS, CHAINS_COMPSEP, PLOTS)
 
 
 def resolve_output_dir(output_params) -> str:
-    """The run's output directory, given the ``output`` parameter block."""
+    """The run's output directory, given the `output` parameter block."""
     return str(output_params.dir)
 
 
 def subdir(params, name: str) -> str:
-    """One of the run's output subdirectories, e.g. ``subdir(params, paths.CHAINS_TOD)``."""
+    """One of the run's output subdirectories, e.g. `subdir(params, paths.CHAINS_TOD)`."""
     return os.path.join(resolve_output_dir(params.output), name)
 
 
@@ -46,7 +46,7 @@ def compsep_chain_file(run_dir: str, chain: int, iteration: int) -> str:
 
 
 def log_file_path(output_params, run_id: str) -> str:
-    """Full path of the run's standard ``run-<run-id>.log`` file."""
+    """Full path of the run's standard `run-<run-id>.log` file."""
     return os.path.join(resolve_output_dir(output_params), LOGS, f"run-{run_id}.log")
 
 

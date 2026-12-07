@@ -15,7 +15,7 @@ def white_noise_normal_matrix(band: "Band", det_pix: dict[str, NDArray],
     """Accumulate the white-noise pointing normal matrix for one simulated scan.
 
     The returned rows are the upper triangle of the per-pixel normal matrix. The row order is
-    ``II`` for intensity, ``QQ, QU, UU`` for QU, and ``II, IQ, IU, QQ, QU, UU`` for IQU.
+    `II` for intensity, `QQ, QU, UU` for QU, and `II, IQ, IU, QQ, QU, UU` for IQU.
     """
     npix = 12 * band.eval_nside**2
     ncoeff = {"I": 1, "QU": 3, "IQU": 6}[band.polarization]
@@ -110,7 +110,7 @@ def normal_matrix_rms(normal: NDArray[np.floating], polarization: str) -> NDArra
     The diagonal of the inverse IQU normal matrix holds per-pixel *variances*, so the RMS is its
     square root. Taking the full 3x3 inverse (rather than 1/sqrt of the diagonal entries) is what
     makes the polarized values account for each pixel's polarization-angle coverage. Singular or
-    ill-conditioned pixels are marked as ``NaN`` because their Stokes parameters are unconstrained.
+    ill-conditioned pixels are marked as `NaN` because their Stokes parameters are unconstrained.
 
     This matches Commander4's own map RMS (`BinnedMapmaker.finalize`), so the two are
     directly comparable when scoring a run against the simulation that produced it.

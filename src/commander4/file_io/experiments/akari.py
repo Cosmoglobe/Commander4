@@ -1,4 +1,4 @@
-"""TOD reader for AKARI far-infrared survey data (``experiment_id: akari``)."""
+"""TOD reader for AKARI far-infrared survey data (`experiment_id: akari`)."""
 from commander4.file_io.experiments.base_reader import TODReader
 
 

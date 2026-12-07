@@ -14,16 +14,16 @@ It overrides one of the steps below only if its files need logic that the base c
 The data-quality settings (the flag bitmask and the cut thresholds) come only from the parameter
 file, never from the code. The functions below the class are the reader's helpers.
 
-The file layout, one file per scan (also what ``simgen`` writes)::
+The file layout, one file per scan (also what `simgen` writes)::
 
     common/{fsamp, nside, npsi, det, polang, ...}            once per file
     <pid>/common/{ntod, hufftree, huffsymb, vsun, time, ...}  once per scan
     <pid>/<detector>/{tod or ztod, pix, psi, flag, scalars}   once per detector-scan
 
-where ``<pid>`` is the scan ID as six digits. ``scalars`` holds the starting gain [TOD units per
+where `<pid>` is the scan ID as six digits. `scalars` holds the starting gain [TOD units per
 band_unit], sigma0 [band_unit], f_knee and alpha. Entries that only some experiments carry are read
-when present. A detector's TOD is Huffman-compressed when it is stored as ``ztod`` rather than
-``tod``; it is then decoded with the scan's second tree (``hufftree2``, ``huffsymb2``).
+when present. A detector's TOD is Huffman-compressed when it is stored as `ztod` rather than
+`tod`; it is then decoded with the scan's second tree (`hufftree2`, `huffsymb2`).
 """
 import logging
 
@@ -56,25 +56,25 @@ UNPOLARIZED_POLEFF_CUTOFF = 0.2
 class TODReader:
     """Read one band's scans from Commander-format HDF5 scan files.
 
-    The defaults describe the standard format (``experiment_id: general``). Construction and
-    `read` are collective over ``band_comm``.
+    The defaults describe the standard format (`experiment_id: general`). Construction and
+    `read` are collective over `band_comm`.
 
     Args:
         band_comm: The band's MPI communicator.
         experiment_name: The name of this band's experiment in the parameter file.
-        band: The band's block of the parameter file. Its ``detectors`` set the full-band
-            detector order: a detector's position there is its ``det_idx_fullband``.
+        band: The band's block of the parameter file. Its `detectors` set the full-band
+            detector order: a detector's position there is its `det_idx_fullband`.
         noise_model: The band's noise PSD model. None means `NoisePSDOof`. Its priors and fit
             range come from the band block (`NoisePSD.apply_param_file`).
         boresight_pointing: The files store one boresight path per scan plus each detector's
             focal-plane offset, instead of each detector's pixels and angles.
         pol_eff_from_instrument_file: Take each detector's polarization response from
-            ``<detector>/polEff`` (in percent) in the band's ``instrument_file``.
+            `<detector>/polEff` (in percent) in the band's `instrument_file`.
         hfi_demodulation: The TOD holds alternating Planck HFI modulation half-cycles.
 
-    Read from the band block of the parameter file: ``band_unit``, ``bad_data_bitmask``, the noise
-    priors and fit range, ``min_unmasked_fraction`` for `keep_detector`, ``max_rms_ratio`` (None
-    disables the cut) for `drop_level_outliers`, and ``replace_tod_with_sim``. A reader subclass
+    Read from the band block of the parameter file: `band_unit`, `bad_data_bitmask`, the noise
+    priors and fit range, `min_unmasked_fraction` for `keep_detector`, `max_rms_ratio` (None
+    disables the cut) for `drop_level_outliers`, and `replace_tod_with_sim`. A reader subclass
     holds what the file format needs, not instrument values: those are in the parameter file.
     """
     def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch, *,
@@ -170,9 +170,9 @@ class TODReader:
         """Read the values shared by all detectors of one scan.
 
         Returns:
-            A `Bunch` of the scan's values, or None if the file has no ``ntod`` for this scan. The
-            per-detector values (``polang``, ``response_I_P``, ``file_idx``) are arrays in the
-            band's detector order, indexed by ``det_idx_fullband``.
+            A `Bunch` of the scan's values, or None if the file has no `ntod` for this scan. The
+            per-detector values (`polang`, `response_I_P`, `file_idx`) are arrays in the
+            band's detector order, indexed by `det_idx_fullband`.
         """
         pid = f"{scan_id:06d}"
         if f"{pid}/common/ntod" not in f:
@@ -305,7 +305,7 @@ class TODReader:
         """Apply the cuts that need only the detector-scan itself.
 
         A detector-scan is always dropped when it is unusable: it has no unflagged samples, or its
-        TOD is non-finite or all zero. It is also dropped when less than ``min_unmasked_fraction``
+        TOD is non-finite or all zero. It is also dropped when less than `min_unmasked_fraction`
         of its samples are unflagged. A dropped detector-scan never reaches the samplers, unlike the
         per-iteration vetoes in `tod/data_selection.py`, which only flag. The TOD-value checks are
         skipped when the TOD will be replaced by a simulation.
@@ -326,10 +326,10 @@ class TODReader:
         """Drop detector-scans whose TOD level is far above their detector's usual level.
 
         The level is the RMS of the unflagged samples, offset included. A detector-scan is dropped
-        when its level is above ``max_rms_ratio`` times the median level of the same detector over
+        when its level is above `max_rms_ratio` times the median level of the same detector over
         the whole band. This catches broken detector-scans, such as a large constant offset,
         without a threshold in detector units. The scans' detector lists are edited in place, so a
-        scan can be left with none. Collective over ``band_comm``.
+        scan can be left with none. Collective over `band_comm`.
         """
         detectors = [det for scan in scans for det in scan.detectors]
         det_idx = np.array([det.det_idx_fullband for det in detectors], dtype=np.int64)
@@ -356,9 +356,9 @@ class TODReader:
 
 
 def find_good_fourier_size(ntod: int) -> int:
-    """Return the largest fast real-FFT size that is at most ``ntod``.
+    """Return the largest fast real-FFT size that is at most `ntod`.
 
-    ``ducc0.fft.good_size(n, True)`` returns the first fast real-FFT size at or above ``n``. Walking
+    `ducc0.fft.good_size(n, True)` returns the first fast real-FFT size at or above `n`. Walking
     downward until it returns the candidate itself finds the closest fast size at or below the scan
     length without a machine-specific timing table.
     """
@@ -377,12 +377,12 @@ def read_processing_masks(band_comm: MPI.Comm,
 
     Args:
         band_comm: The band's MPI communicator; only rank 0 touches the filesystem.
-        band_params: The band's parameter block (``processing_mask`` and/or ``processing_masks``).
+        band_params: The band's parameter block (`processing_mask` and/or `processing_masks`).
 
     Returns:
-        ``(default_mask, named_masks)``: the default boolean HEALPix map (or ``None`` if the band
+        `(default_mask, named_masks)`: the default boolean HEALPix map (or `None` if the band
         defines none) and a dict of named boolean HEALPix maps (empty if none are defined). Maps are
-        kept at their native nside; ``TODView`` handles any nside mismatch with the pointing.
+        kept at their native nside; `TODView` handles any nside mismatch with the pointing.
     """
     default_mask = None
     named_masks: dict[str, NDArray] = {}

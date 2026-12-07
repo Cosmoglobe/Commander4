@@ -22,17 +22,17 @@ from commander4.tod.view import TODView
 def _binned_tod_power_spectrum(tod: NDArray, fsamp: float, nbin: int) -> tuple[NDArray, NDArray]:
     """ Log-binned periodogram of a TOD, for low-resolution diagnostics written to the chain.
 
-        Computes the one-sided periodogram ``|rfft(tod)|^2 / Ntod`` on the natural frequency grid,
-        then averages it into exponentially spaced bins (``pixell.utils.expbin`` with ``nmin=1``).
-        expbin returns at most ``nbin`` bins (fewer for short TODs), so the binned frequencies and
-        power are returned padded to length ``nbin`` with NaN, giving a fixed width for the
+        Computes the one-sided periodogram `|rfft(tod)|^2 / Ntod` on the natural frequency grid,
+        then averages it into exponentially spaced bins (`pixell.utils.expbin` with `nmin=1`).
+        expbin returns at most `nbin` bins (fewer for short TODs), so the binned frequencies and
+        power are returned padded to length `nbin` with NaN, giving a fixed width for the
         per-detector-scan chain arrays.
     Args:
         tod (NDArray): Time-ordered data (any units; e.g. the raw TOD or an n_corr realization).
         fsamp (float): Sampling rate (Hz).
         nbin (int): Fixed output length (the maximum number of bins).
     Returns:
-        (freqs, power): Each a length-``nbin`` array, NaN-padded beyond the actual bin count.
+        (freqs, power): Each a length-`nbin` array, NaN-padded beyond the actual bin count.
     """
     ntod = len(tod)
     freqs = rfftfreq(ntod, 1.0 / fsamp)
@@ -55,10 +55,10 @@ class TODDiagnostics(TODStep):
             binned frequency axis (the bins differ between scans of different length) plus the
             binned periodograms of four TOD views (see `record_scan`). At 2 kB per detector-scan
             they are the largest output after the maps, so
-            `output.chains.include.tod_power_spectra: false` switches them off (``None``).
+            `output.chains.include.tod_power_spectra: false` switches them off (`None`).
         ncorr_tods, residual_tods: Optional DEBUG output (`output.chains.include.ncorr_tods` /
             `residual_tods`): the full correlated-noise and residual TODs, as [iscan][idet] lists
-            of float32 arrays, None where nothing was recorded; ``None`` when switched off.
+            of float32 arrays, None where nothing was recorded; `None` when switched off.
         scan_runtime: (nscans,) Wall time [s] the mapmaking scan loop spent on each scan this
             iteration, measured by `tod2map`, for load balancing in later runs.
     """
@@ -92,7 +92,7 @@ class TODDiagnostics(TODStep):
 
     def chain_arrays(self) -> ChainArrays:
         """The scan runtimes and, unless switched off, the power spectra, and the full TODs when
-        asked for (as ``tods/<scan ID>/<detector>/ncorr`` and ``.../residual``). None is read
+        asked for (as `tods/<scan ID>/<detector>/ncorr` and `.../residual`). None is read
         back."""
         # The first scan each rank processes in `tod2map` also pays one-time Numba compilation
         # cost, so its runtime is replaced by the median runtime of the other scans.
@@ -137,16 +137,16 @@ class TODDiagnostics(TODStep):
     def record_scan(self, view: TODView, residual_tod: NDArray, n_corr: NDArray | None) -> None:
         """ Record the diagnostics of the focused detector-scan.
 
-            Unless switched off (``tod_ps_freqs is None``), stores the low-resolution log-binned
+            Unless switched off (`tod_ps_freqs is None`), stores the low-resolution log-binned
             power spectra (sharing one binned frequency axis) of four detector-unit TOD views:
-              * ``raw``:      the raw detector TOD.
-              * ``ncorrsub``: the TOD with every model removed except the sky signal (sky,
+              * `raw`:      the raw detector TOD.
+              * `ncorrsub`: the TOD with every model removed except the sky signal (sky,
                               orbital dipole and far sidelobes; `TODView.get_tod`), minus the
                               correlated noise.
-              * ``residual``: the noise residual.
-              * ``ncorr``:    the correlated-noise realization itself, stored only when one was
+              * `residual`: the noise residual.
+              * `ncorr`:    the correlated-noise realization itself, stored only when one was
                               drawn.
-            Optional full-TOD collection stores ``n_corr`` and/or the residual as float32.
+            Optional full-TOD collection stores `n_corr` and/or the residual as float32.
 
             Args:
                 residual_tod: The noise residual, in detector units: the TOD with every model

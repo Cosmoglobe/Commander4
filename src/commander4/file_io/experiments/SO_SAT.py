@@ -1,4 +1,4 @@
-"""TOD reader for the Simons Observatory Small Aperture Telescopes (``experiment_id: SO_SAT``)."""
+"""TOD reader for the Simons Observatory Small Aperture Telescopes (`experiment_id: SO_SAT`)."""
 from mpi4py import MPI
 from pixell.bunch import Bunch
 
@@ -12,7 +12,7 @@ class SOSATReader(TODReader):
     instead carry each detector's pointing directly.
 
     The instrument's values (flag bits, noise priors, bands, detectors) are in
-    ``params/instruments/so_sat.yml``, which a run file includes.
+    `params/instruments/so_sat.yml`, which a run file includes.
     """
     def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch):
         super().__init__(band_comm, experiment_name, band, boresight_pointing=True)

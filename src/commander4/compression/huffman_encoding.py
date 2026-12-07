@@ -1,7 +1,7 @@
 """Huffman encoding of TOD, pointing and flag arrays, for writing scan files and for simulations.
 
 Writes the format described in `huffman_decoding.py`. Commander4 itself only decodes; this module
-is used by the ``simgen`` writer and by readers that build compressed arrays on the fly.
+is used by the `simgen` writer and by readers that build compressed arrays on the fly.
 """
 import numpy as np
 import heapq
@@ -167,8 +167,8 @@ def preproc_diff(arr):
 def preproc_digitize_and_diff(arr, npsi):
     """Digitize angles into one-based circular bins and return their first differences.
 
-    Bin ``i`` covers ``[(i-1)*2*pi/npsi, i*2*pi/npsi)``. This matches the Commander scan format;
-    readers reconstruct the physical pointing with the bin center ``(i-0.5)*2*pi/npsi``.
+    Bin `i` covers `[(i-1)*2*pi/npsi, i*2*pi/npsi)`. This matches the Commander scan format;
+    readers reconstruct the physical pointing with the bin center `(i-0.5)*2*pi/npsi`.
     """
     n = len(arr)
     out = np.empty(n, dtype=np.int64)

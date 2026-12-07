@@ -133,12 +133,12 @@ def calc_sigma0_robust(tod: NDArray, mask: NDArray[np.bool_], down_factor: int =
         tod: The input TOD array (1D).
         mask: A boolean mask array of the same size as tod (True = valid).
         down_factor: Decimation factor. When > 1, consecutive samples are block-averaged before
-                     differencing, scaled by ``sqrt(down_factor)``.
+                     differencing, scaled by `sqrt(down_factor)`.
         n_clip_iter: Number of iterative sigma-clipping passes.
         threshold: Outlier rejection threshold in units of the current sigma0 estimate.
 
     Returns:
-        Estimated white-noise level (float), or ``np.inf`` if too few valid pairs.
+        Estimated white-noise level (float), or `np.inf` if too few valid pairs.
     """
     tod_f64 = tod.astype(np.float64) if tod.dtype != np.float64 else tod
 
@@ -174,14 +174,14 @@ def calc_sigma0_binned_psd(tod: NDArray, mask: NDArray[np.bool_], fsamp: float,
                            dnu: float = 0.5, n_floor_bins: int = 10) -> float:
     """ Estimate sigma0 as the "bottom of the binned PSD": sqrt of the lowest binned periodogram.
 
-    Follows C3's estimator in ``sample_n_corr`` (comm_tod_noise_mod.f90 on the C3 branches
-    ``so_lat``, ``akari_ramp`` and ``chipass_hke``): the mirrored-FFT periodogram of the
-    (signal-subtracted) TOD is averaged into ``dnu``-Hz bins, and the bottom of that spectrum
+    Follows C3's estimator in `sample_n_corr` (comm_tod_noise_mod.f90 on the C3 branches
+    `so_lat`, `akari_ramp` and `chipass_hke`): the mirrored-FFT periodogram of the
+    (signal-subtracted) TOD is averaged into `dnu`-Hz bins, and the bottom of that spectrum
     defines sigma0. C3 takes the lowest bin times 0.95; this averages the lowest bins instead.
 
-    As in C3, ``mask`` is not applied, so glitches bias the estimate high: a glitch is short in
+    As in C3, `mask` is not applied, so glitches bias the estimate high: a glitch is short in
     time, and raises every bin of the spectrum by the same amount. Selecting the lowest bins biases
-    the estimate low; ``_lowest_bins_bias`` corrects for this.
+    the estimate low; `_lowest_bins_bias` corrects for this.
 
     Args:
         tod: Signal-subtracted residual TOD (1D); masked samples may still carry data.
@@ -192,7 +192,7 @@ def calc_sigma0_binned_psd(tod: NDArray, mask: NDArray[np.bool_], fsamp: float,
             bins. Larger values reduce the scatter but risk reaching up into the 1/f rise when the
             knee sits high in the band.
     Returns:
-        Estimated white-noise level (float), or ``np.inf`` if no bin is populated.
+        Estimated white-noise level (float), or `np.inf` if no bin is populated.
     """
     ntod = len(tod)
     # Mirrored-FFT periodogram (length-2*ntod grid), normalized so its white floor is sigma0^2.

@@ -25,10 +25,10 @@ def solve_compsep_perpix(solver_comm: MPI.Comm, band_map: BandMap, comp_list: Co
     """ A pixel-by-pixel solver for the component separation problem, which leaves the solution in
         the components of `comp_list`, on every rank of `solver_comm`. Requires uniform nside and a
         common beam across all bands (smoothing to a common resolution is done at the data sources,
-        controlled by ``compsep.common_res_fwhm``). This solver ignores beams entirely, so bands
+        controlled by `compsep.common_res_fwhm`). This solver ignores beams entirely, so bands
         arriving at differing resolutions are silently mixed; a warning is logged below.
-        The per-pixel solves run on the master rank only, with ``nthreads`` threads, and draw
-        their fluctuation terms from the master's ``rng``. All components must be diffuse
+        The per-pixel solves run on the master rank only, with `nthreads` threads, and draw
+        their fluctuation terms from the master's `rng`. All components must be diffuse
         (`AmplitudeGroup` checks this at start-up).
     """
     is_master = solver_comm.Get_rank() == 0

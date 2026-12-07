@@ -85,17 +85,17 @@ def _inversion_sampler_1d(lnL: NDArray, grid_points: NDArray, rng: np.random.Gen
 class NoisePSD:
     """Base class for noise PSD models.
 
-    Each subclass declares a ``param_names`` tuple listing parameter names in order (e.g.
-    ``('sigma0', 'fknee', 'alpha')``). Values are stored in a ``params`` float64 array, accessed by
-    index (e.g. ``params[0]`` for sigma0).
+    Each subclass declares a `param_names` tuple listing parameter names in order (e.g.
+    `('sigma0', 'fknee', 'alpha')`). Values are stored in a `params` float64 array, accessed by
+    index (e.g. `params[0]` for sigma0).
 
     Attributes:
         param_names: Ordered tuple of parameter names (for repr / config parsing).
-        P_uni: Uniform (hard) prior bounds ``[lo, hi]`` per parameter, shape (npar, 2).
-        P_active: Informative prior ``[mean, rms]`` per parameter, shape (npar, 2).
+        P_uni: Uniform (hard) prior bounds `[lo, hi]` per parameter, shape (npar, 2).
+        P_active: Informative prior `[mean, rms]` per parameter, shape (npar, 2).
         P_lognorm: If True the informative prior is log-normal, else Gaussian, shape (npar,).
-        nu_fit: Frequency range ``[f_min, f_max]`` (Hz) for fitting, shape (npar, 2).
-        is_white: True for purely white models (enables an FFT-free fast path in ``apply_N_inv``).
+        nu_fit: Frequency range `[f_min, f_max]` (Hz) for fitting, shape (npar, 2).
+        is_white: True for purely white models (enables an FFT-free fast path in `apply_N_inv`).
     """
 
     param_names: tuple[str, ...] = ()
@@ -129,15 +129,15 @@ class NoisePSD:
         """Set the priors and fit range of this model from the band's parameter block.
 
         For each 1/f parameter of the parameter file (fknee, alpha) that the model has,
-        ``noise_prior_bounds.<name>`` gives the hard [min, max] limits (C3's p_uni), and
-        ``noise_prior.<name>`` the [mean, rms] of the informative prior (C3's p_active), whose mean
-        is also the start value. ``psd_fit_nu_min`` and ``psd_fit_nu_max`` give the frequency range
+        `noise_prior_bounds.<name>` gives the hard [min, max] limits (C3's p_uni), and
+        `noise_prior.<name>` the [mean, rms] of the informative prior (C3's p_active), whose mean
+        is also the start value. `psd_fit_nu_min` and `psd_fit_nu_max` give the frequency range
         [Hz] every parameter but sigma0 is fitted over.
 
         The bounds are the endpoints of the grid the PSD sampler draws on, so a true value outside
         them cannot be recovered: the sample pins against the nearest edge instead. The informative
-        prior multiplies the likelihood along that grid (see `log_prior`); an rms of ``.inf`` leaves
-        it uninformative, and an rms ``<= 0`` holds the parameter fixed at its start value.
+        prior multiplies the likelihood along that grid (see `log_prior`); an rms of `.inf` leaves
+        it uninformative, and an rms `<= 0` holds the parameter fixed at its start value.
         """
         for name in band.noise_prior:
             if name in self.param_names:  # A white model has no 1/f parameters.
@@ -153,9 +153,9 @@ class NoisePSD:
         if len(fixed) > 0:
             logger.info(f"Band {band._name}: the noise parameters {fixed} are held fixed.")
 
-    # All models receive the noise parameters explicitly (rather than reading ``self.params``)
-    # because the live per-scan/per-detector values are stored in ``Noise.noise_params``,
-    # while a single shared model instance is attached to each ``DetectorGroupTOD``.
+    # All models receive the noise parameters explicitly (rather than reading `self.params`)
+    # because the live per-scan/per-detector values are stored in `Noise.noise_params`,
+    # while a single shared model instance is attached to each `DetectorGroupTOD`.
     def eval_full(self, freqs: NDArray, noise_params: NDArray) -> NDArray:
         """Evaluate the *full* PSD (white + correlated) at each frequency in *freqs* (Hz)."""
         raise NotImplementedError
@@ -168,8 +168,8 @@ class NoisePSD:
         """Return the inverse correlated-noise power spectrum 1 / P_corr(f) for each frequency.
 
         This is the quantity added to the inverse white-noise level in the correlated-noise CG
-        (see ``corr_noise_realization_with_gaps``), so it carries units of inverse variance.
-        Frequencies where ``P_corr <= 0`` (e.g. the zero-frequency mode) get ``inv = 0``.
+        (see `corr_noise_realization_with_gaps`), so it carries units of inverse variance.
+        Frequencies where `P_corr <= 0` (e.g. the zero-frequency mode) get `inv = 0`.
         """
         P_corr = self.eval_corr(freqs, noise_params)
         out = np.zeros_like(P_corr)
@@ -206,24 +206,24 @@ class NoisePSD:
 
     def sample_params(self, residual: NDArray, noise_params: NDArray, fsamp: float,
                       rng: np.random.Generator, *, bin_psd: bool = False) -> NDArray:
-        """Draw a new sample of the model parameters (except ``sigma0`` at index 0).
+        """Draw a new sample of the model parameters (except `sigma0` at index 0).
 
         The fit is performed against the periodogram of the sky-subtracted *residual* TOD (with
         masked gaps inpainted by the caller using the correlated-noise realization plus white
-        noise), fitting the *full* PSD model. This mirrors the Commander3 ``sample_noise_psd``
+        noise), fitting the *full* PSD model. This mirrors the Commander3 `sample_noise_psd`
         routine and keeps the Markov-chain correlation length short relative to fitting the
-        drawn ``n_corr`` realization directly. Each parameter uses its model-owned ``nu_fit``
+        drawn `n_corr` realization directly. Each parameter uses its model-owned `nu_fit`
         range in Hz, including both endpoints and excluding DC. The sigma0 range is unused.
 
         Args:
             residual: Sky-subtracted residual TOD (white + correlated noise), gaps inpainted.
-            noise_params: Current parameter values; ``noise_params[0]`` (sigma0) is held fixed.
+            noise_params: Current parameter values; `noise_params[0]` (sigma0) is held fixed.
             fsamp: Sampling rate of *residual* (Hz).
             rng: Random generator for the parameter draws.
             bin_psd: If True, fit a log-binned periodogram (each bin Whittle-weighted by its mode
                 count); if False, fit every Fourier mode in range (default).
         Returns:
-            A new ``noise_params`` array with the updated parameter values.
+            A new `noise_params` array with the updated parameter values.
         """
         raise NotImplementedError
 
@@ -231,8 +231,8 @@ class NoisePSD:
         """Whether parameter *param_idx* should be sampled at all.
 
         Mirrors C3's skip test (comm_tod_noise_mod.f90:771): a non-positive prior rms, or hard
-        bounds with no room between them, means "hold this parameter fixed". An rms of ``inf`` is
-        the flat-prior case and *is* sampled; only ``<= 0`` (or NaN, as sigma0 carries) switches
+        bounds with no room between them, means "hold this parameter fixed". An rms of `inf` is
+        the flat-prior case and *is* sampled; only `<= 0` (or NaN, as sigma0 carries) switches
         sampling off.
         """
         lo, hi = float(self.P_uni[param_idx, 0]), float(self.P_uni[param_idx, 1])
@@ -242,13 +242,13 @@ class NoisePSD:
     def log_prior(self, param_idx: int, x: NDArray | float) -> NDArray | float:
         """Log-prior for parameter *param_idx*, evaluated elementwise over *x*.
 
-        Ports C3's ``lnL_xi_n`` prior term (comm_tod_noise_mod.f90; active on ``master``, commented
-        out on ``hfi``): a Gaussian in the parameter, or a log-normal when ``P_lognorm`` is set,
-        whose rms is quoted in *decades* (hence the ``log(10)``), with the ``-log(x)`` Jacobian that makes it a
-        density in x rather than in log(x). Values outside the hard bounds ``P_uni`` get ``-1e30``,
+        Ports C3's `lnL_xi_n` prior term (comm_tod_noise_mod.f90; active on `master`, commented
+        out on `hfi`): a Gaussian in the parameter, or a log-normal when `P_lognorm` is set,
+        whose rms is quoted in *decades* (hence the `log(10)`), with the `-log(x)` Jacobian that makes it a
+        density in x rather than in log(x). Values outside the hard bounds `P_uni` get `-1e30`,
         so an inversion sampler drawing on a grid never lands there.
 
-        An rms of ``inf`` leaves the Gaussian flat, but leaves the log-normal at ``-log(x)``: the
+        An rms of `inf` leaves the Gaussian flat, but leaves the log-normal at `-log(x)`: the
         scale-invariant Jeffreys prior, which is the right non-informative choice for a positive
         scale parameter such as fknee and is what C3's formula degenerates to.
         """
@@ -311,8 +311,8 @@ class NoisePSDOof(NoisePSD):
             P(f) = sigma0^2 (1 + (f/fknee)^alpha) to the periodogram of the sky-subtracted
             *residual* TOD, with sigma0 (= noise_params[0]) held fixed. Uses a short Gibbs loop
             that alternately inversion-samples fknee and alpha on grids spanning the model's hard
-            bounds (``P_uni``), with each grid weighted by that parameter's ``log_prior`` (the
-            informative prior from ``P_active``/``P_lognorm``). A parameter that ``is_sampled``
+            bounds (`P_uni`), with each grid weighted by that parameter's `log_prior` (the
+            informative prior from `P_active`/`P_lognorm`). A parameter that `is_sampled`
             rejects (non-positive prior rms, or bounds with no room) is held at its current value.
             See the base-class docstring for argument meaning.
         Returns:
@@ -549,10 +549,10 @@ class NoisePSDSpline(NoisePSD):
 
 
 class NoisePSDWhite(NoisePSD):
-    """P(f) = sigma0^2: white noise only, C3's ``white`` model.
+    """P(f) = sigma0^2: white noise only, C3's `white` model.
 
-    A reader selects it with ``noise_model=NoisePSDWhite()``. It has no correlated noise, so
-    `Noise` refuses ``corr_noise.enabled: true`` with it, and sigma0 is its only parameter.
+    A reader selects it with `noise_model=NoisePSDWhite()`. It has no correlated noise, so
+    `Noise` refuses `corr_noise.enabled: true` with it, and sigma0 is its only parameter.
     """
 
     param_names = ('sigma0',)

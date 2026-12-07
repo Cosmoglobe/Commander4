@@ -61,8 +61,8 @@ class CGMapmaker:
                 uses it, to choose between its rising and falling filters.
             CG_check_interval: Check convergence every this many iterations.
 
-        The rank's RHS/LHS buffers hold the pixels of the band's ``PixelDomain``
-        (``detector_tod.pixel_domain``, which must be built), and the full-sky iterate held by the
+        The rank's RHS/LHS buffers hold the pixels of the band's `PixelDomain`
+        (`detector_tod.pixel_domain`, which must be built), and the full-sky iterate held by the
         master is scattered/gathered to the ranks each iteration.
         """
         if detector_tod.pols not in ("I", "IQU"):
@@ -98,7 +98,7 @@ class CGMapmaker:
 
     @property
     def solved_map(self):
-        """The solved sky map. Only valid on the master rank after ``solve()``."""
+        """The solved sky map. Only valid on the master rank after `solve()`."""
         if self.map_comm.Get_rank() == 0:
             if self._map_signal is None:
                 raise RuntimeError("Attempted to read the solution map before it was solved.")
@@ -106,7 +106,7 @@ class CGMapmaker:
     
     @property
     def RHS_map(self):
-        """The finalised RHS map. Only valid on master rank after ``finalize_RHS()``."""
+        """The finalised RHS map. Only valid on master rank after `finalize_RHS()`."""
         if self.map_comm.Get_rank() == 0:
             if self._rhs_finalized_map is None:
                 raise RuntimeError("Attempted to read the RHS map before it was finalized.")
@@ -151,14 +151,14 @@ class CGMapmaker:
         return scan_tod_arr
 
     def apply_T(self, scan_tod_arr: NDArray, sky_model_tod: NDArray | None = None):
-        """Return ``T`` applied to one scan (see ``TransferFunction.apply``)."""
+        """Return `T` applied to one scan (see `TransferFunction.apply`)."""
         if self.TF is None:
             return scan_tod_arr
         else:
             return self.TF.apply(scan_tod_arr, self.fsamp, adjoint=False, nthreads=self.nthreads, prior_signal=sky_model_tod)
 
     def apply_T_adjoint(self, scan_tod_arr, sky_model_tod: NDArray | None = None):
-        """Return the transpose ``T^T`` of the transfer function applied to one scan."""
+        """Return the transpose `T^T` of the transfer function applied to one scan."""
         if self.TF is None:
             return scan_tod_arr
         else:
@@ -241,7 +241,7 @@ class CGMapmaker:
         """
         Applies the LHS of the mapmaking problem P^T T^T N^-1 T P m to an input map.
 
-        The master holds the full-sky iterate ``in_map``; each rank receives only the values at its
+        The master holds the full-sky iterate `in_map`; each rank receives only the values at its
         locally-observed pixels (a broadcast of the full map in full mode), applies its block of the
         operator into a local buffer, and the contributions are summed back into a full-sky map on
         the master.
