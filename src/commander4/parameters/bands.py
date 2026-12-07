@@ -81,18 +81,21 @@ def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
     polbands_by_pol: dict[str, list[CompSepPolBandConfig]] = {"I": [], "QU": []}
     for band_name in params.compsep.bands:
         band = params.compsep.bands[band_name]
+        polarization = band.polarization
         if band.get_from == "tod":
             if band_name not in tod_bands:
                 raise ValueError(f"'compsep.bands.{band_name}' takes its map from TOD processing, "
                                  f"but no experiment has a band {band_name!r}. The TOD bands are "
                                  f"{list(tod_bands)}.")
             tod_pol = tod_bands[band_name].polarization
-            if not set(SPLIT_POLS[band.polarization]) <= set(SPLIT_POLS[tod_pol]):
-                raise ValueError(
-                    f"'compsep.bands.{band_name}' requests polarization {band.polarization!r}, "
-                    f"but TOD band {band_name!r} produces only {tod_pol!r}."
-                )
-        for pol in SPLIT_POLS[band.polarization]:
+            if polarization is None:
+                polarization = tod_pol
+            # A polarization the TOD band does not make would leave its CompSep rank waiting.
+            if not set(SPLIT_POLS[polarization]) <= set(SPLIT_POLS[tod_pol]):
+                raise ValueError(f"'compsep.bands.{band_name}' requests polarization "
+                                 f"{polarization!r}, but TOD band {band_name!r} produces only "
+                                 f"{tod_pol!r}.")
+        for pol in SPLIT_POLS[polarization]:
             polbands_by_pol[pol].append(CompSepPolBandConfig(band_name=band_name, pol=pol))
     return tuple(polbands_by_pol["I"] + polbands_by_pol["QU"])
 

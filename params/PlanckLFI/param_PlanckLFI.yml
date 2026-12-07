@@ -77,13 +77,10 @@ compsep:
     # These are bands received from the TOD processing, and listed under `experiments`.
     Planck30GHz:
       get_from: tod
-      polarization: "IQU"
     Planck44GHz:
       get_from: tod
-      polarization: "IQU"
     Planck70GHz:
       get_from: tod
-      polarization: "IQU"
 
     ### MAP BANDS ###
     # These are map-only bands, read directly from file.

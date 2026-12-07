@@ -82,9 +82,6 @@ class CGMapmaker:
         band_params = params.experiments[detector_tod.experiment_name].bands[detector_tod.band_name]
         self.CG_maxiter = band_params.tod_processing.cg_mapmaker.max_iter
         self.CG_tol = band_params.tod_processing.cg_mapmaker.err_tol
-        if self.CG_maxiter is None or self.CG_tol is None:
-            raise ValueError(f"Band {detector_tod.band_name} uses the CG mapmaker, so "
-                             "tod_processing.cg_mapmaker.max_iter and err_tol must be set.")
         self.CG_check_interval = CG_check_interval
         self._ncomp = 1 if detector_tod.pols == "I" else 3
         # The same domain the view converts the pointing with, so the two always agree.

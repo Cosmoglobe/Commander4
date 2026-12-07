@@ -20,7 +20,7 @@ from commander4.math_utils.alm import _dot_complex_alm_1D_arrays
 from commander4.sky.comp_list import CompList
 from commander4.compsep.perpix_solver import solve_compsep_perpix
 from commander4.parameters.resolve import params_from_dict
-from param_fakes import BAND, BASE
+from param_fakes import BAND, BASE, FILE_BAND
 
 
 def _make_component_cfg(polarization: str = "IQU", lmax: int = 2, **params) -> dict:
@@ -108,7 +108,7 @@ def _make_group_params(band_polarization: str = "IQU", **sampling_group_sections
     sampling groups."""
     components = {name: _make_component_cfg("IQU")
                   for name in ("CMB", "ThermalDust", "FreeFree")}
-    bands = {"Planck30GHz": {"get_from": "file", "polarization": band_polarization}}
+    bands = {"Planck30GHz": {**FILE_BAND, "polarization": band_polarization}}
     return _params(components, {"bands": bands, **sampling_group_sections})
 
 

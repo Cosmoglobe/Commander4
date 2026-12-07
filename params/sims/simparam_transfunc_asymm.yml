@@ -78,10 +78,8 @@ compsep:
   bands:
     Band30GHz:
       get_from: tod
-      polarization: "IQU"
     Band44GHz:
       get_from: tod
-      polarization: "IQU"
     Band70GHz: !disable
       get_from: tod
       polarization: "IQU"

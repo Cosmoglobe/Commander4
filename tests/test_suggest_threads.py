@@ -20,9 +20,9 @@ def _params_dict(num_threads: int | list[int] = 4) -> dict:
     params = {
         **copy.deepcopy(BASE),
         "components": {"CMB": {"component_class": "CMB", "polarization": "IQU", "lmax": 10}},
-        "experiments": {"Example": {**BAND, "bands": {
+        "experiments": {"Example": {**BAND, "eval_nside": 1024, "bands": {
             "Low": {"eval_nside": 128, "polarization": "IQU", "detectors": {"detector": {}}},
-            "High": {"eval_nside": 1024, "detectors": {"detector": {}}},
+            "High": {"detectors": {"detector": {}}},
         }}},
         "compsep": {
             "bands": {

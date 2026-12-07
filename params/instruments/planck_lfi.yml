@@ -30,12 +30,13 @@ noise_prior:
 psd_fit_nu_min: 0.0  # [Hz]
 psd_fit_nu_max: 2.0
 
+polarization: "IQU"
+
 bands:
   Planck30GHz:
     freq: 28.4    # [GHz]
     fwhm: 32.4    # [arcmin]
     eval_nside: 512
-    polarization: "IQU"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_30.txt"
     detectors:
@@ -48,7 +49,6 @@ bands:
     freq: 44.1
     fwhm: 27.1
     eval_nside: 512
-    polarization: "IQU"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_44.txt"
     detectors:
@@ -63,7 +63,6 @@ bands:
     freq: 70.1
     fwhm: 13.3
     eval_nside: 1024
-    polarization: "IQU"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_70.txt"
     detectors:

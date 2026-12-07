@@ -68,7 +68,6 @@ compsep:
   bands:
     Band100GHz:
       get_from: tod
-      polarization: "IQU"
 
 # ----------------------------------------
 # COMPONENTS

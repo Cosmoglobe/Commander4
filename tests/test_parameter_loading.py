@@ -116,9 +116,30 @@ def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
     (tmp_path / "params.yml").write_text(
         "experiments:\n  Exp:\n    ? !include instrument.yml\n    tod_processing:\n"
         "      mapmaker: CG\n", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"instrument.yml:4: an included file may not set "
-                                         r"tod_processing"):
+    with pytest.raises(ValueError, match=r"instrument.yml:4: a file included in an experiment "
+                                         r"may not set tod_processing"):
         load_params(str(tmp_path / "params.yml"))
+
+    # Also through a file that the instrument file includes.
+    (tmp_path / "outer.yml").write_text("? !include instrument.yml\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text("experiments:\n  Exp:\n    ? !include outer.yml\n",
+                                         encoding="utf-8")
+    with pytest.raises(ValueError, match=r"instrument.yml:4: a file included in an experiment"):
+        load_params(str(tmp_path / "params.yml"))
+
+
+def test_a_run_file_may_include_a_base_run_file(tmp_path) -> None:
+    """A base run file included at the top may set tod_processing; the run file's values win."""
+    (tmp_path / "base.yml").write_text(
+        "output: {dir: base}\nexperiments:\n  Exp:\n    tod_processing:\n"
+        "      abs_gain: {enabled: true}\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text("? !include base.yml\noutput: {dir: variant}\n",
+                                         encoding="utf-8")
+
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    assert params_dict == {"output": {"dir": "variant"}, "experiments": {"Exp": {
+        "tod_processing": {"abs_gain": {"enabled": True}}}}}
 
 
 def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path) -> None:

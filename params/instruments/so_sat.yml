@@ -30,16 +30,17 @@ noise_prior:
 psd_fit_nu_min: 0.02    # [Hz] The frequency range the 1/f parameters are fitted over. These files
 psd_fit_nu_max: 2.0     # are sampled at ~4.2 Hz, so Nyquist is ~2.1 Hz.
 
+polarization: "IQU"
+processing_masks:
+  ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
+  gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
+
 bands:
   SO_SAT_ws0_f090:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws0_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws0_f090.yml"
 
@@ -47,11 +48,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws0_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws0_f150.yml"
 
@@ -59,11 +56,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws1_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws1_f090.yml"
 
@@ -71,11 +64,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws1_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws1_f150.yml"
 
@@ -83,11 +72,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws2_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws2_f090.yml"
 
@@ -95,11 +80,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws2_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws2_f150.yml"
 
@@ -107,11 +88,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws3_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws3_f090.yml"
 
@@ -119,11 +96,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws3_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws3_f150.yml"
 
@@ -131,11 +104,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws4_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws4_f090.yml"
 
@@ -143,11 +112,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws4_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws4_f150.yml"
 
@@ -155,11 +120,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws5_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws5_f090.yml"
 
@@ -167,11 +128,7 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws5_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws5_f150.yml"
 
@@ -179,11 +136,7 @@ bands:
     eval_nside: 512
     fwhm: 30.0 # [arcmin]
     freq: 90.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws6_f090.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws6_f090.yml"
 
@@ -191,10 +144,6 @@ bands:
     eval_nside: 1024
     fwhm: 17.0 # [arcmin]
     freq: 150.0 # [GHz]
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_SAT_sat3_deep/filelist_SO_SAT_ws6_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_sat_detectors/detectors_ws6_f150.yml"

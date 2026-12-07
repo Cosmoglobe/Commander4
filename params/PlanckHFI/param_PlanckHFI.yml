@@ -87,22 +87,16 @@ compsep:
     # These are bands received from the TOD processing, and listed under `experiments`.
     Planck100GHz:
       get_from: tod
-      polarization: "IQU"
     Planck143GHz:
       get_from: tod
-      polarization: "IQU"
     Planck217GHz:
       get_from: tod
-      polarization: "IQU"
     Planck353GHz:
       get_from: tod
-      polarization: "IQU"
     Planck545GHz:
       get_from: tod
-      polarization: "I"
     Planck857GHz:
       get_from: tod
-      polarization: "I"
 
     ### MAP BANDS ###
     # Map-only bands, read directly from file. HFI alone cannot separate synchrotron and free-free

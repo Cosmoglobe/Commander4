@@ -97,7 +97,7 @@ def test_unknown_reader_is_rejected_before_data_access(tmp_path) -> None:
 def test_sampling_group_unknown_keys_are_rejected(tmp_path) -> None:
     params = _valid_params()
     params["compsep"] = {
-        "bands": {"Band": {"polarization": "I"}},
+        "bands": {"Band": {"get_from": "tod"}},
         "cg_sampling_groups": {"amplitudes": {"not_a_setting": 1}},
     }
 
@@ -124,8 +124,8 @@ def test_empty_top_level_block_must_be_a_mapping(tmp_path) -> None:
 def test_path_checks_are_optional_and_use_the_current_directory(tmp_path, monkeypatch) -> None:
     """Every registry key marked as a path is checked; the output directory is not."""
     params = _valid_params()
-    params["experiments"]["Example"]["bands"]["Band"]["filelist"] = "input.txt"
-    params["experiments"]["Example"]["bands"]["Band"]["bad_PIDs_path"] = "bad.npy"
+    params["experiments"]["Example"]["filelist"] = "input.txt"
+    params["experiments"]["Example"]["bad_PIDs_path"] = "bad.npy"
     parameter_file = _write_params(tmp_path, params)
     monkeypatch.chdir(tmp_path)
 

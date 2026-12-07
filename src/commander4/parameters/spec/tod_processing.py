@@ -1,9 +1,10 @@
 """Registry of the `tod_processing` block of a band: what the TOD side does to its data.
 
 Like any band key, it may be written on the experiment (`experiments.<exp>.tod_processing`), and
-then holds for all its bands; a band's own block wins, key by key. Every step is off unless its
-`enabled` is true, so deleting a step's block switches the step off. The order in which the steps
-run is fixed in the code (`tod/processing.py`), not by the parameter file.
+then holds for all its bands; a band's own block wins, key by key. Every step but the sigma0
+estimate is off unless its `enabled` is true, so deleting a step's block switches the step off. The
+sigma0 estimate is part of the basic noise weighting, and is on unless switched off. The order in
+which the steps run is fixed in the code (`tod/processing.py`), not by the parameter file.
 """
 from commander4.parameters.spec_types import P
 
@@ -35,17 +36,17 @@ def gain_term(what: str, default_calibrator: str) -> dict:
 
 
 TOD_PROCESSING = dict(
-    _doc="What the TOD side does to the data of this band. Mapmaking always runs; every other "
-         "step has `enabled` (off by default). May be written on the experiment, for all its "
-         "bands.",
+    _doc="What the TOD side does to the data of this band. Mapmaking always runs, and sigma0 is "
+         "estimated unless switched off; every other step is off unless its `enabled` is true. "
+         "May be written on the experiment, for all its bands.",
 
     mapmaker=P("bin", "bin: the binned mapmaker. CG: the iterative mapmaker, which can "
                "deconvolve a bolometer transfer function.", choices=("bin", "CG")),
     cg_mapmaker=dict(
-        _doc="Read only when the mapmaker is CG, and then both are required.",
-        max_iter=P(None, "Largest number of CG iterations per map.", type=int),
-        err_tol=P(None, "The CG stops when the squared relative preconditioned residual is below "
-                  "this.", type=float),
+        _doc="Read only when the mapmaker is CG.",
+        max_iter=P(60, "Largest number of CG iterations per map."),
+        err_tol=P(1.0e-8, "The CG stops when the squared relative preconditioned residual is "
+                  "below this."),
     ),
 
     jump_detection=dict(
@@ -79,7 +80,8 @@ TOD_PROCESSING = dict(
         _doc="Estimate the white-noise level sigma0 of every detector-scan from the residual, in "
              "every iteration: inside the correlated-noise draw when that runs, alone otherwise. "
              "For HFI also once more after the demodulation.",
-        enabled=P(False, "Estimate sigma0. Off: sigma0 keeps its start value."),
+        enabled=P(True, "Estimate sigma0. Off: sigma0 keeps its start value (C3's "
+                  "TOD_FIX_SIGMA0)."),
         method=P("pairwise", "pairwise: from differences of neighbouring samples. binned_psd: the "
                  "bottom of the binned power spectrum.", choices=("pairwise", "binned_psd")),
         decimation=P(1, "Average the TOD in blocks of this many samples before the pairwise "

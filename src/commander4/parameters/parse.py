@@ -11,7 +11,8 @@ The rules for combining files are:
     not set the same key.
   * `key: !disable` deletes the key and everything below it, also when its value came from an
     included file. The result is as if the key had never been written.
-  * An included file may not set `tod_processing`, so that the run's choices are in the run file.
+  * A file included in an experiment (an instrument file) may not set `tod_processing`, so that
+    the run's choices are in a run file. A run file may include a shared base run file at its top.
   * Any other YAML tag is an error.
 """
 
@@ -144,6 +145,13 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
             file_where = {}
             tree = _read_file(os.path.join(os.path.dirname(loader.name), name), path, file_where,
                               included_by)
+            # A file included in an experiment describes the instrument; the run file chooses
+            # what the TOD side does. `file_where` holds the keys of the files it includes too.
+            for key_path, origin in file_where.items():
+                if path[:1] == ("experiments",) and key_path[-1] == "tod_processing":
+                    raise ValueError(f"{origin}: a file included in an experiment may not set "
+                                     "tod_processing. What the TOD side does is a choice of the "
+                                     "run: write it in a run file.")
             for key in tree:
                 if key in included:
                     raise ValueError(f"'{'.'.join(map(str, path + (key,)))}' is set in two "
@@ -167,11 +175,6 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
             raise ValueError(f"'{'.'.join(map(str, path + (key,)))}' is set twice in "
                              f"{loader.name}: lines {line_of_key[key]} and {line}")
         line_of_key[key] = line
-        # `included_by` ends with this file, so a longer chain means this file was included.
-        if key == "tod_processing" and len(included_by) > 1:
-            raise ValueError(f"{loader.name}:{line}: an included file may not set tod_processing. "
-                             "What the TOD side does is a choice of the run: write it in the run "
-                             "file.")
         if value_node.tag == "!disable":
             value = DISABLED
         else:

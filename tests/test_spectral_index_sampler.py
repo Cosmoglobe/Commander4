@@ -16,7 +16,7 @@ from commander4.compsep.spectral_sampling import MCMCGroup, sample_spectral_para
 from commander4.data_models.band_map import BandMap
 from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
-from param_fakes import BASE
+from param_fakes import BASE, FILE_BAND
 
 NSIDE, LMAX, NU, TRUE_BETA = 4, 8, 60.0, -3.0
 
@@ -43,7 +43,7 @@ def _make_setup(start_beta: float = TRUE_BETA, **beta_settings):
         "lmax": LMAX, "polarization": "IQU", "nu_ref": 30.0, "beta": TRUE_BETA}
     params = params_from_dict({**BASE, "components": {"sync": sync}, "compsep": {
         "double_precision": True,
-        "bands": {"Band60": {"get_from": "file", "polarization": "I"}},
+        "bands": {"Band60": FILE_BAND},
         "per_pixel_sampling_groups": {"amps": {"comps": ["sync"]}},
         "mcmc_sampling_groups": {"betas": {
             "sample": {"sync": {"beta": {"proposal_sigma": 0.1, **beta_settings}}},

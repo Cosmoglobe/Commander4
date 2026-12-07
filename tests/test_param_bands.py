@@ -14,7 +14,7 @@ import numpy as np
 
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
-from param_fakes import BAND, BASE
+from param_fakes import BAND, BASE, FILE_BAND
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
 from commander4.parameters.bands import (band_lmax, band_nside, compsep_band_source,
                                           compsep_enabled, enabled_compsep_polbands,
@@ -73,6 +73,27 @@ def test_compsep_band_cannot_request_polarizations_the_tod_band_does_not_make():
         enabled_compsep_polbands(params)
 
 
+@pytest.mark.parametrize("compsep_band, polbands", [
+    ({"get_from": "tod"}, [("BandA", "I"), ("BandA", "QU")]),  # The TOD band's IQU.
+    ({"get_from": "tod", "polarization": "I"}, [("BandA", "I")]),  # Narrowed to I.
+])
+def test_a_tod_band_in_compsep_takes_the_polarization_of_its_tod_band(compsep_band, polbands):
+    params = params_from_dict({**BASE,
+        "experiments": {"EXP": {**BAND, "polarization": "IQU", "bands": {"BandA": {}}}},
+        "compsep": {"cg_sampling_groups": {"amps": {}}, "bands": {"BandA": compsep_band}}})
+    assert [(p.band_name, p.pol) for p in enabled_compsep_polbands(params)] == polbands
+
+
+def test_compsep_band_keys_depend_on_get_from():
+    """A TOD band takes no file-band keys, and a file band must describe its map."""
+    with pytest.raises(ValueError, match="Unknown parameter 'compsep.bands.BandA.fwhm"):
+        params_from_dict({**BASE, "compsep": {"bands": {
+            "BandA": {"get_from": "tod", "fwhm": 30.0}}}})
+    without_freq = {key: value for key, value in FILE_BAND.items() if key != "freq"}
+    with pytest.raises(ValueError, match="'compsep.bands.Map.freq' is required"):
+        params_from_dict({**BASE, "compsep": {"bands": {"Map": without_freq}}})
+
+
 def test_tod_band_without_detectors_is_rejected():
     params = params_from_dict({**BASE, "experiments": {"EXP": {
         **BAND, "detectors": {}, "bands": {"BandA": {}}}}})
@@ -90,10 +111,8 @@ def test_band_nside_reads_fits_header_when_file_band_omits_eval_nside(tmp_path):
     hp.write_map(fits_path, np.zeros(hp.nside2npix(8), dtype=np.float32), overwrite=True)
     params = params_from_dict({**BASE,
         "components": {"cmb": {"component_class": "CMB", "polarization": "I", "lmax": 20}},
-        "compsep": {"bands": {"Map": {
-            "get_from": "file", "polarization": "I",
-            "signal_map": {"path": str(fits_path), "dataset_names": ["I_STOKES", None, None]},
-        }}}})
+        "compsep": {"bands": {"Map": {**FILE_BAND, "signal_map": {
+            "path": str(fits_path), "dataset_names": ["I_STOKES", None, None]}}}}})
     assert band_nside(params.compsep.bands.Map) == 8
     _validate_component_lmax(CompList.init_from_params(params), params)
 
@@ -144,7 +163,7 @@ def test_a_compsep_band_is_described_by_its_tod_band_or_by_its_own_entry():
     """A `get_from: tod` band is found by its name alone, in whichever experiment holds it."""
     params = params_from_dict({**BASE, "compsep": {"bands": {
         "BandB": {"get_from": "tod", "polarization": "I"},
-        "Map30": {"get_from": "file", "polarization": "I", "eval_nside": 16}}},
+        "Map30": {**FILE_BAND, "eval_nside": 16}}},
         "experiments": {"EXP": {**BAND, "bands": {"BandA": {}}},
                         "EXP2": {**BAND, "bands": {"BandB": {}}}}})
 

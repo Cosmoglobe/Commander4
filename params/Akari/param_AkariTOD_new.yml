@@ -80,7 +80,6 @@ compsep:
 
     AKARI090:
       get_from: tod
-      polarization: "I"
 
     ### MAP BANDS ###
     # These are map-only bands, read directly from file.

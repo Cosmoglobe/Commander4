@@ -262,3 +262,30 @@ def test_logging_level_off_resolves_as_string(tmp_path) -> None:
     )
     tree, _ = _resolve(tmp_path, text)
     assert tree["output"]["logging"]["file"]["level"] == "off"
+
+
+def test_a_run_value_on_the_experiment_that_no_band_receives_is_refused(tmp_path) -> None:
+    """Every band replaces the run file's `eval_nside` of the experiment, so it does nothing."""
+    text = COMPLETE.replace("      A: {freq: 30.0}", "      A: {freq: 30.0, eval_nside: 8}")
+    with pytest.raises(ValueError, match=r"'experiments.EXP.eval_nside' \(params.yml:\d+\) has "
+                                         "no effect: every band of EXP sets its own value"):
+        _resolve(tmp_path, text)
+
+
+def test_a_command_line_value_on_the_experiment_that_no_band_receives_is_refused(tmp_path) -> None:
+    text = COMPLETE.replace("    fwhm: 10.0\n", "").replace(
+        "      A: {freq: 30.0}", "      A: {freq: 30.0, fwhm: 10.0}").replace(
+        "      B: {freq: 44.0, eval_nside: 32}", "      B: {freq: 44.0, fwhm: 10.0}")
+    _resolve(tmp_path, text)
+    with pytest.raises(ValueError, match=r"'experiments.EXP.fwhm' \(command line\) has no effect"):
+        _resolve(tmp_path, text, overrides=("experiments.EXP.fwhm=20.0",))
+
+
+def test_an_instrument_value_that_the_kept_bands_replace_is_allowed(tmp_path) -> None:
+    """An instrument file sets a value on the experiment and replaces it on band A; a run that
+    keeps only band A is correct, although the experiment's value then reaches no band."""
+    (tmp_path / "inst.yml").write_text('band_unit: uK_RJ\nbands:\n  A: {band_unit: "MJy/sr"}\n')
+    text = COMPLETE.replace("    band_unit: uK_RJ\n", "    ? !include inst.yml\n").replace(
+        "      B: {freq: 44.0, eval_nside: 32}", "      B: !disable")
+    tree, _ = _resolve(tmp_path, text)
+    assert tree["experiments"]["EXP"]["bands"]["A"]["band_unit"] == "MJy/sr"

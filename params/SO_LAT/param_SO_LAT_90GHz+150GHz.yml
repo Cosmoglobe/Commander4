@@ -64,11 +64,9 @@ compsep:
     ### TOD BANDS ###
     SO_LAT_i1ws0_f090:
       get_from: tod
-      polarization: "IQU"
 
     SO_LAT_i1ws0_f150:
       get_from: tod
-      polarization: "IQU"
 
     ###### HASLAM MAPS ######
     Haslam408MHz:
@@ -220,19 +218,5 @@ experiments:
     bands:
       SO_LAT_i1ws0_f090:
         band_weight: 233
-        tod_processing:
-          abs_gain:
-            calibrate_against: "sky"
-          rel_gain:
-            calibrate_against: "sky"
-          temporal_gain:
-            calibrate_against: "sky"
       SO_LAT_i1ws0_f150:
         band_weight: 228
-        tod_processing:
-          abs_gain:
-            calibrate_against: "sky"
-          rel_gain:
-            calibrate_against: "sky"
-          temporal_gain:
-            calibrate_against: "sky"

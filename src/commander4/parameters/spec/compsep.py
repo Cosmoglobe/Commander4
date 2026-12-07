@@ -3,7 +3,7 @@
 There is no CompSep nside: the resolution is per band (`eval_nside`) and per component (`lmax`).
 Nothing here can be overridden per experiment or per band.
 """
-from commander4.parameters.spec_types import P, REQUIRED
+from commander4.parameters.spec_types import P, REQUIRED, Switch
 
 POLARIZATIONS = ("I", "QU", "IQU")
 MAP_UNITS = ("uK_RJ", "mK_RJ", "K_RJ", "uK_CMB", "mK_CMB", "K_CMB", "MJy/sr")
@@ -68,36 +68,46 @@ MAP_FILE = dict(
                     "column that does not exist.", type=list),
 )
 
-COMPSEP_BAND = dict(
-    _doc="One band that CompSep sees. `get_from: tod` takes the map TOD processing made of the "
-         "experiment band with the same name, and needs only `polarization`. `get_from: file` "
-         "reads a map from disk, and must describe it: signal_map, rms_map, fwhm and freq.",
-    get_from=P(REQUIRED, "tod: the map of the experiment band with this name. file: a map file.",
-               choices=("tod", "file")),
-    polarization=P(REQUIRED, "Which Stokes parameters CompSep uses. An IQU band takes two CompSep "
-                   "ranks, an I or QU band one.", choices=POLARIZATIONS),
-    eval_nside=P(None, "File bands: the resolution CompSep works at. The map is regraded to it. "
-                 "Not set: the resolution of the map file.", type=int),
-    lmax=P(None, "File bands: the highest multipole at which components are compared with this "
-           "band. Not set: 3*nside - 1. A band from TOD processing uses the `lmax` of its "
-           "experiment band.", type=int),
-    signal_map=MAP_FILE,
-    rms_map=dict(
-        type=P("rms", "rms: the file holds a standard deviation per pixel. debug_uniform: no "
-               "file; the rms is the mean absolute signal everywhere.",
-               choices=("rms", "debug_uniform")),
-        **MAP_FILE,
+GET_FROM = P(REQUIRED, "tod: the map that TOD processing makes of the experiment band with this "
+             "name. file: a map file, which the other keys describe.", choices=("tod", "file"))
+
+COMPSEP_BAND = Switch(on="get_from", cases=dict(
+    tod=dict(
+        get_from=GET_FROM,
+        polarization=P(None, "Which Stokes parameters CompSep uses: I, QU or IQU. Not set: those "
+                       "of the experiment band. An IQU band takes two CompSep ranks.",
+                       choices=POLARIZATIONS),
     ),
-    add_signal_fraction_to_rms=P(0.0, "Add this fraction of the mean absolute signal to the rms "
-                                 "in quadrature."),
-    fwhm=P(None, "File bands: the Gaussian beam of the map [arcmin].", type=float),
-    freq=P(None, "File bands: the band centre [GHz]. SEDs are evaluated at this one frequency.",
-           type=float),
-    units=P(None, "File bands: the unit of the file. Not set: the unit in the FITS header.",
-            choices=MAP_UNITS),
-    ordering=P(None, "File bands: the HEALPix ordering. Not set: as the FITS header says.",
-               choices=("RING", "NEST")),
-)
+    file=dict(
+        get_from=GET_FROM,
+        polarization=P(REQUIRED, "Which Stokes parameters CompSep uses. An IQU band takes two "
+                       "CompSep ranks, an I or QU band one.", choices=POLARIZATIONS),
+        eval_nside=P(None, "The resolution CompSep works at. The map is regraded to it. Not set: "
+                     "the resolution of the map file.", type=int),
+        lmax=P(None, "The highest multipole at which components are compared with this band. Not "
+               "set: 3*nside - 1.", type=int),
+        signal_map=dict(
+            path=P(REQUIRED, "The FITS file.", type=str, path=True),
+            dataset_names=P(REQUIRED, "The FITS column names of I, Q and U. Always three entries; "
+                            "null for a column that does not exist.", type=list),
+        ),
+        rms_map=dict(
+            type=P("rms", "rms: the file holds a standard deviation per pixel. debug_uniform: no "
+                   "file; the rms is the mean absolute signal everywhere.",
+                   choices=("rms", "debug_uniform")),
+            **MAP_FILE,
+        ),
+        add_signal_fraction_to_rms=P(0.0, "Add this fraction of the mean absolute signal to the "
+                                     "rms in quadrature."),
+        fwhm=P(REQUIRED, "The Gaussian beam of the map [arcmin].", type=float),
+        freq=P(REQUIRED, "The band centre [GHz]. SEDs are evaluated at this one frequency.",
+               type=float),
+        units=P(None, "The unit of the file. Not set: the unit in the FITS header.",
+                choices=MAP_UNITS),
+        ordering=P(None, "The HEALPix ordering. Not set: as the FITS header says.",
+                   choices=("RING", "NEST")),
+    ),
+))
 
 COMPSEP = dict(
     _doc="What the component-separation side does with the band maps. Without any sampling group "
@@ -121,5 +131,9 @@ COMPSEP = dict(
              "amplitude groups, the MCMC groups, and then all amplitude groups again.",
         _any_name=MCMC_SAMPLING_GROUP,
     ),
-    bands=dict(_any_name=COMPSEP_BAND),
+    bands=dict(
+        _doc="The bands CompSep sees, by name. `get_from: tod` takes the map of the experiment "
+             "band with the same name; `get_from: file` reads a map from disk.",
+        _any_name=COMPSEP_BAND,
+    ),
 )

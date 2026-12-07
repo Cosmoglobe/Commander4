@@ -31,28 +31,24 @@ noise_prior:
 psd_fit_nu_min: 0.02  # [Hz]
 psd_fit_nu_max: 10.0
 
+eval_nside: 8192
+polarization: "IQU"
+# processing_mask: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources.fits
+processing_masks:
+  ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
+  gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
+
 bands:
   SO_LAT_i1ws0_f090:
     freq: 90.0    # [GHz]
     fwhm: 2.2     # [arcmin]
-    eval_nside: 8192
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_LAT_v2/filelist_SO_LAT_i1ws0_f090.txt"
-    # processing_mask: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources.fits
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_lat_detectors/detectors_i1ws0_f090.yml"
 
   SO_LAT_i1ws0_f150:
     freq: 150.0
     fwhm: 1.4
-    eval_nside: 8192
-    polarization: "IQU"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_SO/filelists/SO_LAT_v2/filelist_SO_LAT_i1ws0_f150.txt"
-    processing_masks:
-      ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
-      gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
     detectors:
       ? !include "so_lat_detectors/detectors_i1ws0_f150.yml"

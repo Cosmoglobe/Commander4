@@ -15,7 +15,7 @@ from commander4.compsep.spectral_sampling import MCMCGroup, group_chisq
 from commander4.data_models.band_map import BandMap
 from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
-from param_fakes import BASE
+from param_fakes import BASE, FILE_BAND
 
 NSIDE = 2
 NPIX = 12*NSIDE**2
@@ -68,8 +68,8 @@ class TestReadChisqMask:
         sync = {"component_class": "Synchrotron", "lmax": 2, "polarization": "I",
                 "beta": -3.1, "nu_ref": 30.0}
         params = params_from_dict({**BASE, "components": {"sync": sync}, "compsep": {
-            "bands": {"Map30": {"get_from": "file", "polarization": "I",
-                                "signal_map": {"path": str(tmp_path / "map.fits")}}},
+            "bands": {"Map30": {**FILE_BAND, "signal_map": {
+                "path": str(tmp_path / "map.fits"), "dataset_names": ["I_STOKES", None, None]}}},
             "mcmc_sampling_groups": {"beta": {"sample": {"sync": {"beta": {"proposal_sigma": 0.1}}},
                                               "chisq_mask": str(tmp_path / "mask.fits")}}}})
         mpi_info = Bunch(compsep=Bunch(comm=MPI.COMM_SELF, band_name="Map30"))

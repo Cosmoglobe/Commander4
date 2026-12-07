@@ -24,10 +24,10 @@ GIBBS = dict(
 RESOURCES = dict(
     _doc="Thread counts. The number of MPI tasks per band is derived from the bands.",
     tod=dict(
-        num_threads=P(REQUIRED, "Threads per TOD rank.", type=int),
+        num_threads=P(1, "Threads per TOD rank."),
     ),
     compsep=dict(
-        num_threads=P(REQUIRED, "Threads per CompSep rank: one number, or a list with one number "
+        num_threads=P(1, "Threads per CompSep rank: one number, or a list with one number "
                       "per rank. `c4-suggest-threads` suggests a list.", type=(int, list)),
     ),
 )

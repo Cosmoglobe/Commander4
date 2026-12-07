@@ -77,7 +77,6 @@ compsep:
     # These are bands received from the TOD processing, and listed under `experiments`.
     Planck30GHz:
       get_from: tod
-      polarization: "IQU"
     Planck44GHz: !disable
       get_from: tod
       polarization: "IQU"

@@ -9,7 +9,7 @@ from commander4.diagnostics import log as _log  # noqa: F401 (registers logger.s
 from commander4.mpi.setup import init_mpi, init_mpi_compsep, init_mpi_tod, split_tod_ranks
 from commander4.parameters.resolve import params_from_dict
 from commander4.parameters.bands import TODBandConfig, enabled_compsep_polbands, enabled_tod_bands
-from param_fakes import BAND, BASE
+from param_fakes import BAND, BASE, FILE_BAND
 
 
 def _tod_band(band_weight: float | str) -> dict:
@@ -19,7 +19,7 @@ def _tod_band(band_weight: float | str) -> dict:
 # Compsep ranks are only allocated when there is a sampling group to run on them.
 COMPSEP = {"bands": {"BandA": {"polarization": "IQU", "get_from": "tod"},
                      "BandB": {"polarization": "QU", "get_from": "tod"},
-                     "FileBand": {"polarization": "I", "get_from": "file"}},
+                     "FileBand": FILE_BAND},
            "cg_sampling_groups": {"amps": {}}}
 
 

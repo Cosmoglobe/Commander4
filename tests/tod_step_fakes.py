@@ -50,7 +50,8 @@ def fake_tod_samples(band, sigma0: float, abs_gain: float = 1.0,
     default settings, except that `corr_noise` sets the noise settings. sigma0 is not sampled.
     """
     ndet = band.ndet
-    noise = make_step(Noise, 1, ndet, settings={"corr_noise": corr_noise or {}})
+    noise = make_step(Noise, 1, ndet, settings={"corr_noise": corr_noise or {},
+                                                "sigma0": {"enabled": False}})
     noise.noise_params = np.full((1, ndet, 1), sigma0)
     return SimpleNamespace(
         experiment_data=band, band_comm=MPI.COMM_SELF, chain=1, noise=noise,

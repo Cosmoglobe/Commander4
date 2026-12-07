@@ -4,7 +4,8 @@
 
 BASE holds the required keys outside the experiments and components. BAND holds a band's
 required keys; written on the experiment, they hold for all its bands, and a test overrides any
-of them on the band or after `**BAND`.
+of them on the band or after `**BAND`. FILE_BAND holds the required keys of a `compsep.bands`
+entry that reads its map from a file, which no test here reads.
 """
 
 BASE = {
@@ -27,4 +28,12 @@ BAND = {
     "noise_prior": {"fknee": [10.0, float("inf")], "alpha": [-2.7, float("inf")]},
     "psd_fit_nu_min": 0.0,
     "psd_fit_nu_max": 10.0,
+}
+
+FILE_BAND = {
+    "get_from": "file",
+    "polarization": "I",
+    "freq": 30.0,
+    "fwhm": 30.0,
+    "signal_map": {"path": "map.fits", "dataset_names": ["I_STOKES", None, None]},
 }

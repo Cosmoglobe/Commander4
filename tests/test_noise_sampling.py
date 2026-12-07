@@ -614,7 +614,9 @@ class TestSampleCorrelatedNoise:
     @pytest.mark.parametrize("psd_bin", [False, True])
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
-        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin}}
+        # sigma0 off: its estimate would see the lines that the fit window must leave out.
+        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin},
+                    "sigma0": {"enabled": False}}
         noise = make_step(Noise, settings=settings)
         config = noise.cfg
         model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [1.0, 2.0], [1.0, 2.0]])

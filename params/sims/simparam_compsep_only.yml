@@ -71,22 +71,16 @@ compsep:
   bands:
     Band30GHz:
       get_from: tod
-      polarization: "IQU"
     Band44GHz:
       get_from: tod
-      polarization: "IQU"
     Band70GHz:
       get_from: tod
-      polarization: "IQU"
     Band100GHz:
       get_from: tod
-      polarization: "IQU"
     Band217GHz:
       get_from: tod
-      polarization: "IQU"
     Band353GHz:
       get_from: tod
-      polarization: "IQU"
 
 # ----------------------------------------
 # COMPONENTS

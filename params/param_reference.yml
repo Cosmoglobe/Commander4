@@ -25,12 +25,12 @@ resources:
 
   tod:
     # Threads per TOD rank.
-    num_threads: REQUIRED
+    num_threads: 1
 
   compsep:
     # Threads per CompSep rank: one number, or a list with one number per rank. `c4-suggest-threads`
     # suggests a list.
-    num_threads: REQUIRED
+    num_threads: 1
 
 # Everything the run writes, to disk and to the console.
 output:
@@ -190,30 +190,37 @@ compsep:
       # not enter the amplitude solve.
       chisq_mask: null
 
+  # The bands CompSep sees, by name. `get_from: tod` takes the map of the experiment band with the
+  # same name; `get_from: file` reads a map from disk.
   bands:
 
-    # One band that CompSep sees. `get_from: tod` takes the map TOD processing made of the
-    # experiment band with the same name, and needs only `polarization`. `get_from: file` reads a
-    # map from disk, and must describe it: signal_map, rms_map, fwhm and freq.
     <name>:
-      # tod: the map of the experiment band with this name. file: a map file. One of: tod, file.
-      get_from: REQUIRED
+      # tod: the map that TOD processing makes of the experiment band with this name. file: a map
+      # file, which the other keys describe. One of: tod, file.
+      get_from: tod
+      # Which Stokes parameters CompSep uses: I, QU or IQU. Not set: those of the experiment band.
+      # An IQU band takes two CompSep ranks. One of: I, QU, IQU.
+      polarization: null
+
+    <name>:
+      # tod: the map that TOD processing makes of the experiment band with this name. file: a map
+      # file, which the other keys describe. One of: tod, file.
+      get_from: file
       # Which Stokes parameters CompSep uses. An IQU band takes two CompSep ranks, an I or QU band
       # one. One of: I, QU, IQU.
       polarization: REQUIRED
-      # File bands: the resolution CompSep works at. The map is regraded to it. Not set: the
-      # resolution of the map file.
+      # The resolution CompSep works at. The map is regraded to it. Not set: the resolution of the
+      # map file.
       eval_nside: null
-      # File bands: the highest multipole at which components are compared with this band. Not set:
-      # 3*nside - 1. A band from TOD processing uses the `lmax` of its experiment band.
+      # The highest multipole at which components are compared with this band. Not set: 3*nside - 1.
       lmax: null
 
       signal_map:
         # The FITS file.
-        path: null
+        path: REQUIRED
         # The FITS column names of I, Q and U. Always three entries; null for a column that does not
         # exist.
-        dataset_names: null
+        dataset_names: REQUIRED
 
       rms_map:
         # rms: the file holds a standard deviation per pixel. debug_uniform: no file; the rms is the
@@ -226,14 +233,14 @@ compsep:
         dataset_names: null
       # Add this fraction of the mean absolute signal to the rms in quadrature.
       add_signal_fraction_to_rms: 0.0
-      # File bands: the Gaussian beam of the map [arcmin].
-      fwhm: null
-      # File bands: the band centre [GHz]. SEDs are evaluated at this one frequency.
-      freq: null
-      # File bands: the unit of the file. Not set: the unit in the FITS header. One of: uK_RJ,
-      # mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+      # The Gaussian beam of the map [arcmin].
+      fwhm: REQUIRED
+      # The band centre [GHz]. SEDs are evaluated at this one frequency.
+      freq: REQUIRED
+      # The unit of the file. Not set: the unit in the FITS header. One of: uK_RJ, mK_RJ, K_RJ,
+      # uK_CMB, mK_CMB, K_CMB, MJy/sr.
       units: null
-      # File bands: the HEALPix ordering. Not set: as the FITS header says. One of: RING, NEST.
+      # The HEALPix ordering. Not set: as the FITS header says. One of: RING, NEST.
       ordering: null
 
 # The sky model: one block per component, under a short name of your choice.
@@ -614,19 +621,20 @@ experiments:
           # Slope of the simulated noise.
           corr_noise_alpha: -1.0
 
-        # What the TOD side does to the data of this band. Mapmaking always runs; every other step
-        # has `enabled` (off by default). May be written on the experiment, for all its bands.
+        # What the TOD side does to the data of this band. Mapmaking always runs, and sigma0 is
+        # estimated unless switched off; every other step is off unless its `enabled` is true. May
+        # be written on the experiment, for all its bands.
         tod_processing:
           # bin: the binned mapmaker. CG: the iterative mapmaker, which can deconvolve a bolometer
           # transfer function. One of: bin, CG.
           mapmaker: bin
 
-          # Read only when the mapmaker is CG, and then both are required.
+          # Read only when the mapmaker is CG.
           cg_mapmaker:
             # Largest number of CG iterations per map.
-            max_iter: null
+            max_iter: 60
             # The CG stops when the squared relative preconditioned residual is below this.
-            err_tol: null
+            err_tol: 1.0e-08
 
           # Find sudden steps in the TOD and remove them. A jump is a stretch of samples marked with
           # the band's `jump_bitmask`, which is then required.
@@ -723,8 +731,8 @@ experiments:
           # iteration: inside the correlated-noise draw when that runs, alone otherwise. For HFI
           # also once more after the demodulation.
           sigma0:
-            # Estimate sigma0. Off: sigma0 keeps its start value.
-            enabled: false
+            # Estimate sigma0. Off: sigma0 keeps its start value (C3's TOD_FIX_SIGMA0).
+            enabled: true
             # pairwise: from differences of neighbouring samples. binned_psd: the bottom of the
             # binned power spectrum. One of: pairwise, binned_psd.
             method: pairwise

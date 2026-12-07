@@ -64,7 +64,6 @@ compsep:
     ### TOD BANDS ###
     SO_LAT_i1ws0_f090:
       get_from: tod
-      polarization: "IQU"
 
     ###### HASLAM MAPS ######
     Haslam408MHz:
@@ -214,12 +213,4 @@ experiments:
           err_tol: 1.0e-5
 
     bands:
-      SO_LAT_i1ws0_f090:
-        tod_processing:
-          abs_gain:
-            calibrate_against: "sky"
-          rel_gain:
-            calibrate_against: "sky"
-          temporal_gain:
-            calibrate_against: "sky"
       SO_LAT_i1ws0_f150: !disable

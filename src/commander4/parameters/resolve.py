@@ -107,6 +107,55 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
         check_written(value or {}, entry, path + (key,), where)
 
 
+def check_experiment_values_reach_a_band(written: dict, where: dict) -> None:
+    """Fail for a value written on an experiment that every band of it replaces.
+
+    Such a value has no effect, and does not show in params_resolved.yml. It happens when a run
+    sets a value on the experiment that its instrument file sets on every band ("scope beats
+    source"). Only values the run writes are checked: those written in the file that writes the
+    experiment, and `--set` values. An instrument file may set a value on its experiment and
+    replace it on some bands, and a run may then keep only those bands.
+    """
+    for exp_name, experiment in (written.get("experiments") or {}).items():
+        if not isinstance(experiment, dict) or not isinstance(experiment.get("bands"), dict):
+            continue
+        bands = [band or {} for band in experiment["bands"].values() if band is not DISABLED]
+        exp_path = ("experiments", exp_name)
+        exp_file = where.get(exp_path, "").split(":")[0]
+        # Every value on the experiment, as the path below it, e.g. ("tod_processing", "abs_gain",
+        # "enabled"). A block is followed to its values; an empty block holds none.
+        values, blocks = [], [((key,), value) for key, value in experiment.items()
+                              if key != "bands"]
+        while blocks:
+            path, value = blocks.pop()
+            if isinstance(value, dict):
+                blocks += [(path + (key,), inner) for key, inner in value.items()]
+            elif value is not None:
+                values.append(path)
+        for path in values:
+            origin = where.get(exp_path + path, "")
+            if not origin or (origin != "command line" and origin.split(":")[0] != exp_file):
+                continue
+            # A band replaces the experiment's value when it writes the key itself, or a value
+            # (or !disable) in place of a block above it. An empty block keeps the experiment's.
+            reaches_a_band = False
+            for band in bands:
+                block = band
+                for depth, name in enumerate(path):
+                    if not isinstance(block, dict):  # A value above `path` replaced it.
+                        break
+                    if name not in block or (block[name] is None and depth < len(path) - 1):
+                        reaches_a_band = True
+                        break
+                    block = block[name]
+                if reaches_a_band:
+                    break
+            if bands and not reaches_a_band:
+                raise ValueError(f"'{dotted(exp_path + path)}' ({origin}) has no effect: every "
+                                 f"band of {exp_name} sets its own value. Set it on the bands "
+                                 "instead, or remove it.")
+
+
 def apply_levels(written: dict) -> dict:
     """Give every band what is written on its experiment. The band's own value wins.
 
@@ -188,6 +237,7 @@ def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
         the path of every value to where it came from.
     """
     check_written(written, WRITTEN, (), where)
+    check_experiment_values_reach_a_band(written, where)
     tree = apply_levels(written)
     strip_disabled(tree)
     origins: dict[tuple, str] = {}

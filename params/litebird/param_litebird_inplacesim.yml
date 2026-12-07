@@ -63,43 +63,30 @@ compsep:
     ### TOD DATA ###
     LiteBIRD40GHz_L1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD61GHz_L1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD50GHz_L2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD77GHz_L2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD94GHz_M1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD145GHz_M1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD118GHz_M2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD182GHz_M2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD217GHz_H1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD334GHz_H1:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD280GHz_H2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD402GHz_H2:
       get_from: "tod"
-      polarization: "IQU"
     LiteBIRD570GHz_H3:
       get_from: "tod"
-      polarization: "IQU"
 
 # ----------------------------------------
 # COMPONENTS
