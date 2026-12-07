@@ -42,7 +42,8 @@ def dump_resolved(tree: dict, origins: dict, path: tuple = ()) -> str:
             lines.append(dump_resolved(value, origins, path + (key,)))
         else:
             entry = f"{indent}{key}: {_inline(value)}"
-            lines.append(f"{entry:<50}  # {origins.get(path + (key,), '')}".rstrip(" #"))
+            origin = origins.get(path + (key,), "")
+            lines.append(f"{entry:<50}  # {origin}" if origin else entry)
     return "\n".join(lines)
 
 
@@ -102,6 +103,8 @@ def explain(dotted_path: str) -> str:
     """
     entry = WRITTEN
     for name in dotted_path.split("."):
+        if isinstance(entry, P):
+            raise KeyError(f"'{dotted_path}': '{name}' is below a single parameter, not a block.")
         if isinstance(entry, Switch):
             # The block's keys depend on its key `entry.on`: that key or one of its values is next.
             entry = {entry.on: next(iter(entry.cases.values()))[entry.on], **entry.cases}

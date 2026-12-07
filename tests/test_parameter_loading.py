@@ -139,9 +139,58 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         encoding="utf-8",
     )
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict, _ = load_params(str(tmp_path / "params.yml"), drop_disabled=True)
 
     assert params_dict == {"bands": {"WMAPQ": {"freq": 41.0}, "Planck857GHz": {"freq": 857.0}}}
+
+
+def test_empty_local_block_keeps_included_keys(tmp_path) -> None:
+    """Commenting out all lines under a block header leaves the included block intact."""
+    (tmp_path / "inst.yml").write_text("bands:\n  A:\n    freq: 30.0\n    fwhm: 10.0\n",
+                                       encoding="utf-8")
+    (tmp_path / "params.yml").write_text(
+        "experiments:\n  EXP:\n    ? !include inst.yml\n    bands:\n      A:\n        # freq: 44\n",
+        encoding="utf-8")
+
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    assert params_dict["experiments"]["EXP"]["bands"]["A"] == {"freq": 30.0, "fwhm": 10.0}
+
+
+def test_yaml_1_2_booleans_and_leading_zero_numbers(tmp_path) -> None:
+    """`off`/`on`/`yes`/`no` and `010` stay strings, while `true`/`false` and `0b`/`0x` parse."""
+    (tmp_path / "params.yml").write_text(
+        "a: off\nb: on\nc: yes\nd: no\ne: true\nf: False\ng: 010\nh: 070\n"
+        "i: 0\nj: 0b1010\nk: 0x1f\nl: 0o10\n",
+        encoding="utf-8")
+
+    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+
+    assert params_dict == {
+        "a": "off", "b": "on", "c": "yes", "d": "no",
+        "e": True, "f": False, "g": "010", "h": "070",
+        "i": 0, "j": 10, "k": 31, "l": 8,
+    }
+    assert yaml.safe_load("off") is False  # PyYAML's SafeLoader itself is untouched.
+
+
+def test_set_overrides_handle_disable_empty_blocks_and_bad_syntax(tmp_path) -> None:
+    (tmp_path / "params.yml").write_text(
+        "gibbs:\n  seed: 1\ncompsep:\n  cg_sampling_groups:\n    # empty block\n",
+        encoding="utf-8")
+
+    with pytest.raises(ValueError, match="expected 'path.to.key=value'"):
+        load_params(str(tmp_path / "params.yml"), ("gibbs.seed",))
+    with pytest.raises(ValueError, match="not a block of parameters"):
+        load_params(str(tmp_path / "params.yml"), ("gibbs.seed.extra=1",))
+
+    tree, _ = load_params(
+        str(tmp_path / "params.yml"),
+        ("compsep.cg_sampling_groups.amps.max_iter=50", "gibbs.seed=!disable"),
+        drop_disabled=True,
+    )
+    assert tree["compsep"]["cg_sampling_groups"]["amps"]["max_iter"] == 50
+    assert "seed" not in tree["gibbs"]
 
 
 def test_nested_includes_resolve_relative_to_their_own_file(tmp_path) -> None:

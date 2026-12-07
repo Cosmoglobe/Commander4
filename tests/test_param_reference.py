@@ -23,3 +23,5 @@ def test_explain() -> None:
     assert "Its parameters: <name>" in explain("experiments")
     with pytest.raises(KeyError, match="ThermalDust"):
         explain("components.dust.Dust")
+    with pytest.raises(KeyError, match="not a block"):
+        explain("gibbs.seed.foo")

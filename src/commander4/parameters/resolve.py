@@ -20,7 +20,7 @@ import os
 from pixell.bunch import Bunch
 
 from commander4.parameters.bunch import as_bunch_recursive
-from commander4.parameters.parse import merge
+from commander4.parameters.parse import DISABLED, merge, strip_disabled
 from commander4.parameters.spec import RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
 
@@ -37,14 +37,22 @@ def check_value(entry: P, value, location: str) -> None:
             return
         raise ValueError(f"'{location}' is empty, but needs a value.")
     # An [I, QU] pair is checked value by value.
-    values = value if entry.per_pol and isinstance(value, list) else [value]
-    if entry.per_pol and len(values) not in (1, 2):
-        raise ValueError(f"'{location}' is {value!r}, but must be one value or an [I, QU] pair.")
+    if entry.per_pol and isinstance(value, list):
+        if len(value) != 2:
+            raise ValueError(f"'{location}' is {value!r}, but must be one value or an [I, QU] pair.")
+        values = value
+    else:
+        values = [value]
     # Without an explicit type, the type is that of the default (if there is one).
     expected = entry.type
     if expected is None and entry.choices is None and entry.default not in (REQUIRED, None):
         expected = type(entry.default)
     for single in values:
+        if single is None:
+            if entry.default is None:
+                continue
+            raise ValueError(f"'{location}' is {value!r}, which has an empty entry, "
+                             "but needs a value.")
         if entry.choices is not None and single not in entry.choices:
             # In lower case, so that a wrong case (cg for CG) also finds its value.
             choices = {str(choice).lower(): choice for choice in entry.choices}
@@ -52,7 +60,7 @@ def check_value(entry: P, value, location: str) -> None:
             hint = f" Did you mean '{choices[close[0]]}'?" if close else ""
             raise ValueError(f"'{location}' is {single!r}, which is not one of "
                              f"{list(entry.choices)}.{hint}")
-        if expected is None or (entry.per_pol and single is None):
+        if expected is None:
             continue
         allowed = expected if isinstance(expected, tuple) else (expected,)
         if float in allowed:
@@ -74,7 +82,7 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
     if isinstance(spec, Switch):
         # The key `spec.on` decides which keys the block may hold, so it is checked first.
         on_path = path + (spec.on,)
-        if spec.on not in block:
+        if spec.on not in block or block[spec.on] is DISABLED:
             raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
                              f"{list(spec.cases)}.")
         on_entry = next(iter(spec.cases.values()))[spec.on]  # The same entry in every case.
@@ -93,6 +101,8 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
             hint = f" Did you mean '{close[0]}'?" if close else ""
             raise ValueError(f"Unknown parameter '{location}'.{hint} The parameters of "
                              f"'{dotted(path)}' are: {', '.join(known)}.")
+        if value is DISABLED:
+            continue
         if isinstance(entry, P):
             check_value(entry, value, location)
             continue
@@ -108,15 +118,24 @@ def apply_levels(written: dict) -> dict:
     holds everything written for it, on the band or on its experiment.
     """
     tree = copy.deepcopy(written)
-    for exp_name, experiment in (tree.get("experiments") or {}).items():
-        experiment = experiment or {}
-        shared = {key: value for key, value in experiment.items() if key != "bands"}
-        bands = {}
-        for band_name, band in (experiment.get("bands") or {}).items():
-            # A copy for every band, so that no two bands share a block.
-            bands[band_name] = copy.deepcopy(shared)
-            merge(bands[band_name], band or {})
-        tree["experiments"][exp_name] = {"bands": bands}
+    experiments = tree.get("experiments")
+    if isinstance(experiments, dict):
+        for exp_name, experiment in experiments.items():
+            if experiment is DISABLED:
+                continue
+            experiment = experiment or {}
+            shared = {key: value for key, value in experiment.items() if key != "bands"}
+            bands = {}
+            raw_bands = experiment.get("bands")
+            if isinstance(raw_bands, dict):
+                for band_name, band in raw_bands.items():
+                    if band is DISABLED:
+                        bands[band_name] = DISABLED
+                        continue
+                    # A copy for every band, so that no two bands share a block.
+                    bands[band_name] = copy.deepcopy(shared)
+                    merge(bands[band_name], band or {})
+            experiments[exp_name] = {"bands": bands}
     return tree
 
 
@@ -146,8 +165,14 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
                 filled[key] = block[key]
                 # A band key that is not written on the band was written on its experiment:
                 # ("experiments", exp, "bands", band, ...) -> ("experiments", exp, ...).
-                origins[key_path] = where.get(key_path) or \
-                    where.get(key_path[:2] + key_path[4:], "unknown") + ", from the experiment"
+                if key_path in where:
+                    origins[key_path] = where[key_path]
+                elif (len(key_path) > 4 and key_path[0] == "experiments"
+                      and key_path[2] == "bands"):
+                    origins[key_path] = (where.get(key_path[:2] + key_path[4:], "unknown")
+                                         + ", from the experiment")
+                else:
+                    origins[key_path] = "unknown"
             elif entry.default is REQUIRED:
                 raise ValueError(f"'{dotted(key_path)}' is required, but not set. "
                                  f"It is: {entry.doc}")
@@ -173,6 +198,7 @@ def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
     """
     check_written(written, WRITTEN, (), where)
     tree = apply_levels(written)
+    strip_disabled(tree)
     origins: dict[tuple, str] = {}
     tree = fill_defaults(tree, RESOLVED, (), where, origins)
     return tree, origins

@@ -92,7 +92,9 @@ def test_an_int_is_accepted_for_a_float_and_none_where_the_default_is_none() -> 
     _check(_written(A=_band(freq=30, lmax=None, scan_id_start=None)))
 
 
-@pytest.mark.parametrize("value, ok", [(0.5, True), ([0.5, 1.0], True), ([0.5, 1.0, 2.0], False)])
+@pytest.mark.parametrize("value, ok", [
+    (0.5, True), ([0.5, 1.0], True), ([0.5], False), ([0.5, 1.0, 2.0], False),
+])
 def test_a_per_pol_value_is_one_number_or_an_I_QU_pair(value, ok: bool) -> None:
     written = {"components": {"cmb": {"component_class": "CMB", "Cl_prior": {"beta": value}}}}
     if ok:
@@ -100,6 +102,19 @@ def test_a_per_pol_value_is_one_number_or_an_I_QU_pair(value, ok: bool) -> None:
     else:
         with pytest.raises(ValueError, match=r"one value or an \[I, QU\] pair"):
             _check(written)
+
+
+def test_per_pol_null_entry_is_only_allowed_when_parameter_default_is_none() -> None:
+    # amplitude and l_apod default to None, so disabling one polarization with null is legal.
+    _check({"components": {"cmb": {"component_class": "CMB",
+                                   "Cl_prior": {"amplitude": [1e4, None], "l_apod": [None, 500]}}}})
+    # beta and nu_ref do not allow None, so a partial null must be rejected.
+    with pytest.raises(ValueError, match="empty entry"):
+        _check({"components": {"cmb": {"component_class": "CMB",
+                                       "Cl_prior": {"beta": [0.0, None]}}}})
+    with pytest.raises(ValueError, match="empty entry"):
+        _check({"components": {"dust": {"component_class": "ThermalDust",
+                                        "nu_ref": [353.0, None]}}})
 
 
 def test_the_keys_of_a_component_depend_on_its_class() -> None:
@@ -198,3 +213,60 @@ def test_the_resolved_file_reads_back_to_the_same_tree_without_defaults(tmp_path
 
     assert tree_again == tree
     assert all(origin.startswith("resolved.yml:") for origin in origins_again.values())
+
+
+def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_path) -> None:
+    text = COMPLETE.replace(
+        "      A: {freq: 30.0}",
+        "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gain: !disable",
+    )
+    tree, _ = _resolve(tmp_path, text)
+
+    # Band A cleared the experiment's abs_gain block and fell back to registry default (False);
+    # Band B still inherits enabled: true from the experiment.
+    assert tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]["enabled"] is False
+    assert tree["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"]["enabled"] is True
+
+    # `--set ...=!disable` works at the band level too.
+    tree_cli, _ = _resolve(tmp_path, COMPLETE,
+                           overrides=("experiments.EXP.bands.B.tod_processing.abs_gain=!disable",))
+    assert tree_cli["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"]["enabled"] is False
+
+    # A misspelled key with `!disable` is still caught as an unknown parameter.
+    bad = COMPLETE.replace(
+        "      A: {freq: 30.0}",
+        "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gan: !disable",
+    )
+    with pytest.raises(ValueError, match="Unknown parameter.*abs_gan"):
+        _resolve(tmp_path, bad)
+
+
+def test_empty_band_block_preserves_experiment_settings(tmp_path) -> None:
+    """Commenting out all lines under a band's sub-block must not wipe out the experiment's block."""
+    text = COMPLETE.replace(
+        "      A: {freq: 30.0}",
+        "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gain:\n"
+        "            # calibrate_against: sky",
+    )
+    tree, _ = _resolve(tmp_path, text)
+
+    assert tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]["enabled"] is True
+
+
+def test_logging_level_off_resolves_as_string(tmp_path) -> None:
+    text = COMPLETE.replace(
+        "output: {dir: out}",
+        "output:\n  dir: out\n  logging:\n    file:\n      level: off",
+    )
+    tree, _ = _resolve(tmp_path, text)
+    assert tree["output"]["logging"]["file"]["level"] == "off"
+
+
+def test_origins_without_where_uses_unknown_not_from_the_experiment() -> None:
+    written = {
+        "gibbs": {"num_iterations": 2},
+        "resources": {"tod": {"num_threads": 1}, "compsep": {"num_threads": 1}},
+        "output": {"dir": "out"},
+    }
+    _, origins = resolve_params(written, {})
+    assert origins[("gibbs", "num_iterations")] == "unknown"

@@ -20,7 +20,10 @@ def _params(output_dir, **gibbs) -> Bunch:
     """A run with two TOD bands, `Exp_B1` and `Exp_B2`, writing to `output_dir`."""
     return params_from_dict({**BASE, "output": {"dir": str(output_dir)},
                              "gibbs": {"num_iterations": 10, **gibbs},
-                             "experiments": {"Exp": {**BAND, "bands": {"B1": {}, "B2": {}}}}})
+                             "experiments": {"Exp": {**BAND, "bands": {
+                                 "B1": {"detectors": {"d1": {}}},
+                                 "B2": {"detectors": {"d1": {}}},
+                             }}}})
 
 
 def _save(run_dir, chains, iterations, parts=ALL_PARTS) -> None:

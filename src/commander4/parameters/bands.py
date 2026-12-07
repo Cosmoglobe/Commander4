@@ -51,6 +51,9 @@ def enabled_tod_bands(params: Bunch) -> tuple[TODBandConfig, ...]:
                     f"{experiment_name!r}. Band names route MPI messages and must be globally "
                     "unique across experiments."
                 )
+            if len(band.detectors) == 0:
+                raise ValueError(f"experiments.{experiment_name}.bands.{band_name} has no "
+                                 "detectors.")
             weight = band.band_weight
             if weight != "auto" and not (isinstance(weight, (int, float)) and weight > 0):
                 raise ValueError(f"experiments.{experiment_name}.bands.{band_name}.band_weight is "
@@ -72,15 +75,22 @@ def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
     if not compsep_enabled(params):
         return ()
 
-    tod_band_names = [name for _, experiment in params.experiments.items()
-                      for name in experiment.bands]
+    tod_bands = {name: band for _, experiment in params.experiments.items()
+                 for name, band in experiment.bands.items()}
     polbands_by_pol: dict[str, list[CompSepPolBandConfig]] = {"I": [], "QU": []}
     for band_name in params.compsep.bands:
         band = params.compsep.bands[band_name]
-        if band.get_from == "tod" and band_name not in tod_band_names:
-            raise ValueError(f"'compsep.bands.{band_name}' takes its map from TOD processing, but "
-                             f"no experiment has a band {band_name!r}. The TOD bands are "
-                             f"{tod_band_names}.")
+        if band.get_from == "tod":
+            if band_name not in tod_bands:
+                raise ValueError(f"'compsep.bands.{band_name}' takes its map from TOD processing, "
+                                 f"but no experiment has a band {band_name!r}. The TOD bands are "
+                                 f"{list(tod_bands)}.")
+            tod_pol = tod_bands[band_name].polarization
+            if not set(SPLIT_POLS[band.polarization]) <= set(SPLIT_POLS[tod_pol]):
+                raise ValueError(
+                    f"'compsep.bands.{band_name}' requests polarization {band.polarization!r}, "
+                    f"but TOD band {band_name!r} produces only {tod_pol!r}."
+                )
         for pol in SPLIT_POLS[band.polarization]:
             polbands_by_pol[pol].append(CompSepPolBandConfig(band_name=band_name, pol=pol))
     return tuple(polbands_by_pol["I"] + polbands_by_pol["QU"])
@@ -98,6 +108,16 @@ def names_or_all(names: list[str] | str | None, known_names: list[str],
         raise ValueError(f"'{setting}' names unknown {unknown}. The known names are "
                          f"{known_names}.")
     return list(names)
+
+
+def band_nside(band: Bunch) -> int:
+    """The map resolution of one band: its `eval_nside`, or the FITS header's NSIDE when a file
+    band leaves `eval_nside` unset.
+    """
+    if band.eval_nside is not None:
+        return band.eval_nside
+    from astropy.io import fits
+    return int(fits.getheader(band.signal_map.path, 1)["NSIDE"])
 
 
 def band_lmax(band: Bunch, nside: int) -> int:

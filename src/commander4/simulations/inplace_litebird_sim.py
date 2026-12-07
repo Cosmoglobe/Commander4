@@ -212,7 +212,7 @@ def replace_tod_with_sim(band_comm: MPI.Comm, detector_data: DetectorGroupTOD, b
 
     KCMB_to_KRJ = (1.0 * u.K_CMB).to(u.K_RJ, equivalencies=u.cmb_equivalencies(freq * u.GHz)).value
     # Convert per-root-second RMS to per-sample RMS.
-    sigma0_persamp = KCMB_to_KRJ*band_params.sigma0_rts*np.sqrt(band_params.fsamp)
+    sigma0_persamp = KCMB_to_KRJ*band_params.sigma0_rts*np.sqrt(detector_data.fsamp)
 
     comps_sum_smoothed = np.zeros((3, npix), dtype=np.float32)
     with benchmark("sky"):
@@ -248,7 +248,7 @@ def replace_tod_with_sim(band_comm: MPI.Comm, detector_data: DetectorGroupTOD, b
 
                 if sim_params.include_corr_noise:
                     # 1/f power spectrum, without sigma0**2 factor (which is already in the data).
-                    PS_freqs = rfftfreq(ntod, 1.0/band_params.fsamp)
+                    PS_freqs = rfftfreq(ntod, 1.0/detector_data.fsamp)
                     PS_freqs[0] = 0.5*PS_freqs[1]  # Add some DC power while avoiding divide by 0.
                     PS = 1.0 + (PS_freqs/fknee_ncorr)**alpha_ncorr
                     # Morph the shape of the noise power spectrum to be 1/f + white noise.

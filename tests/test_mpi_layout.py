@@ -28,7 +28,8 @@ def _params(experiments: dict | None = None, compsep: dict = COMPSEP) -> Bunch:
     experiments = experiments or {"First": {"BandA": _tod_band(2)},
                                   "Second": {"BandB": _tod_band(3)}}
     return params_from_dict({**BASE, "compsep": compsep, "experiments": {
-        name: {**BAND, "bands": bands} for name, bands in experiments.items()}})
+        name: {**BAND, "polarization": "IQU", "bands": bands}
+        for name, bands in experiments.items()}})
 
 
 def test_tod_inventory_has_global_band_indices_and_weights() -> None:

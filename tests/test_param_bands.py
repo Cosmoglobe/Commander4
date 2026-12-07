@@ -16,7 +16,7 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.bands import (band_lmax, compsep_band_source, compsep_enabled,
+from commander4.parameters.bands import (band_lmax, band_nside, compsep_band_source, compsep_enabled,
                                           enabled_compsep_polbands, enabled_tod_bands)
 
 
@@ -31,7 +31,9 @@ def _params(compsep_bands=(), tod_bands=(("BandA", 4), ("BandB", 2)), groups=Tru
     if groups:
         compsep["cg_sampling_groups"] = {"amps": {}}
     return params_from_dict({**BASE, "compsep": compsep, "experiments": {"EXP": {
-        **BAND, "bands": {name: {"band_weight": weight} for name, weight in tod_bands}}}})
+        **BAND, "polarization": "IQU",
+        "bands": {name: {"band_weight": weight, "detectors": {"d1": {}}}
+                  for name, weight in tod_bands}}}})
 
 
 # --------------------------------------------------------------------------------------
@@ -52,11 +54,47 @@ def test_a_disabled_band_contributes_nothing(tmp_path):
         "    BandA: {get_from: tod, polarization: IQU}\n"
         "    BandB: !disable\n")
     written, _ = load_params(str(tmp_path / "params.yml"))
-    written["experiments"]["EXP"].update(BAND)
+    written["experiments"]["EXP"].update({**BAND, "polarization": "IQU"})
+    written["experiments"]["EXP"]["bands"]["BandA"]["detectors"] = {"d1": {}}
     params = params_from_dict({**BASE, **written})
 
     assert [band.band_name for band in enabled_tod_bands(params)] == ["BandA"]
     assert len(enabled_compsep_polbands(params)) == 2
+
+
+def test_compsep_band_cannot_request_polarizations_the_tod_band_does_not_make():
+    """Asking for QU from an I-only TOD band would hang in MPI_Recv and must fail at startup."""
+    params = params_from_dict({**BASE,
+        "experiments": {"EXP": {**BAND, "polarization": "I", "bands": {"BandA": {}}}},
+        "compsep": {"cg_sampling_groups": {"amps": {}},
+                    "bands": {"BandA": {"get_from": "tod", "polarization": "IQU"}}}})
+    with pytest.raises(ValueError, match="produces only 'I'"):
+        enabled_compsep_polbands(params)
+
+
+def test_tod_band_without_detectors_is_rejected():
+    params = params_from_dict({**BASE, "experiments": {"EXP": {
+        **BAND, "detectors": {}, "bands": {"BandA": {}}}}})
+    with pytest.raises(ValueError, match="has no detectors"):
+        enabled_tod_bands(params)
+
+
+def test_band_nside_reads_fits_header_when_file_band_omits_eval_nside(tmp_path):
+    """`_validate_component_lmax` and MCMC mask loading share `band_nside` for file bands."""
+    import healpy as hp
+    from commander4.compsep.processing import _validate_component_lmax
+    from commander4.sky.comp_list import CompList
+
+    fits_path = tmp_path / "map.fits"
+    hp.write_map(fits_path, np.zeros(hp.nside2npix(8), dtype=np.float32), overwrite=True)
+    params = params_from_dict({**BASE,
+        "components": {"cmb": {"component_class": "CMB", "polarization": "I", "lmax": 20}},
+        "compsep": {"bands": {"Map": {
+            "get_from": "file", "polarization": "I",
+            "signal_map": {"path": str(fits_path), "dataset_names": ["I_STOKES", None, None]},
+        }}}})
+    assert band_nside(params.compsep.bands.Map) == 8
+    _validate_component_lmax(CompList.init_from_params(params), params)
 
 
 def test_without_a_sampling_group_the_run_is_tod_only():

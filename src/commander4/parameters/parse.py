@@ -22,19 +22,52 @@ import subprocess
 
 import yaml
 
-# The value of a key marked `!disable` while the tree is built. It replaces an included value like
-# any other value, and every key that holds it is removed at the end (`_drop_disabled`).
-DISABLED = object()
+# The value of a key marked `!disable` while the tree is built and levels are applied. It replaces
+# an included or experiment-level value like any other value, and every key that holds it is removed
+# by `strip_disabled` (after `apply_levels` in C4, or inside `load_params(..., drop_disabled=True)`
+# for callers that do not resolve levels).
+class _Disabled:
+    """Singleton marker for `!disable`; survives `copy.deepcopy` by identity."""
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __repr__(self) -> str:
+        return "!disable"
+
+
+DISABLED = _Disabled()
 
 
 class ParamLoader(yaml.SafeLoader):
-    """PyYAML's safe loader, which also reads `1e6`, `1e-6` and `1.0e4` as numbers.
+    """PyYAML's safe loader with YAML 1.2 scalars (`1e6`, `off`, `010`).
 
-    PyYAML follows YAML 1.1, in which a float needs a dot and a sign in the exponent
-    (`1.0e+6`); without this, `1e6` and `1.0e4` would be read as text.
+    PyYAML follows YAML 1.1, in which a float needs a dot and a sign in the exponent (`1.0e+6`),
+    unquoted `off`/`on`/`yes`/`no` become booleans, and leading-zero integers like `010` become
+    octal. Here only `true`/`false` are booleans, bare leading-zero integers stay strings, `0b`/
+    `0o`/`0x` integers remain integers, and `1e6` / `1.0e4` are floats.
     """
 
 
+ParamLoader.yaml_implicit_resolvers = {
+    first: [
+        (tag, regexp) for tag, regexp in resolvers
+        if tag not in ("tag:yaml.org,2002:bool", "tag:yaml.org,2002:int")
+    ]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+ParamLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool",
+    re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+    list("tTfF"),
+)
+ParamLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:int",
+    re.compile(r"^(?:[-+]?(?:0|[1-9][0-9_]*)|[-+]?0b[0-1_]+|[-+]?0o[0-7_]+|[-+]?0x[0-9a-fA-F_]+)$"),
+    list("-+0123456789"),
+)
 ParamLoader.add_implicit_resolver(
     "tag:yaml.org,2002:float",
     re.compile(r"^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][-+]?[0-9]+$"), list("-+0123456789."))
@@ -81,8 +114,14 @@ def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
 
 
 def merge(old: dict, new: dict) -> None:
-    """Put the values of `new` into `old`, key by key through nested blocks."""
+    """Put the values of `new` into `old`, key by key through nested blocks.
+
+    An empty YAML block (`None`, e.g. a heading whose lines were commented out) leaves an existing
+    nested block untouched rather than wiping it out.
+    """
     for key, value in new.items():
+        if value is None and isinstance(old.get(key), dict):
+            continue
         if isinstance(value, dict) and isinstance(old.get(key), dict):
             merge(old[key], value)
         else:
@@ -141,6 +180,9 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
             value = DISABLED
         else:
             value = _build_tree(value_node, path + (key,), loader, where, included_by)
+        if value is None and isinstance(included.get(key), dict):
+            block[key] = included[key]
+            continue
         if isinstance(value, dict) and isinstance(included.get(key), dict):
             merge(included[key], value)  # Local beats included, key by key.
             value = included[key]
@@ -149,21 +191,25 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[t
     return block
 
 
-def _drop_disabled(block: dict) -> None:
+def strip_disabled(block: dict) -> None:
     """Remove every key marked `!disable`, at any depth."""
     for key in [key for key, value in block.items() if value is DISABLED]:
         del block[key]
     for value in block.values():
         if isinstance(value, dict):
-            _drop_disabled(value)
+            strip_disabled(value)
 
 
-def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> tuple[dict, dict]:
+def load_params(parameter_file: str, overrides: tuple[str, ...] = (), *,
+                drop_disabled: bool = False) -> tuple[dict, dict]:
     """Read a parameter file, the files it includes, and the `--set` values of the command line.
 
     Args:
         parameter_file: Path of the run's parameter file.
         overrides: Command-line values, each as "dotted.path=value". They win over the files.
+        drop_disabled: Remove `!disable` markers before returning. Left False for `resolve_params`,
+            which keeps them through `apply_levels` so a band can `!disable` an experiment key;
+            callers that do not resolve levels (such as simgen) pass True.
 
     Returns:
         The parameter tree exactly as written (nested dicts; no defaults), and `where`, which
@@ -171,14 +217,29 @@ def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> tuple[d
     """
     where: dict[tuple, str] = {}
     tree = _read_file(parameter_file, (), where)
-    _drop_disabled(tree)
 
     for override in overrides:
+        if "=" not in override:
+            raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
         dotted, _, text = override.partition("=")
         path = tuple(dotted.split("."))
+        if not dotted or any(part == "" for part in path):
+            raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
         block = tree
-        for name in path[:-1]:
-            block = block.setdefault(name, {})
-        block[path[-1]] = yaml.load(text, Loader=ParamLoader)
+        for depth, name in enumerate(path[:-1]):
+            child = block.get(name)
+            if child is None:
+                child = {}
+                block[name] = child
+            elif not isinstance(child, dict):
+                raise ValueError(f"Cannot apply --set '{dotted}': '{'.'.join(path[:depth + 1])}' "
+                                 f"is {child!r}, not a block of parameters.")
+            block = child
+        if text.strip() == "!disable":
+            block[path[-1]] = DISABLED
+        else:
+            block[path[-1]] = yaml.load(text, Loader=ParamLoader)
         where[path] = "command line"
+    if drop_disabled:
+        strip_disabled(tree)
     return tree, where

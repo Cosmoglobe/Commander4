@@ -57,10 +57,6 @@ def check_parameter_file(parameter_file: str, overrides: tuple[str, ...] = (),
     params = as_bunch_recursive(params_dict)
 
     tod_bands = enabled_tod_bands(params)
-    for band in tod_bands:
-        if len(params.experiments[band.experiment_name].bands[band.band_name].detectors) == 0:
-            raise ValueError(f"experiments.{band.experiment_name}.bands.{band.band_name} has no "
-                             "detectors.")
     polbands = enabled_compsep_polbands(params)
     if len(tod_bands) + len(polbands) == 0:
         raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
