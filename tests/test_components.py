@@ -142,7 +142,7 @@ def test_load_initial_state_reads_and_splits_from_chain(tmp_path) -> None:
 
     comp_list = _make_list(("cmb", "IQU"), ("ff", "I"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
 
     # The chain holds the joined IQU alms; each view gets back exactly its own rows.
     for comp, saved in zip(comp_list, source):
@@ -150,23 +150,27 @@ def test_load_initial_state_reads_and_splits_from_chain(tmp_path) -> None:
         assert np.array_equal(comp.amps, saved.amps)
 
 
-def test_per_component_init_from_wins_only_for_a_new_chain(tmp_path) -> None:
-    """A component's `init_from` is an initial guess: it beats the chain a new run starts from,
-    but not the saved state a chain continues from (`chain_status: append`)."""
+def test_the_start_chain_wins_then_init_from_then_zeros(tmp_path, caplog) -> None:
+    """The chain a run starts from wins over a component's `init_from`, which is used when there
+    is no such chain or the chain lacks the component; with neither, the amplitudes stay zero."""
     source = _make_list(("cmb", "IQU"))
-    global_chain = _write_chain(tmp_path / "global.h5", source)
+    for comp in source:
+        comp.amps[:] = 3.0
+    start_chain = _write_chain(tmp_path / "start.h5", source)
     for comp in source:
         comp.amps[:] = 5.0
-    special_chain = _write_chain(tmp_path / "special.h5", source)
+    init_from_chain = _write_chain(tmp_path / "init_from.h5", source)
+    other_chain = _write_chain(tmp_path / "other.h5", _make_list(("dust", "IQU")))
 
-    comp_list = _make_list(("cmb", "IQU"), init_from=special_chain)
-    for comp in comp_list:
-        comp.load_initial_state(global_chain, apply_init_from=True, restore_beta=False)
-    assert all(np.all(comp.amps == 5.0) for comp in comp_list)
-
-    for comp in comp_list:
-        comp.load_initial_state(global_chain, apply_init_from=False, restore_beta=False)
-    assert all(np.all(comp.amps == 0.0) for comp in comp_list)
+    for chain_file, init_from, expected in ((start_chain, init_from_chain, 3.0),
+                                            (None, init_from_chain, 5.0),
+                                            (other_chain, init_from_chain, 5.0),
+                                            (other_chain, None, 0.0),
+                                            (None, None, 0.0)):
+        for comp in _make_list(("cmb", "IQU"), init_from=init_from):
+            comp.load_initial_state(chain_file, restore_beta=False)
+            assert np.all(comp.amps == expected)
+    assert "'cmb' is not in" in caplog.text
 
 
 def test_load_initial_state_from_fits_map(tmp_path) -> None:
@@ -195,7 +199,7 @@ def test_load_initial_state_from_fits_map(tmp_path) -> None:
 
     comp_list = CompList.init_from_params(params)
     for comp in comp_list:
-        comp.load_initial_state(None, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(None, restore_beta=False)
 
     views = {(comp.comp_name, comp.pol): comp for comp in comp_list}
     assert np.allclose(views[("cmb", "I")].amps, alms_I, rtol=1e-6, atol=1e-7)
@@ -206,7 +210,7 @@ def test_load_initial_state_rejects_unknown_extension(tmp_path) -> None:
     comp_list = _make_list(("cmb", "IQU"), init_from=str(tmp_path / "init_map.txt"))
     with pytest.raises(ValueError, match="expected a .h5/.hd5 chain or a .fits map"):
         for comp in comp_list:
-            comp.load_initial_state(None, apply_init_from=True, restore_beta=False)
+            comp.load_initial_state(None, restore_beta=False)
 
 
 def test_load_initial_state_partial_source_leaves_missing_pol_zero(tmp_path) -> None:
@@ -218,40 +222,12 @@ def test_load_initial_state_partial_source_leaves_missing_pol_zero(tmp_path) -> 
 
     comp_list = _make_list(("cmb", "IQU"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
 
     views = {(comp.comp_name, comp.pol): comp for comp in comp_list}
     assert np.array_equal(views[("cmb", "I")].amps, source[0].amps)
     assert np.all(views[("cmb", "QU")].amps == 0)
 
-
-def test_load_initial_state_missing_component_logs_error_and_continues(tmp_path, caplog) -> None:
-    source = _make_list(("dust", "IQU"))  # no "cmb" entry
-    chain = _write_chain(tmp_path / "other_components.h5", source)
-
-    comp_list = _make_list(("cmb", "IQU"))
-    with caplog.at_level("ERROR"):
-        for comp in comp_list:
-            # Must not raise.
-            comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
-
-    assert all(np.all(comp.amps == 0) for comp in comp_list)
-    assert "not found" in caplog.text
-
-
-def test_init_from_none_keeps_the_parameter_file_start(tmp_path) -> None:
-    """`init_from: none` opts one component out of the chain a new run starts from; null (not
-    set) follows it."""
-    source = _make_list(("cmb", "IQU"))
-    for comp in source:
-        comp.amps[:] = 5.0
-    chain = _write_chain(tmp_path / "chain.h5", source)
-
-    for init_from, expected in (("none", 0.0), (None, 5.0)):
-        comp_list = _make_list(("cmb", "IQU"), init_from=init_from)
-        for comp in comp_list:
-            comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
-        assert all(np.all(comp.amps == expected) for comp in comp_list)
 
 
 def _dust_cfg(**overrides) -> dict:
@@ -539,7 +515,7 @@ def test_restarting_from_a_chain_restores_a_sampled_spectral_index(tmp_path):
     comp_list, chain = _saved_dust_chain(tmp_path)
     assert all(comp.beta == 1.54 for comp in comp_list)
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=True)
+        comp.load_initial_state(chain, restore_beta=True)
 
     for comp in comp_list:
         assert comp.beta == pytest.approx(1.5311)   # sampled: taken from the chain
@@ -552,7 +528,7 @@ def test_a_fixed_spectral_index_is_not_restored_from_a_chain(tmp_path):
     override."""
     comp_list, chain = _saved_dust_chain(tmp_path)
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert all(comp.beta == 1.54 for comp in comp_list)
 
 
@@ -565,7 +541,7 @@ def test_the_amplitudes_beam_is_restored_from_a_chain(tmp_path):
 
     comp_list = _make_list(("cmb", "IQU"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert all(comp.amp_fwhm_rad == pytest.approx(np.radians(1.0)) for comp in comp_list)
 
 
@@ -596,7 +572,7 @@ def test_radio_source_amplitudes_round_trip_through_a_chain(tmp_path) -> None:
 
     comp_list = CompList([_make_radio_sources(template)])
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert np.all(comp_list[0].amps == 1234.0)
 
 

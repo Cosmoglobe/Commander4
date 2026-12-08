@@ -17,8 +17,8 @@ GIBBS = dict(
                    "continue the chains in output.dir after their newest complete iteration "
                    "(new chains, with a warning, if there is none).", choices=("new", "append")),
     init_chain=P(None, "Start new chains from the newest complete iteration of this run "
-                 "directory; '<dir>:<iteration>' picks one. A component's own init_from wins over "
-                 "it.", type=str, path=True),
+                 "directory; '<dir>:<iteration>' picks one. It wins over a component's own "
+                 "init_from.", type=str, path=True),
 )
 
 RESOURCES = dict(

@@ -11,9 +11,9 @@ them per class, so a new component class needs one new entry there.
 from commander4.parameters.spec_types import P, REQUIRED, Switch
 from commander4.parameters.spec.compsep import MAP_UNITS, POLARIZATIONS
 
-INIT_FROM_DOC = ("Start the amplitudes from a FITS map or a CompSep chain file. Wins over "
-                 "gibbs.init_chain for this component. The word 'none' keeps the start of the "
-                 "parameter file even when gibbs.init_chain is set.")
+INIT_FROM_DOC = ("Start the amplitudes from a FITS map or a CompSep chain file, when the chain "
+                 "the run starts from (gibbs.init_chain, or its own with chain_status: append) "
+                 "does not hold this component. Not set: zero amplitudes.")
 
 # The settings of every component whose amplitudes are spherical-harmonic coefficients.
 DIFFUSE = dict(

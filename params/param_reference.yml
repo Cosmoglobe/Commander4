@@ -17,7 +17,7 @@ gibbs:
   # One of: new, append.
   chain_status: new
   # Start new chains from the newest complete iteration of this run directory; '<dir>:<iteration>'
-  # picks one. A component's own init_from wins over it.
+  # picks one. It wins over a component's own init_from.
   init_chain: null
 
 # Thread counts. The number of MPI tasks per band is derived from the bands.
@@ -252,9 +252,9 @@ components:
     component_class: CMB
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
@@ -296,9 +296,9 @@ components:
     component_class: ThermalDust
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
@@ -343,9 +343,9 @@ components:
     component_class: Synchrotron
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
@@ -388,9 +388,9 @@ components:
     component_class: FreeFree
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
@@ -433,9 +433,9 @@ components:
     component_class: SpinningDust
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
@@ -480,9 +480,9 @@ components:
     component_class: RadioSources
     # The Stokes parameters the component is defined in. One of: I, QU, IQU.
     polarization: REQUIRED
-    # Start the amplitudes from a FITS map or a CompSep chain file. Wins over gibbs.init_chain for
-    # this component. The word 'none' keeps the start of the parameter file even when
-    # gibbs.init_chain is set.
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
     init_from: null
     # The source catalogue: position and flux per source.
     template_path: REQUIRED

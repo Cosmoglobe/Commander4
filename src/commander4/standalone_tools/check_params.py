@@ -35,9 +35,8 @@ def missing_files(block: dict, spec: dict, path: tuple = ()) -> list[str]:
                 directory, _, iteration = value.rpartition(":")
                 if directory and iteration.isdigit():
                     value = directory
-            # `init_from: none` is a word, not a file.
-            if (entry.path and isinstance(value, str) and value != "none"
-                    and path + (key,) != ("output", "dir") and not os.path.exists(value)):
+            if (entry.path and isinstance(value, str) and path + (key,) != ("output", "dir")
+                    and not os.path.exists(value)):
                 missing.append(f"{dotted(path + (key,))}: {value}")
         else:
             missing += missing_files(value, entry, path + (key,))

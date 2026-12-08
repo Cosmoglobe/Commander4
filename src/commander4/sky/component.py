@@ -136,40 +136,32 @@ class Component:
             logger.debug(f"Component {self.comp_name!r} ({self.pol}): restored sampled "
                          f"beta = {self.beta}.")
 
-    def load_initial_state(self, chain_file: str | None, apply_init_from: bool,
-                           restore_beta: bool) -> None:
-        """Set the starting state from `init_from`, or else from `chain_file`.
+    def load_initial_state(self, chain_file: str | None, restore_beta: bool) -> None:
+        """Set the starting state: from `chain_file` if it holds this component, else from
+        `init_from`, else keep the parameter-file values and zero amplitudes (as C3 does).
 
-        `init_from` is used if `apply_init_from` is set and the component has one, so
-        `init_from: none` keeps the parameter-file values and zero amplitudes. A `.h5`/`.hd5` file
-        is read as a chain, a `.fits` file as a sky map.
+        A `.h5`/`.hd5` file is read as a CompSep chain, a `.fits` file as a sky map.
 
         Args:
-            chain_file: The CompSep chain file this chain starts from, or None.
-            apply_init_from: False when `chain_file` is this chain's own saved state
-                (`gibbs.chain_status: append`), which must win over `init_from`.
+            chain_file: The CompSep chain file this chain starts from: its own saved state
+                (`gibbs.chain_status: append`), or `gibbs.init_chain`. None for a new chain.
             restore_beta: Also restore `beta` from a chain file (when the run samples it).
         """
-        source = chain_file
-        if apply_init_from and self.cfg.init_from is not None:
-            source = self.cfg.init_from
-        # In the resolved parameters a left-out key and a key set to null are the same (None). So
-        # "keep the parameter-file start, whatever gibbs.init_chain says" has a word of its own.
-        if not source or source == "none":
-            return
-        if str(source).lower().endswith(".fits"):
-            self.read_amps_from_map(source)
-        elif str(source).lower().endswith((".h5", ".hd5")):
+        for source in (chain_file, self.cfg.init_from):
+            if source is None:
+                continue
+            if str(source).lower().endswith(".fits"):
+                self.read_amps_from_map(source)
+                return
+            if not str(source).lower().endswith((".h5", ".hd5")):
+                raise ValueError(f"Unsupported init file {source!r} for component "
+                                 f"{self.comp_name!r}: expected a .h5/.hd5 chain or a .fits map.")
             with h5py.File(source, "r") as file:
-                group_path = f"comps/{self.comp_name}"
-                if group_path not in file:
-                    logger.error(f"Component {self.comp_name!r} not found in {source!r}; keeping "
-                                 "its parameter-file initialization.")
+                if f"comps/{self.comp_name}" in file:
+                    self.read_chain(file[f"comps/{self.comp_name}"], restore_beta)
                     return
-                self.read_chain(file[group_path], restore_beta)
-        else:
-            raise ValueError(f"Unsupported init file {source!r} for component "
-                             f"{self.comp_name!r}: expected a .h5/.hd5 chain or a .fits map.")
+            logger.warning(f"Component {self.comp_name!r} is not in {source!r}, so it does not "
+                           "start from there.")
 
     def read_amps_from_map(self, map_file: str) -> None:
         """Set the amplitudes from a FITS sky map. Only diffuse components can do this."""

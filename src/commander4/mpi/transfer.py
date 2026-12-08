@@ -70,7 +70,7 @@ def get_local_initial_sky(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD,
         comp_list = CompList.init_from_params(params)
         for comp in comp_list:
             # Nothing samples beta in a TOD-only run.
-            comp.load_initial_state(None, apply_init_from=True, restore_beta=False)
+            comp.load_initial_state(None, restore_beta=False)
     return _realize_and_distribute_sky(comp_list, experiment_data, mpi_info.band.comm)
 
 

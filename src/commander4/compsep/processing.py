@@ -124,8 +124,8 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
 
     # Read the Gaussian amplitude prior's mean mu (each component's amp_prior_mean_map, else a
     # zero-mean prior) once here; the CG applies S^{-1/2} on every solve. Then give each chain
-    # its own copy of the list and its starting state: a saved sample if the run starts from one,
-    # else each component's init_from (else zeros). Done identically on every CompSep rank so the
+    # its own copy of the list and its starting state: the saved sample the run starts from, if
+    # it holds the component, else the component's init_from (else zeros). Done identically on every CompSep rank so the
     # lists start globally consistent.
     with benchmark("fileread-compsep"):
         for comp in comp_list:
@@ -138,13 +138,9 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
                                                       start.source_iteration)
                 if not os.path.exists(chain_file):
                     chain_file = None  # The saved run has no sky (`resolve_chain_start` warned).
-            # On `chain_status: append` the saved sky is this chain's own state, which must win
-            # over the initial guesses in `init_from`.
-            apply_init_from = chain_file is None or start.first_iteration == 1
             comp_lists_by_chain[chain] = deepcopy(comp_list)
             for comp in comp_lists_by_chain[chain]:
-                comp.load_initial_state(chain_file, apply_init_from,
-                                        restore_beta=comp.comp_name in sampled_betas)
+                comp.load_initial_state(chain_file, restore_beta=comp.comp_name in sampled_betas)
     return comp_lists_by_chain, amplitude_groups, mcmc_groups
 
 
