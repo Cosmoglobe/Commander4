@@ -214,18 +214,19 @@ def test_the_resolved_file_reads_back_to_the_same_tree_and_marks_defaults(tmp_pa
 
 
 def test_the_resolved_file_keeps_names_and_order(tmp_path) -> None:
-    """Every name reads back as the text it is, also with plain `yaml.safe_load` (which reads
-    `off` as false), and a block value keeps its order."""
+    """Every name reads back as the text it is, with plain `yaml.safe_load` (which reads `off` as
+    false) and with C4's reader (which reads `1e6` as a number), and a block value keeps its
+    order."""
     tree = _resolve(tmp_path, overrides=(
-        "experiments.EXP.bands.A.detectors={d1: {}, 'off': {}, d3: {gain: 2.0}}",
+        "experiments.EXP.bands.A.detectors={d1: {}, 'off': {}, '1e6': {}, d3: {gain: 2.0}}",
         "experiments.EXP.bands.A.transfer_function={tau_ms: 1, amp: 2}"))
     text = dump_resolved(tree)
 
     lines = [line.strip() for line in text.splitlines()]
-    assert "'off':" in lines
+    assert "'off':" in lines and "'1e6':" in lines
     assert "transfer_function: {tau_ms: 1, amp: 2}" in lines
     band = yaml.safe_load(text)["experiments"]["EXP"]["bands"]["A"]
-    assert list(band["detectors"]) == ["d1", "off", "d3"]
+    assert list(band["detectors"]) == ["d1", "off", "1e6", "d3"]
     (tmp_path / "resolved.yml").write_text(text)
     assert resolve_params(load_params(str(tmp_path / "resolved.yml"))) == tree
 

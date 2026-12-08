@@ -393,7 +393,8 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
 
     Every chain file stores them under `metadata/parameter_file_as_string` (the text of
     params_resolved.yml), which is what lets this tool rebuild the run's components without being
-    told anything about them. Returns None if no chain file in `run_dir` carries it.
+    told anything about them. Returns None if no chain file in `run_dir` carries it, or if the
+    parameters do not match this version of C4.
     """
     patterns = [os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
                 os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5")]
@@ -408,7 +409,12 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                 continue
             if isinstance(raw_yaml, bytes):
                 raw_yaml = raw_yaml.decode("utf-8")
-            return params_from_dict(yaml.safe_load(raw_yaml))
+            try:
+                return params_from_dict(yaml.safe_load(raw_yaml))
+            except ValueError as error:
+                # Parameters written before a change of the parameter file.
+                logger.error(f"The parameters in {path} do not match this version of C4: {error}")
+                return None
     return None
 
 
@@ -583,8 +589,8 @@ def main() -> int:
 
     params = _load_params_from_chain(run_dir)
     if params is None:
-        logger.error(f"No chain file in {run_dir} carries the parameter file, so the run's "
-                     f"components cannot be reconstructed.")
+        logger.error(f"No chain file in {run_dir} carries parameters this version of C4 can "
+                     f"read, so the run's components cannot be reconstructed.")
         return 1
     band_freqs = _band_frequencies(params)
 

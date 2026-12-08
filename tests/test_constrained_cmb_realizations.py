@@ -811,3 +811,12 @@ def test_missing_component_state_is_rejected(saved_component_sample: tuple, data
         del handle[f"comps/dust/{dataset}"]
     with pytest.raises(ValueError, match=f"Missing component state.*comps/dust/{dataset}"):
         cr._build_intensity_components(params, chain_path)
+
+
+def test_parameters_from_an_older_parameter_format_give_a_message(tmp_path: Path):
+    """A chain whose stored parameters no longer pass the registry gives None, not a traceback."""
+    (tmp_path / "chains_compsep").mkdir()
+    with h5py.File(tmp_path / "chains_compsep" / "chain01_iter0001.h5", "w") as handle:
+        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: 1\n"
+
+    assert cr._load_params_from_chain(str(tmp_path)) is None

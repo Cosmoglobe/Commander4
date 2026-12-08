@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import yaml
 
+from commander4.parameters.parse import ParamLoader
 from commander4.parameters.spec import RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
 
@@ -21,10 +22,25 @@ REFERENCE_HEADER = """\
 # not this file."""
 
 
+class _Dumper(yaml.SafeDumper):
+    """PyYAML's safe writer, which quotes a text that either `yaml.safe_load` (YAML 1.1, which
+    reads `off` as false) or `ParamLoader` (YAML 1.2, which reads `1e6` as a number) would read
+    as another type. So the text of params_resolved.yml means the same to both readers."""
+
+
+# The writer quotes a text that any of these patterns would read as a number or a boolean.
+_Dumper.yaml_implicit_resolvers = {
+    first: yaml.SafeLoader.yaml_implicit_resolvers.get(first, [])
+    + ParamLoader.yaml_implicit_resolvers.get(first, [])
+    for first in (set(yaml.SafeLoader.yaml_implicit_resolvers)
+                  | set(ParamLoader.yaml_implicit_resolvers))
+}
+
+
 def _inline(value) -> str:
     """One value (or key) as YAML on one line, quoted where it would otherwise read back as
     another type, such as the text `off`."""
-    text = yaml.safe_dump(value, default_flow_style=True, width=10000, sort_keys=False)
+    text = yaml.dump(value, Dumper=_Dumper, default_flow_style=True, width=10000, sort_keys=False)
     return text.removesuffix("\n...\n").strip()
 
 
