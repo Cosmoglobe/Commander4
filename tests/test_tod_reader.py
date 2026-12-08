@@ -212,6 +212,7 @@ def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
     """r01/r02 of column 09 are a pair; x1r01c10 has no partner. The band name sets the priors.
 
     The start time is a single number in Unix seconds, as in the SPIDER files; it is read as MJD.
+    The gain is stored per K_CMB, as in the SPIDER files; it is read per band_unit (uK_CMB).
     """
     names = ["x1r01c09", "x1r02c09", "x1r01c10"]
     path = write_scan(tmp_path, 1, {name: tod() for name in names})
@@ -222,6 +223,7 @@ def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
         "experiment_id": "spider", "bad_data_bitmask": 6111232,
         "bands": {"SPIDER_90": {"filelist": str(tmp_path / "filelist.txt"), "eval_nside": 1,
                                 "freq": 90.0, "fwhm": 41.38, "polarization": "IQU",
+                                "band_unit": "uK_CMB",
                                 "detectors": {name: {} for name in names}}}}},
         "tod_processing": {}})
 
@@ -231,6 +233,8 @@ def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
     assert [det.name for det in result.scans[0].detectors] == ["x1r01c09", "x1r02c09"]
     assert result.noise_model.P_uni[1] == pytest.approx([0.002, 0.40])
     assert result.scans[0].start_time == pytest.approx(57023.0)  # MJD of 2015-01-01
+    # Stored: gain 2 per K_CMB, sigma0 1.5 K. Read: gain 2e-6 per uK_CMB, sigma0 3 in TOD units.
+    assert result.scans[0].detectors[0].init_scalars[:2] == pytest.approx([2e-6, 3.0])
 
 
 def test_scan_id_range_and_bad_scan_ids_select_the_scans(tmp_path: Path) -> None:

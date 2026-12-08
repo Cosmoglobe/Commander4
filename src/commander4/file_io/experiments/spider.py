@@ -14,17 +14,25 @@ logger = logging.getLogger(__name__)
 
 # Commander3's fknee bounds [Hz] for each SPIDER band (comm_tod_spider_smod.f90).
 FKNEE_BOUNDS = {"SPIDER_90": [0.002, 0.40], "SPIDER_150": [0.001, 0.45]}
+# The SPIDER files store the gain per K_CMB. Value of 1 K_CMB in each band_unit the reader takes;
+# the gain per band_unit is the gain per K_CMB divided by it.
+K_CMB_IN_BAND_UNIT = {"K_CMB": 1.0, "mK_CMB": 1e3, "uK_CMB": 1e6}
 
 
 class SPIDERReader(TODReader):
     """SPIDER: the standard format, with SPIDER's noise priors and A/B detector pairs.
 
-    The band must be named SPIDER_90 or SPIDER_150, which selects its noise priors. A detector is
-    used only together with its A/B partner: the detector in the same column and in the other row
-    of its row pair (r01/r02, r03/r04, ...). A detector whose partner is not in the band's
-    ``detectors`` is dropped.
+    The band must be named SPIDER_90 or SPIDER_150, which selects its noise priors, and its
+    ``band_unit`` must be K_CMB, mK_CMB or uK_CMB, since the files store the gain per K_CMB. A
+    detector is used only together with its A/B partner: the detector in the same column and in
+    the other row of its row pair (r01/r02, r03/r04, ...). A detector whose partner is not in the
+    band's ``detectors`` is dropped.
     """
     def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch):
+        band_unit = band.band_unit if "band_unit" in band else None
+        if band_unit not in K_CMB_IN_BAND_UNIT:
+            raise ValueError(f"SPIDER band {band._name} needs band_unit K_CMB, mK_CMB or uK_CMB, "
+                             f"not {band_unit!r}: the files store the gain per K_CMB.")
         super().__init__(band_comm, params, experiment, band,
                          # Commander3's SPIDER priors. Its Gaussian prior is off, so the rms is
                          # infinite and the mean only sets the starting values.
@@ -60,6 +68,20 @@ class SPIDERReader(TODReader):
             # Unix time 0 (1970-01-01) is MJD 40587.
             header.start_time = header.start_time/86400 + 40587
         return header
+
+
+    def read_detector(self, f: h5py.File, header: Bunch, idet: int,
+                      det_name: str) -> DetectorTOD | None:
+        """Read one detector-scan, with its starting gain converted from per K_CMB to per
+        band_unit.
+
+        The base reader already gives sigma0 in TOD units (file sigma0 in K times the file gain in
+        TOD units per K), so only the gain is converted.
+        """
+        det = super().read_detector(f, header, idet, det_name)
+        if det is not None and det.init_scalars is not None:
+            det.init_scalars[0] /= K_CMB_IN_BAND_UNIT[self.band_unit]
+        return det
 
 
     def keep_detector(self, det: DetectorTOD) -> bool:
