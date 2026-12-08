@@ -46,7 +46,7 @@ def test_an_absent_interval_block_means_every_iteration():
 
 def test_a_scalar_interval_is_refused():
     """A bare `interval: 2` says nothing about *which* output to thin, so it cannot be applied."""
-    with pytest.raises(ValueError, match="interval .*must be a block of parameters"):
+    with pytest.raises(ValueError, match="interval' must be a block of parameters"):
         _params(2)
 
 

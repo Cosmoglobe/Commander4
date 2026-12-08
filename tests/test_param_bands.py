@@ -54,7 +54,7 @@ def test_a_disabled_band_contributes_nothing(tmp_path):
         "  bands:\n"
         "    BandA: {get_from: tod, polarization: IQU}\n"
         "    BandB: !disable\n")
-    written, _ = load_params(str(tmp_path / "params.yml"))
+    written = load_params(str(tmp_path / "params.yml"))
     written["experiments"]["EXP"].update({**BAND, "polarization": "IQU"})
     written["experiments"]["EXP"]["bands"]["BandA"]["detectors"] = {"d1": {}}
     params = params_from_dict({**BASE, **written})

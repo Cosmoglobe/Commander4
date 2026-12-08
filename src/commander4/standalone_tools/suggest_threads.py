@@ -167,8 +167,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        params = as_bunch_recursive(
-            resolve_params(*load_params(args.parameter_file, tuple(args.set)))[0])
+        params = as_bunch_recursive(resolve_params(load_params(args.parameter_file,
+                                                               tuple(args.set))))
         suggestion = suggest_compsep_thread_counts(
             params, threads_per_node=args.compsep_threads_per_node, num_nodes=args.compsep_nodes,
         )

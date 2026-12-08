@@ -18,7 +18,7 @@ def load_params(parameter_file: str) -> tuple[Bunch, dict]:
 
     simgen has its own format, so its file is not checked against Commander4's registry.
     """
-    params_dict, _ = load_commander_params(parameter_file)
+    params_dict = load_commander_params(parameter_file)
     strip_disabled(params_dict)
     return as_bunch_recursive(params_dict), params_dict
 

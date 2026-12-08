@@ -2,26 +2,29 @@
 
 The rules for combining files are:
 
-  * `? !include <path>` puts the keys of that file, a mapping, into the block it stands in. Written
-    so, the line is valid YAML: a key with a tag and no value. The path is relative to the file
-    that holds the line, and may use `~` or environment variables (`$HOME`).
-  * The keys written in a block replace those of the files it includes, key by key through
-    nested blocks, wherever the include stands ("local beats included").
-  * Otherwise a key may be written only once in a block, and two files included in one block may
-    not set the same key.
+  * `? !include <path>` pastes the keys of that file, a mapping, into the block it stands in, at
+    the place of the line. Written so, the line is valid YAML: a key with a tag and no value. The
+    path is relative to the file that holds the line, and may use `~` or environment variables.
+  * A key written again, in one file or through an include, merges with the earlier one: two
+    blocks merge key by key, and a later value replaces an earlier one. An empty block (its lines
+    commented out) keeps the block it would replace. A warning lists every replaced value.
   * `key: !disable` deletes the key and everything below it, also when its value came from an
-    included file. The result is as if the key had never been written.
+    included file above it. The result is as if the key had never been written.
   * A file included in an experiment (an instrument file) may not set `tod_processing`, so that
     the run's choices are in a run file. A run file may include a shared base run file at its top.
+  * `--set` values are merged last, by the same rules.
   * Any other YAML tag is an error.
 """
 
 import importlib.metadata
+import logging
 import os
 import re
 import subprocess
 
 import yaml
+
+logger = logging.getLogger(__name__)
 
 class _Disabled:
     """The value of a key marked `!disable`, until `strip_disabled` removes the key.
@@ -88,14 +91,14 @@ def code_version() -> str:
     return f"version {importlib.metadata.version('commander4')}"
 
 
-def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
+def _read_file(parameter_file: str, path: tuple, replaced: list[str],
                included_by: tuple[str, ...] = ()) -> dict:
     """Read one parameter file, and the files it includes, into nested dicts.
 
     Args:
         parameter_file: The file to read.
         path: Where its keys go in the full tree, as a tuple of names (`()` for the run file).
-        where: Filled with the "file:line" that set each key.
+        replaced: Filled with every value that a later one replaces (see `merge`).
         included_by: The files that included this one, to detect a circular include.
     """
     parameter_file = os.path.abspath(parameter_file)
@@ -110,87 +113,70 @@ def _read_file(parameter_file: str, path: tuple, where: dict[tuple, str],
     root = loader.get_single_node()
     if not isinstance(root, yaml.MappingNode):
         raise ValueError(f"Parameter file {parameter_file} must contain a YAML mapping")
-    return _build_tree(root, path, loader, where, included_by + (parameter_file,))
+    return _build_tree(root, path, loader, replaced, included_by + (parameter_file,))
 
 
-def merge(old: dict, new: dict) -> None:
+def merge(old: dict, new: dict, replaced: list[str] | None = None, path: tuple = (),
+          source: str = "") -> None:
     """Put the values of `new` into `old`, key by key through nested blocks.
 
     An empty YAML block (`None`, e.g. a heading whose lines were commented out) leaves an existing
     nested block untouched rather than wiping it out.
+
+    Args:
+        old, new: The blocks. `old` is changed.
+        replaced: If given, filled with a line "path  (source)" for every value of `old` that a
+            different value of `new` replaces. Deleting a value with `!disable` is not listed.
+        path: The names leading to `old`, for those lines.
+        source: Where `new` was written, for those lines.
     """
     for key, value in new.items():
         if value is None and isinstance(old.get(key), dict):
             continue
         if isinstance(value, dict) and isinstance(old.get(key), dict):
-            merge(old[key], value)
-        else:
-            old[key] = value
+            merge(old[key], value, replaced, path + (key,), source)
+            continue
+        if replaced is not None and old.get(key) not in (None, value) and value is not DISABLED:
+            replaced.append(f"{'.'.join(map(str, path + (key,)))}  ({source})")
+        old[key] = value
 
 
-def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, where: dict[tuple, str],
+def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, replaced: list[str],
                 included_by: tuple[str, ...]):
-    """Turn one YAML node into Python values, recording in `where` which line set each key."""
+    """Turn one YAML node into Python values. A mapping is read key by key, in written order."""
     if not isinstance(node, yaml.MappingNode):
         return loader.construct_object(node, deep=True)  # Rejects unknown tags itself.
     # A mapping is read here key by key, not by PyYAML, so its tag must be checked here.
     if node.tag != "tag:yaml.org,2002:map":
         raise yaml.constructor.ConstructorError(None, None, f"unknown tag {node.tag}",
                                                 node.start_mark)
-
-    # The included files are read first, so that a key written in this block replaces theirs
-    # wherever the `? !include` stands.
-    included = {}     # The keys of all files included in this block.
-    included_at = {}  # The keys of each included file, by the position of its `? !include`.
-    for index, (key_node, value_node) in enumerate(node.value):
+    block = {}
+    for key_node, value_node in node.value:
         if key_node.tag == "!include":
             if value_node.value != "":  # The value of a key would be dropped without a word.
                 raise ValueError(f"{loader.name}:{key_node.start_mark.line + 1}: "
                                  "`? !include <path>` takes no value.")
             name = os.path.expanduser(os.path.expandvars(key_node.value))
-            file_where = {}
-            tree = _read_file(os.path.join(os.path.dirname(loader.name), name), path, file_where,
+            tree = _read_file(os.path.join(os.path.dirname(loader.name), name), path, replaced,
                               included_by)
             # A file included in an experiment describes the instrument; the run file chooses
-            # what the TOD side does. `file_where` holds the keys of the files it includes too.
-            for key_path, origin in file_where.items():
-                if path[:1] == ("experiments",) and key_path[-1] == "tod_processing":
-                    raise ValueError(f"{origin}: a file included in an experiment may not set "
+            # what the TOD side does. The check looks through every block of the file.
+            inner_blocks = [tree] if path[:1] == ("experiments",) else []
+            while inner_blocks:
+                inner = inner_blocks.pop()
+                if "tod_processing" in inner:
+                    raise ValueError(f"{name}: a file included in an experiment may not set "
                                      "tod_processing. What the TOD side does is a choice of the "
                                      "run: write it in a run file.")
-            for key in tree:
-                if key in included:
-                    raise ValueError(f"'{'.'.join(map(str, path + (key,)))}' is set in two "
-                                     f"included files: {where[path + (key,)]} and "
-                                     f"{file_where[path + (key,)]}")
-            included.update(tree)
-            included_at[index] = tree
-            where.update(file_where)
-
-    # Then the block in the written order, with the keys of an included file at its `? !include`.
-    block = {}
-    line_of_key = {}
-    for index, (key_node, value_node) in enumerate(node.value):
-        if index in included_at:
-            for key, value in included_at[index].items():
-                block.setdefault(key, value)  # A key written above the include is there already.
+                inner_blocks += [value for value in inner.values() if isinstance(value, dict)]
+            merge(block, tree, replaced, path, os.path.basename(name))
             continue
         key = loader.construct_object(key_node)
-        line = key_node.start_mark.line + 1
-        if key in line_of_key:
-            raise ValueError(f"'{'.'.join(map(str, path + (key,)))}' is set twice in "
-                             f"{loader.name}: lines {line_of_key[key]} and {line}")
-        line_of_key[key] = line
         if value_node.tag == "!disable":
             value = DISABLED
         else:
-            value = _build_tree(value_node, path + (key,), loader, where, included_by)
-        # An empty block (its lines commented out) keeps the included one.
-        if isinstance(included.get(key), dict) and (value is None or isinstance(value, dict)):
-            merge(included[key], value or {})  # Local beats included, key by key.
-            value = included[key]
-        block[key] = value
-        where[path + (key,)] = f"{os.path.basename(loader.name)}:{line}"
+            value = _build_tree(value_node, path + (key,), loader, replaced, included_by)
+        merge(block, {key: value}, replaced, path, os.path.basename(loader.name))
     return block
 
 
@@ -203,35 +189,34 @@ def strip_disabled(block: dict) -> None:
             strip_disabled(value)
 
 
-def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> tuple[dict, dict]:
+def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> dict:
     """Read a parameter file, the files it includes, and the `--set` values of the command line.
+
+    Logs a warning that lists every value replaced by a later one.
 
     Args:
         parameter_file: Path of the run's parameter file.
         overrides: Command-line values, each as "dotted.path=value". They win over the files.
 
     Returns:
-        The parameter tree exactly as written (nested dicts; no defaults), and `where`, which
-        maps the path of every key (a tuple of names) to the "file:line" that set it. A key
-        marked `!disable` holds `DISABLED`; `resolve_params` removes it, after a band has used it
-        to remove a key of its experiment. Other callers use `strip_disabled`.
+        The parameter tree exactly as written (nested dicts; no defaults). A key marked
+        `!disable` holds `DISABLED`; `resolve_params` removes it, after a band has used it to
+        remove a key of its experiment. Other callers use `strip_disabled`.
     """
-    where: dict[tuple, str] = {}
-    tree = _read_file(parameter_file, (), where)
+    replaced = []
+    tree = _read_file(parameter_file, (), replaced)
 
     for override in overrides:
         dotted, equals, text = override.partition("=")
         path = tuple(dotted.split("."))
         if not equals or "" in path:
             raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
-        block = tree
-        for name in path[:-1]:
-            if block.get(name) is None:
-                block[name] = {}
-            block = block[name]
-        if text.strip() == "!disable":
-            block[path[-1]] = DISABLED
-        else:
-            block[path[-1]] = yaml.load(text, Loader=ParamLoader)
-        where[path] = "command line"
-    return tree, where
+        value = DISABLED if text.strip() == "!disable" else yaml.load(text, Loader=ParamLoader)
+        for name in reversed(path):  # "a.b=1" becomes {"a": {"b": 1}}.
+            value = {name: value}
+        merge(tree, value, replaced, (), "command line")
+
+    if replaced:
+        logger.warning("Warning: these values are set more than once; the later value is used:\n  "
+                       + "\n  ".join(replaced))
+    return tree

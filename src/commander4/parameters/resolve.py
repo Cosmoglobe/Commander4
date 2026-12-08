@@ -8,13 +8,13 @@
      key by key through nested blocks such as `tod_processing`.
   3. Fill in the defaults, and fail for a required parameter that is missing.
 
-Afterwards every key of the registry is present. `origins` records, for every value, where it
-came from; `document.dump_resolved` prints it. A value that follows from other parameters when it
-is not set (a default of None, such as a band's `lmax`) stays None here: the code that uses it
+Afterwards every key of the registry is present. A value that follows from other parameters when
+it is not set (a default of None, such as a band's `lmax`) stays None here: the code that uses it
 computes it.
 """
 import copy
 import difflib
+import logging
 import os
 
 from pixell.bunch import Bunch
@@ -23,6 +23,8 @@ from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import DISABLED, merge, strip_disabled
 from commander4.parameters.spec import RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
+
+logger = logging.getLogger(__name__)
 
 
 def dotted(path: tuple) -> str:
@@ -67,13 +69,12 @@ def check_value(entry: P, value, location: str) -> None:
             raise ValueError(f"'{location}' is {single!r}, but must be of type {names}.")
 
 
-def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) -> None:
+def check_written(block: dict, spec: dict | Switch, path: tuple) -> None:
     """Check one block of the file against its registry block.
 
     Args:
         block, spec: The block as written, and its registry block.
         path: The names leading to the block, for error messages.
-        where: The "file:line" of every key, from `load_params`.
     """
     if isinstance(spec, Switch):
         # The key `spec.on` decides which keys the block may hold, so it is checked first.
@@ -81,12 +82,11 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
         if spec.on not in block:
             raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
                              f"{list(spec.cases)}.")
-        check_value(spec.entry, block[spec.on],
-                    f"{dotted(on_path)} ({where.get(on_path, 'unknown')})")
+        check_value(spec.entry, block[spec.on], dotted(on_path))
         spec = spec.case(block[spec.on])
     known = [key for key in spec if key not in (DOC, ANY_NAME)]
     for key, value in block.items():
-        location = f"{dotted(path + (key,))} ({where.get(path + (key,), 'unknown')})"
+        location = dotted(path + (key,))
         if key in spec and key != DOC:
             entry = spec[key]
         elif ANY_NAME in spec:
@@ -103,24 +103,20 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
             continue
         if value is not None and not isinstance(value, dict):
             raise ValueError(f"'{location}' must be a block of parameters, not {value!r}.")
-        check_written(value or {}, entry, path + (key,), where)
+        check_written(value or {}, entry, path + (key,))
 
 
-def check_experiment_values_reach_a_band(written: dict, where: dict) -> None:
-    """Fail for a value written on an experiment that every band of it replaces.
+def warn_unused_experiment_values(written: dict) -> None:
+    """Warn for a value written on an experiment that every band of it replaces.
 
-    Such a value has no effect, and does not show in params_resolved.yml. It happens when a run
-    sets a value on the experiment that its instrument file sets on every band ("scope beats
-    source"). Only values the run writes are checked: those written in the file that writes the
-    experiment, and `--set` values. An instrument file may set a value on its experiment and
-    replace it on some bands, and a run may then keep only those bands.
+    Such a value has no effect ("scope beats source"), and does not show in params_resolved.yml.
+    It happens when a run sets a value on the experiment that its instrument file sets on every
+    band.
     """
     for exp_name, experiment in (written.get("experiments") or {}).items():
         if not isinstance(experiment, dict) or not isinstance(experiment.get("bands"), dict):
             continue
         bands = [band or {} for band in experiment["bands"].values() if band is not DISABLED]
-        exp_path = ("experiments", exp_name)
-        exp_file = where.get(exp_path, "").split(":")[0]
         # Every value on the experiment, as the path below it, e.g. ("tod_processing", "abs_gain",
         # "enabled"). A block is followed to its values; an empty block holds none.
         values, blocks = [], [((key,), value) for key, value in experiment.items()
@@ -132,9 +128,6 @@ def check_experiment_values_reach_a_band(written: dict, where: dict) -> None:
             elif value is not None:
                 values.append(path)
         for path in values:
-            origin = where.get(exp_path + path, "")
-            if not origin or (origin != "command line" and origin.split(":")[0] != exp_file):
-                continue
             # A band replaces the experiment's value when it writes the key itself, or a value
             # (or !disable) in place of a block above it. An empty block keeps the experiment's.
             reaches_a_band = False
@@ -150,9 +143,9 @@ def check_experiment_values_reach_a_band(written: dict, where: dict) -> None:
                 if reaches_a_band:
                     break
             if bands and not reaches_a_band:
-                raise ValueError(f"'{dotted(exp_path + path)}' ({origin}) has no effect: every "
-                                 f"band of {exp_name} sets its own value. Set it on the bands "
-                                 "instead, or remove it.")
+                logger.warning(f"Warning: 'experiments.{exp_name}.{dotted(path)}' has no effect: "
+                               f"every band of {exp_name} sets its own value. Set it on the "
+                               "bands instead, or remove it.")
 
 
 def apply_levels(written: dict) -> dict:
@@ -182,15 +175,12 @@ def apply_levels(written: dict) -> dict:
     return tree
 
 
-def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
-                  origins: dict) -> dict:
+def fill_defaults(block: dict, spec: dict | Switch, path: tuple) -> dict:
     """One complete block: every key of `spec`, from `block` or else its default.
 
     Args:
         block, spec: The block after `apply_levels`, and its registry block.
-        path: The names leading to the block.
-        where: The "file:line" of every key as written, from `load_params`.
-        origins: Filled with where each value came from: its "file:line", or "default".
+        path: The names leading to the block, for error messages.
     """
     if isinstance(spec, Switch):
         spec = spec.case(block[spec.on])
@@ -201,53 +191,35 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
             continue
         if key == ANY_NAME:
             for name, named_block in block.items():
-                filled[name] = fill_defaults(named_block or {}, entry, path + (name,), where,
-                                             origins)
+                filled[name] = fill_defaults(named_block or {}, entry, path + (name,))
         elif isinstance(entry, P):
             if key in block:
                 filled[key] = block[key]
-                origins[key_path] = where.get(key_path, "unknown")
-                # A band key that is not written on the band was written on its experiment:
-                # ("experiments", exp, "bands", band, ...) -> ("experiments", exp, ...).
-                if key_path not in where and key_path[0] == "experiments":
-                    origins[key_path] = (where.get(key_path[:2] + key_path[4:], "unknown")
-                                         + ", from the experiment")
             elif entry.default is REQUIRED:
                 raise ValueError(f"'{dotted(key_path)}' is required, but not set. "
                                  f"It is: {entry.doc}")
             else:
                 filled[key] = copy.deepcopy(entry.default)
-                origins[key_path] = "default"
             if entry.path and isinstance(filled[key], str):
                 filled[key] = os.path.expanduser(os.path.expandvars(filled[key]))
         else:
-            filled[key] = fill_defaults(block.get(key) or {}, entry, key_path, where, origins)
+            filled[key] = fill_defaults(block.get(key) or {}, entry, key_path)
     return filled
 
 
-def resolve_params(written: dict, where: dict) -> tuple[dict, dict]:
-    """The complete parameter tree, from the tree as written (`parse.load_params`).
-
-    Args:
-        written, where: The tree as written, and the "file:line" of every key.
-
-    Returns:
-        The resolved tree (nested dicts, every registry key present), and `origins`, which maps
-        the path of every value to where it came from.
-    """
-    check_written(written, WRITTEN, (), where)
-    check_experiment_values_reach_a_band(written, where)
+def resolve_params(written: dict) -> dict:
+    """The complete parameter tree (nested dicts, every registry key present), from the tree as
+    written (`parse.load_params`)."""
+    check_written(written, WRITTEN, ())
+    warn_unused_experiment_values(written)
     tree = apply_levels(written)
     strip_disabled(tree)
-    origins: dict[tuple, str] = {}
-    tree = fill_defaults(tree, RESOLVED, (), where, origins)
-    return tree, origins
+    return fill_defaults(tree, RESOLVED, ())
 
 
 def params_from_dict(written: dict) -> Bunch:
     """The parameters the code reads, from a parameter tree written as in a file.
 
-    For tests, and for tools that read the parameters stored in a chain file. A run uses
-    `resolve_params` itself, because it also writes the origins to params_resolved.yml.
+    For tests, and for tools that read the parameters stored in a chain file.
     """
-    return as_bunch_recursive(resolve_params(written, {})[0])
+    return as_bunch_recursive(resolve_params(written))

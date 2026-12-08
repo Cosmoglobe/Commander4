@@ -395,11 +395,11 @@ def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
 
 def test_a_component_setting_that_is_left_out_or_misspelled_fails_at_startup() -> None:
     """The settings of a component are those the registry lists for its class."""
-    with pytest.raises(ValueError, match="'components.dust.T .*needs a value"):
+    with pytest.raises(ValueError, match="'components.dust.T' .*needs a value"):
         _make_params(dust=_dust_cfg(T=None))
     with pytest.raises(ValueError, match="Unknown parameter 'components.dust.betta"):
         _make_params(dust=_dust_cfg(betta=1.6))
-    with pytest.raises(ValueError, match="'components.dust.polarization .*not one of"):
+    with pytest.raises(ValueError, match="'components.dust.polarization' .*not one of"):
         _make_params(dust=_dust_cfg(polarization="P"))
 
 

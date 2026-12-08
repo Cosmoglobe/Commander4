@@ -154,7 +154,7 @@ def run_commander4(params: Bunch):
     mpi_info = init_mpi(params)
 
     if mpi_info.world.rank == 0:
-        # Print every parameter value in force, and where it came from, to the log.
+        # Print every parameter value in force to the log.
         logger.debug("### PARAMETERS ###\n%s", params.resolved_text)
         # Print Commander4 text. Color chosen from hashed username.
         logger.summary(f"\033[{((5+sum(ord(char) for char in getpass.getuser()))%6) + 91}m" + r"""
@@ -215,12 +215,11 @@ def main() -> None:
         args = parse_command_line()
         params_dict, resolved_text, version = None, None, None
         if world_rank == 0:
-            written, where = load_params(args.parameter_file, tuple(args.set))
-            params_dict, origins = resolve_params(written, where)
+            params_dict = resolve_params(load_params(args.parameter_file, tuple(args.set)))
             version = code_version()
             resolved_text = (f"# Commander4 {version}, run {run_id}\n"
-                             f"# Every parameter value in force, and where it came from.\n"
-                             + dump_resolved(params_dict, origins))
+                             f"# Every parameter value in force.\n"
+                             + dump_resolved(params_dict))
         params = as_bunch_recursive(world_comm.bcast(params_dict, root=0))
         # The record of the run: written to the output directory below, and to every chain file.
         params.resolved_text = world_comm.bcast(resolved_text, root=0)

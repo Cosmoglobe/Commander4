@@ -63,7 +63,7 @@ def _build_c4_component(comp_cfg: Bunch, global_params: Bunch):
     path = ("components", comp_cfg._name)
     c4_params = as_bunch_recursive({
         "components": {comp_cfg._name: {"component_class": comp_cfg.component_class,
-                                        **fill_defaults(cp, spec, path, {}, {})}},
+                                        **fill_defaults(cp, spec, path)}},
         "compsep": {"double_precision": bget(global_params, "double_precision", False)}})
     return getattr(c4comp, comp_cfg.component_class)(c4_params, comp_cfg._name, "I")
 

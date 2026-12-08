@@ -177,6 +177,7 @@ experiments:
     scan_id_start: 51
     scan_id_stop: 23939
     min_unmasked_fraction: 0.5
+    eval_nside: 2048
 
     tod_processing:
       mapmaker: "bin"

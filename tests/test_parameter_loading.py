@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from commander4.parameters.parse import load_params, strip_disabled
-from commander4.parameters.resolve import params_from_dict
+from commander4.parameters.resolve import params_from_dict, resolve_params
 from param_fakes import BAND, BASE
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "sims"))
@@ -29,8 +29,8 @@ def test_load_params_resolves_includes_relative_to_their_own_main_file(tmp_path)
         "included:\n  ? !include included.yml\n", encoding="utf-8",
     )
 
-    first, _ = load_params(str(first_dir / "params.yml"))
-    second, _ = load_params(str(second_dir / "params.yml"))
+    first = load_params(str(first_dir / "params.yml"))
+    second = load_params(str(second_dir / "params.yml"))
 
     assert first["included"]["name"] == "first"
     assert second["included"]["name"] == "second"
@@ -51,21 +51,17 @@ def test_include_adds_its_keys_at_its_place_in_the_block(tmp_path) -> None:
         encoding="utf-8",
     )
 
-    params_dict, where = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"Haslam": {"freq": 0.408}, "WMAPKa": {"freq": 33.0},
                                      "Planck857GHz": {"freq": 857.0}, "LFI30": {"freq": 28.4}}}
     assert list(params_dict["bands"]) == ["Haslam", "WMAPKa", "Planck857GHz", "LFI30"]
-    # `where` names the file and line that set each key.
-    assert where[("bands", "Planck857GHz", "freq")] == "params.yml:6"
-    assert where[("bands", "WMAPKa", "freq")] == "wmap.yml:2"
-    assert where[("bands", "LFI30")] == "lfi.yml:2"
 
 
 @pytest.mark.parametrize("local_first", [True, False])
-def test_a_local_key_beats_an_included_one_wherever_the_include_stands(tmp_path,
-                                                                       local_first: bool) -> None:
-    """A key written in the block replaces the included one, key by key through nested blocks."""
+def test_an_include_is_pasted_so_the_later_value_wins(tmp_path, caplog,
+                                                      local_first: bool) -> None:
+    """Blocks merge key by key; of two values, the one written later wins, with a warning."""
     (tmp_path / "hfi.yml").write_text(
         "experiment_id: planck_hfi\n"
         "bands:\n"
@@ -77,35 +73,50 @@ def test_a_local_key_beats_an_included_one_wherever_the_include_stands(tmp_path,
         encoding="utf-8",
     )
     include = "  ? !include hfi.yml\n"
-    local = "  bands:\n    Planck100GHz:\n      fwhm: 10.0\n"
+    local = "  bands:\n    Planck100GHz:\n      fwhm: 10.0\n      lmax: 100\n"
     (tmp_path / "params.yml").write_text(
         "experiments:\n PlanckHFI:\n" + (local + include if local_first else include + local),
         encoding="utf-8",
     )
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     hfi = params_dict["experiments"]["PlanckHFI"]
-    assert hfi["bands"] == {"Planck100GHz": {"freq": 100.0, "fwhm": 10.0},
+    assert hfi["bands"] == {"Planck100GHz": {"freq": 100.0, "fwhm": 9.68 if local_first else 10.0,
+                                             "lmax": 100},
                             "Planck143GHz": {"freq": 143.0}}
     assert list(hfi) == (["bands", "experiment_id"] if local_first else ["experiment_id", "bands"])
+    source = "hfi.yml" if local_first else "params.yml"
+    assert f"experiments.PlanckHFI.bands.Planck100GHz.fwhm  ({source})" in caplog.text
 
 
-def test_a_key_written_twice_or_set_by_two_included_files_is_rejected(tmp_path) -> None:
-    """PyYAML alone keeps the last of two equal keys; here both are errors that name the lines."""
+def test_a_key_written_twice_in_one_file_merges_like_an_include(tmp_path, caplog) -> None:
+    """PyYAML alone would keep only the last block; here the two blocks merge key by key."""
     (tmp_path / "twice.yml").write_text(
-        "bands:\n  WMAPKa:\n    freq: 32.0\n  WMAPKa:\n    freq: 33.0\n", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"'bands.WMAPKa' is set twice in .*twice.yml: lines 2 "
-                                         r"and 4"):
-        load_params(str(tmp_path / "twice.yml"))
+        "bands:\n  WMAPKa:\n    freq: 32.0\n    fwhm: 30.0\n  WMAPKa:\n    freq: 33.0\n",
+        encoding="utf-8")
 
-    (tmp_path / "wmap.yml").write_text("WMAPKa:\n  freq: 33.0\n", encoding="utf-8")
-    (tmp_path / "wmap_copy.yml").write_text("# A copy.\nWMAPKa:\n  freq: 32.0\n", encoding="utf-8")
+    assert load_params(str(tmp_path / "twice.yml")) == {"bands": {"WMAPKa": {"freq": 33.0,
+                                                                             "fwhm": 30.0}}}
+    assert "bands.WMAPKa.freq  (twice.yml)" in caplog.text
+    assert "fwhm" not in caplog.text
+
+
+def test_values_written_below_an_include_keep_its_key_order(tmp_path, caplog) -> None:
+    """The detector order sets the columns of every per-detector array in the chain."""
+    (tmp_path / "detectors.yml").write_text("d1: {gain: 1.0}\nd2: {gain: 2.0}\nd3: {gain: 3.0}\n",
+                                            encoding="utf-8")
     (tmp_path / "params.yml").write_text(
-        "bands:\n  ? !include wmap.yml\n  ? !include wmap_copy.yml\n", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"'bands.WMAPKa' is set in two included files: "
-                                         r"wmap.yml:1 and wmap_copy.yml:2"):
-        load_params(str(tmp_path / "params.yml"))
+        "detectors:\n  ? !include detectors.yml\n  d3: {gain: 5.0}\n  d2: {gain: 2.0}\n",
+        encoding="utf-8")
+
+    detectors = load_params(str(tmp_path / "params.yml"))["detectors"]
+
+    assert list(detectors) == ["d1", "d2", "d3"]
+    assert detectors["d3"] == {"gain": 5.0}
+    # A value written again unchanged is not listed.
+    assert "detectors.d3.gain  (params.yml)" in caplog.text
+    assert "d2" not in caplog.text
 
 
 def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
@@ -116,7 +127,7 @@ def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
     (tmp_path / "params.yml").write_text(
         "experiments:\n  Exp:\n    ? !include instrument.yml\n    tod_processing:\n"
         "      mapmaker: CG\n", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"instrument.yml:4: a file included in an experiment "
+    with pytest.raises(ValueError, match=r"instrument.yml: a file included in an experiment "
                                          r"may not set tod_processing"):
         load_params(str(tmp_path / "params.yml"))
 
@@ -124,7 +135,7 @@ def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
     (tmp_path / "outer.yml").write_text("? !include instrument.yml\n", encoding="utf-8")
     (tmp_path / "params.yml").write_text("experiments:\n  Exp:\n    ? !include outer.yml\n",
                                          encoding="utf-8")
-    with pytest.raises(ValueError, match=r"instrument.yml:4: a file included in an experiment"):
+    with pytest.raises(ValueError, match=r"instrument.yml: a file included in an experiment"):
         load_params(str(tmp_path / "params.yml"))
 
 
@@ -136,7 +147,7 @@ def test_a_run_file_may_include_a_base_run_file(tmp_path) -> None:
     (tmp_path / "params.yml").write_text("? !include base.yml\noutput: {dir: variant}\n",
                                          encoding="utf-8")
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"output": {"dir": "variant"}, "experiments": {"Exp": {
         "tod_processing": {"abs_gain": {"enabled": True}}}}}
@@ -147,8 +158,8 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         "WMAPKa:\n  freq: 33.0\nWMAPQ:\n  freq: 41.0\n", encoding="utf-8")
     (tmp_path / "params.yml").write_text(
         "bands:\n"
-        "  WMAPKa: !disable\n"
         "  ? !include maps.yml\n"
+        "  WMAPKa: !disable\n"
         "  Haslam: !disable\n"
         "  Planck857GHz:\n"
         "    freq: 857.0\n"
@@ -160,7 +171,7 @@ def test_disable_deletes_a_key_also_when_it_came_from_an_included_file(tmp_path)
         encoding="utf-8",
     )
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
     strip_disabled(params_dict)
 
     assert params_dict == {"bands": {"WMAPQ": {"freq": 41.0}, "Planck857GHz": {"freq": 857.0}}}
@@ -174,7 +185,7 @@ def test_empty_local_block_keeps_included_keys(tmp_path) -> None:
         "experiments:\n  EXP:\n    ? !include inst.yml\n    bands:\n      A:\n        # freq: 44\n",
         encoding="utf-8")
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict["experiments"]["EXP"]["bands"]["A"] == {"freq": 30.0, "fwhm": 10.0}
 
@@ -186,7 +197,7 @@ def test_yaml_1_2_booleans_and_leading_zero_numbers(tmp_path) -> None:
         "i: 0\nj: 0b1010\nk: 0x1f\nl: 0o10\n",
         encoding="utf-8")
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {
         "a": "off", "b": "on", "c": "yes", "d": "no",
@@ -206,12 +217,21 @@ def test_set_overrides_handle_disable_empty_blocks_and_bad_syntax(tmp_path) -> N
     with pytest.raises(ValueError, match="expected 'path.to.key=value'"):
         load_params(str(tmp_path / "params.yml"), ("gibbs..seed=1",))
 
-    tree, _ = load_params(
+    tree = load_params(
         str(tmp_path / "params.yml"),
         ("compsep.cg_sampling_groups.amps.max_iter=50", "gibbs.seed=!disable"))
     strip_disabled(tree)
     assert tree["compsep"]["cg_sampling_groups"]["amps"]["max_iter"] == 50
     assert "seed" not in tree["gibbs"]
+
+    # A block given on the command line merges key by key, as in a file.
+    tree = load_params(str(tmp_path / "params.yml"), ("gibbs={num_iterations: 3}",))
+    assert tree["gibbs"] == {"seed": 1, "num_iterations": 3}
+
+    # A path through a value replaces the value; the registry check then names the problem.
+    tree = load_params(str(tmp_path / "params.yml"), ("gibbs.seed.x=1",))
+    with pytest.raises(ValueError, match=r"'gibbs.seed' is \{'x': 1\}, but must be of type int"):
+        resolve_params(tree)
 
 
 def test_nested_includes_resolve_relative_to_their_own_file(tmp_path) -> None:
@@ -224,7 +244,7 @@ def test_nested_includes_resolve_relative_to_their_own_file(tmp_path) -> None:
     )
     (tmp_path / "params.yml").write_text('band:\n  ? !include "sub/band.yml"\n', encoding="utf-8")
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"band": {"freq": 30.0, "detectors": {"det_1": {"gain": 1.0}}}}
 
@@ -241,7 +261,7 @@ def test_include_paths_expand_home_and_environment_variables(tmp_path, monkeypat
         encoding="utf-8",
     )
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"bands": {"WMAPKa": {"freq": 33.0}, "LFI30": {"freq": 28.4}}}
 
@@ -268,7 +288,7 @@ def test_numbers_with_an_exponent_are_read_as_numbers(tmp_path) -> None:
         "a: 1e6\nb: 1e-6\nc: 1.0e4\nd: 2.5E+3\ndetector: 100-1a\nversion: '1e6'\n",
         encoding="utf-8")
 
-    params_dict, _ = load_params(str(tmp_path / "params.yml"))
+    params_dict = load_params(str(tmp_path / "params.yml"))
 
     assert params_dict == {"a": 1e6, "b": 1e-6, "c": 1e4, "d": 2.5e3, "detector": "100-1a",
                            "version": "1e6"}

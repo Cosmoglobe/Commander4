@@ -57,8 +57,7 @@ def check_parameter_file(parameter_file: str, overrides: tuple[str, ...] = (),
     Returns:
         The number of MPI tasks, as text, and the names of the sampling groups.
     """
-    written, where = load_params(parameter_file, overrides)
-    params_dict, _ = resolve_params(written, where)
+    params_dict = resolve_params(load_params(parameter_file, overrides))
     params = as_bunch_recursive(params_dict)
 
     tod_bands = enabled_tod_bands(params)

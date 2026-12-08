@@ -76,7 +76,7 @@ def test_a_chain_file_and_its_parameter_file_have_no_differences(tmp_path):
     h5_path = tmp_path / "chain.h5"
     with h5py.File(h5_path, "w") as f:
         f["metadata/parameter_file_as_string"] = dump_resolved(
-            *resolve_params(*load_params(str(parameter_file))))
+            resolve_params(load_params(str(parameter_file))))
 
     assert diff_params(read_resolved(str(parameter_file)), read_resolved(str(h5_path))) == []
 

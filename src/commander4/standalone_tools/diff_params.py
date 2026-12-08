@@ -39,7 +39,7 @@ def read_resolved(path: str) -> dict:
             if PARAM_DATASET not in f:
                 raise ValueError(f"'{path}' is an HDF5 file but has no '{PARAM_DATASET}' dataset.")
             return yaml.safe_load(_decode(f[PARAM_DATASET][()]))
-    return resolve_params(*load_params(path))[0]
+    return resolve_params(load_params(path))
 
 
 def _fmt(value) -> str:

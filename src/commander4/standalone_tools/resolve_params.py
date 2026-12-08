@@ -1,4 +1,4 @@
-"""`c4-resolve-params`: print every value a run of a parameter file would use, and its origin.
+"""`c4-resolve-params`: print every value a run of a parameter file would use.
 
 The text is what a run writes to `<output dir>/params_resolved.yml`.
 """
@@ -20,12 +20,12 @@ def main() -> int:
                         help="Replace a value of the file, as `commander4 --set` does.")
     args = parser.parse_args()
     try:
-        tree, origins = resolve_params(*load_params(args.parameter_file, tuple(args.set)))
+        tree = resolve_params(load_params(args.parameter_file, tuple(args.set)))
     # A mistake in the file, or a missing included file: the message is enough.
     except (ValueError, OSError, yaml.YAMLError) as error:
         print(f"{args.parameter_file}: {error}", file=sys.stderr)
         return 1
-    print(dump_resolved(tree, origins))
+    print(dump_resolved(tree))
     return 0
 
 

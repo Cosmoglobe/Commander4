@@ -21,7 +21,7 @@ def _written(experiment: dict | None = None, **bands) -> dict:
 
 def _check(written: dict) -> None:
     """Only the check against the registry, which needs no required key."""
-    check_written(written, WRITTEN, (), {})
+    check_written(written, WRITTEN, ())
 
 
 # A complete parameter file: every required key, one experiment with two bands, one component.
@@ -62,9 +62,9 @@ compsep:
 def test_an_unknown_key_is_refused_with_its_place_and_a_suggestion(tmp_path) -> None:
     (tmp_path / "params.yml").write_text(
         "experiments:\n  EXP:\n    bands:\n      A:\n        freq: 30.0\n        fwmh: 10.0\n")
-    with pytest.raises(ValueError, match=r"Unknown parameter 'experiments.EXP.bands.A.fwmh "
-                                         r"\(params.yml:6\)'. Did you mean 'fwhm'\?"):
-        resolve_params(*load_params(str(tmp_path / "params.yml")))
+    with pytest.raises(ValueError, match=r"Unknown parameter 'experiments.EXP.bands.A.fwmh'. Did "
+                                         r"you mean 'fwhm'\?"):
+        resolve_params(load_params(str(tmp_path / "params.yml")))
 
 
 def test_a_misspelled_value_gets_the_nearest_legal_one() -> None:
@@ -85,7 +85,7 @@ def test_any_band_key_may_be_written_on_the_experiment() -> None:
 ])
 def test_a_wrong_value_is_refused(band: dict, message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        resolve_params(_written(A=band), {})
+        resolve_params(_written(A=band))
 
 
 def test_an_int_is_accepted_for_a_float_and_none_where_the_default_is_none() -> None:
@@ -166,29 +166,23 @@ def test_the_result_shares_no_block_with_its_input_or_between_bands() -> None:
 # --------------------------------------------------------------------------------------
 # fill_defaults, derive, and the resolved file
 # --------------------------------------------------------------------------------------
-def _resolve(tmp_path, text: str = COMPLETE, overrides: tuple = ()) -> tuple[dict, dict]:
+def _resolve(tmp_path, text: str = COMPLETE, overrides: tuple = ()) -> dict:
     (tmp_path / "params.yml").write_text(text)
-    return resolve_params(*load_params(str(tmp_path / "params.yml"), overrides))
+    return resolve_params(load_params(str(tmp_path / "params.yml"), overrides))
 
 
-def test_every_key_gets_a_value_and_where_it_came_from(tmp_path) -> None:
-    tree, origins = _resolve(tmp_path)
+def test_every_key_gets_a_value(tmp_path) -> None:
+    tree = _resolve(tmp_path)
 
-    band_path = ("experiments", "EXP", "bands", "A")
     gain = tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]
     assert gain["enabled"] is True and gain["mask_threshold"] == 0.5
-    assert origins[band_path + ("freq",)] == "params.yml:22"
-    assert origins[band_path + ("tod_processing", "abs_gain", "enabled")] == \
-        "params.yml:20, from the experiment"
-    assert origins[band_path + ("tod_processing", "abs_gain", "mask_threshold")] == "default"
 
 
 def test_a_value_that_the_code_computes_stays_none(tmp_path) -> None:
     """A band's lmax, when not set, is 3*eval_nside - 1; the code that uses it computes it."""
-    tree, origins = _resolve(tmp_path)
+    tree = _resolve(tmp_path)
 
     assert tree["experiments"]["EXP"]["bands"]["A"]["lmax"] is None
-    assert origins[("experiments", "EXP", "bands", "A", "lmax")] == "default"
 
 
 def test_a_missing_required_key_is_named_with_its_explanation(tmp_path) -> None:
@@ -197,22 +191,25 @@ def test_a_missing_required_key_is_named_with_its_explanation(tmp_path) -> None:
 
 
 def test_a_command_line_value_wins_over_the_file(tmp_path) -> None:
-    tree, origins = _resolve(tmp_path, overrides=("gibbs.num_iterations=5",
-                                                  "experiments.EXP.bands.B.freq=70"))
+    tree = _resolve(tmp_path, overrides=("gibbs.num_iterations=5",
+                                         "experiments.EXP.bands.B.freq=70"))
 
     assert tree["gibbs"]["num_iterations"] == 5
     assert tree["experiments"]["EXP"]["bands"]["B"]["freq"] == 70
-    assert origins[("gibbs", "num_iterations")] == "command line"
 
 
-def test_the_resolved_file_reads_back_to_the_same_tree_without_defaults(tmp_path) -> None:
-    tree, origins = _resolve(tmp_path)
-    (tmp_path / "resolved.yml").write_text(dump_resolved(tree, origins))
+def test_the_resolved_file_reads_back_to_the_same_tree_and_marks_defaults(tmp_path) -> None:
+    tree = _resolve(tmp_path, overrides=("experiments.EXP.bands.B.transfer_function={tau_ms: 1}",))
+    text = dump_resolved(tree)
+    (tmp_path / "resolved.yml").write_text(text)
 
-    tree_again, origins_again = resolve_params(*load_params(str(tmp_path / "resolved.yml")))
-
-    assert tree_again == tree
-    assert all(origin.startswith("resolved.yml:") for origin in origins_again.values())
+    assert resolve_params(load_params(str(tmp_path / "resolved.yml"))) == tree
+    lines = [line.strip() for line in text.splitlines()]
+    assert any(line.startswith("mask_threshold: 0.5") and line.endswith("# default")
+               for line in lines)
+    assert "freq: 30.0" in lines  # Written in the file, and not a default.
+    # A parameter whose value is a mapping stays on one line.
+    assert "transfer_function: {tau_ms: 1}" in lines
 
 
 def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_path) -> None:
@@ -220,7 +217,7 @@ def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_pat
         "      A: {freq: 30.0}",
         "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gain: !disable",
     )
-    tree, _ = _resolve(tmp_path, text)
+    tree = _resolve(tmp_path, text)
 
     # Band A cleared the experiment's abs_gain block and fell back to registry default (False);
     # Band B still inherits enabled: true from the experiment.
@@ -229,7 +226,7 @@ def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_pat
     assert bands["B"]["tod_processing"]["abs_gain"]["enabled"] is True
 
     # `--set ...=!disable` works at the band level too.
-    tree_cli, _ = _resolve(tmp_path, COMPLETE,
+    tree_cli = _resolve(tmp_path, COMPLETE,
                            overrides=("experiments.EXP.bands.B.tod_processing.abs_gain=!disable",))
     assert tree_cli["experiments"]["EXP"]["bands"]["B"]["tod_processing"]["abs_gain"][
         "enabled"] is False
@@ -250,7 +247,7 @@ def test_empty_band_block_preserves_experiment_settings(tmp_path) -> None:
         "      A:\n        freq: 30.0\n        tod_processing:\n          abs_gain:\n"
         "            # calibrate_against: sky",
     )
-    tree, _ = _resolve(tmp_path, text)
+    tree = _resolve(tmp_path, text)
 
     assert tree["experiments"]["EXP"]["bands"]["A"]["tod_processing"]["abs_gain"]["enabled"] is True
 
@@ -260,32 +257,19 @@ def test_logging_level_off_resolves_as_string(tmp_path) -> None:
         "output: {dir: out}",
         "output:\n  dir: out\n  logging:\n    file:\n      level: off",
     )
-    tree, _ = _resolve(tmp_path, text)
+    tree = _resolve(tmp_path, text)
     assert tree["output"]["logging"]["file"]["level"] == "off"
 
 
-def test_a_run_value_on_the_experiment_that_no_band_receives_is_refused(tmp_path) -> None:
-    """Every band replaces the run file's `eval_nside` of the experiment, so it does nothing."""
+def test_a_value_on_the_experiment_that_no_band_receives_gives_a_warning(tmp_path,
+                                                                         caplog) -> None:
+    """Every band replaces the experiment's `eval_nside`, so it does nothing."""
+    _resolve(tmp_path)
+    assert "no effect" not in caplog.text  # Band A takes the experiment's value.
+
     text = COMPLETE.replace("      A: {freq: 30.0}", "      A: {freq: 30.0, eval_nside: 8}")
-    with pytest.raises(ValueError, match=r"'experiments.EXP.eval_nside' \(params.yml:\d+\) has "
-                                         "no effect: every band of EXP sets its own value"):
-        _resolve(tmp_path, text)
+    tree = _resolve(tmp_path, text)
 
-
-def test_a_command_line_value_on_the_experiment_that_no_band_receives_is_refused(tmp_path) -> None:
-    text = COMPLETE.replace("    fwhm: 10.0\n", "").replace(
-        "      A: {freq: 30.0}", "      A: {freq: 30.0, fwhm: 10.0}").replace(
-        "      B: {freq: 44.0, eval_nside: 32}", "      B: {freq: 44.0, fwhm: 10.0}")
-    _resolve(tmp_path, text)
-    with pytest.raises(ValueError, match=r"'experiments.EXP.fwhm' \(command line\) has no effect"):
-        _resolve(tmp_path, text, overrides=("experiments.EXP.fwhm=20.0",))
-
-
-def test_an_instrument_value_that_the_kept_bands_replace_is_allowed(tmp_path) -> None:
-    """An instrument file sets a value on the experiment and replaces it on band A; a run that
-    keeps only band A is correct, although the experiment's value then reaches no band."""
-    (tmp_path / "inst.yml").write_text('band_unit: uK_RJ\nbands:\n  A: {band_unit: "MJy/sr"}\n')
-    text = COMPLETE.replace("    band_unit: uK_RJ\n", "    ? !include inst.yml\n").replace(
-        "      B: {freq: 44.0, eval_nside: 32}", "      B: !disable")
-    tree, _ = _resolve(tmp_path, text)
-    assert tree["experiments"]["EXP"]["bands"]["A"]["band_unit"] == "MJy/sr"
+    assert tree["experiments"]["EXP"]["bands"]["A"]["eval_nside"] == 8
+    assert ("'experiments.EXP.eval_nside' has no effect: every band of EXP sets its own value"
+            in caplog.text)

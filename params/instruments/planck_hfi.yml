@@ -8,10 +8,13 @@
 #         ? !include "../instruments/planck_hfi.yml"
 #         scan_id_start: 51
 #
-# The run file may replace any value given here by writing the key again in the same block, or
-# delete it with `<key>: !disable`. An included file may not hold `tod_processing`: what the TOD
-# side does is a choice of the run.
-# Keys written at this level, outside `bands`, hold for every band; a band's own value wins.
+# The include works as if this file were pasted at its line. The run file may replace any value
+# given here by writing the key again below the include line (a warning lists it), or delete it
+# with `<key>: !disable`. An included file may not hold `tod_processing`: what the TOD side does
+# is a choice of the run.
+# Keys written at this level, outside `bands`, hold for every band; a band's own value wins. So a
+# key is set either here or on every band, never both: a band value would hide the value a run
+# writes on the experiment.
 
 experiment_id: "planck_hfi"   # Selects the TOD reader (file_io/experiments/planck_hfi.py).
 instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v8.h5"
@@ -19,9 +22,6 @@ instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v8.h5"
 bad_data_bitmask: 767   # As C3. Bit 0: chunk-boundary filler. Bit 1: DPC glitches (100 and
                         # 143 GHz). Bit 9: NPIPE glitches (all bands). Masks 10-20% of the
                         # samples. Bit 8 labels a whole chunk, not bad samples: never set it.
-
-band_unit: "K_CMB"      # For all bands, except 545 and 857 GHz below. Planck's scan files hold
-                        # gains per K_CMB.
 
 # The 1/f noise model, the same for all bands.
 noise_prior_bounds:
@@ -39,6 +39,7 @@ bands:
     fwhm: 9.68    # [arcmin]
     eval_nside: 1024
     polarization: "IQU"
+    band_unit: "K_CMB"   # Planck's scan files hold gains per K_CMB at 100-353 GHz.
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     # The filelists C3's HFI runs use (hke's param_hfi_multi_v3).
     filelist: "/mn/stornext/d23/cmbco/globe/planck/tod/filelist_100_v2_load.txt"
@@ -57,6 +58,7 @@ bands:
     fwhm: 7.30
     eval_nside: 2048
     polarization: "IQU"
+    band_unit: "K_CMB"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
     detectors:
@@ -77,6 +79,7 @@ bands:
     fwhm: 5.01
     eval_nside: 2048
     polarization: "IQU"
+    band_unit: "K_CMB"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_217.txt"
     detectors:
@@ -98,6 +101,7 @@ bands:
     fwhm: 4.9
     eval_nside: 2048
     polarization: "IQU"
+    band_unit: "K_CMB"
     processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_353.txt"
     detectors:

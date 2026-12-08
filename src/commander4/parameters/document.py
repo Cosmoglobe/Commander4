@@ -1,6 +1,6 @@
 """Text produced from the parameter registry and from a resolved parameter tree.
 
-    dump_resolved   the values a run uses, each with where it came from (params_resolved.yml)
+    dump_resolved   the values a run uses, with the defaults marked (params_resolved.yml)
     template        the reference parameter file: every parameter, its default, its explanation
     explain         the registry entry of one parameter
 """
@@ -27,23 +27,26 @@ def _inline(value) -> str:
     return text.removesuffix("\n...\n").strip()
 
 
-def dump_resolved(tree: dict, origins: dict, path: tuple = ()) -> str:
-    """The resolved parameter tree as YAML, with the origin of every value as a comment.
+def dump_resolved(tree: dict, spec: dict = RESOLVED, depth: int = 0) -> str:
+    """The resolved parameter tree as YAML. A value equal to its default has a `# default` comment.
 
     The text is a valid, complete parameter file: every band block holds all its settings, so
     reading it back gives the same run without any default or override being used.
     """
+    if isinstance(spec, Switch):
+        spec = spec.case(tree[spec.on])
     lines = []
     for key, value in tree.items():
-        indent = INDENT * len(path)
-        # A block has no origin of its own; a parameter whose value is a mapping does.
-        if isinstance(value, dict) and value and path + (key,) not in origins:
+        indent = INDENT * depth
+        entry = spec[key] if key in spec else spec[ANY_NAME]
+        if isinstance(entry, P):
+            line = f"{indent}{key}: {_inline(value)}"
+            lines.append(f"{line:<50}  # default" if value == entry.default else line)
+        elif value:
             lines.append(f"{indent}{key}:")
-            lines.append(dump_resolved(value, origins, path + (key,)))
+            lines.append(dump_resolved(value, entry, depth + 1))
         else:
-            entry = f"{indent}{key}: {_inline(value)}"
-            origin = origins.get(path + (key,), "")
-            lines.append(f"{entry:<50}  # {origin}" if origin else entry)
+            lines.append(f"{indent}{key}: {{}}")
     return "\n".join(lines)
 
 
