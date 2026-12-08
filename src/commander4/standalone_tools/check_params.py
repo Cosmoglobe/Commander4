@@ -10,9 +10,8 @@ import sys
 
 import yaml
 
-from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
-from commander4.parameters.resolve import dotted, resolve_params
+from commander4.parameters.resolve import as_bunch_recursive, dotted, resolve_params
 from commander4.parameters.bands import SAMPLING_GROUP_SECTIONS, check_run, compsep_enabled
 from commander4.parameters.spec import RESOLVED
 from commander4.parameters.spec_types import ANY_NAME, P, Switch

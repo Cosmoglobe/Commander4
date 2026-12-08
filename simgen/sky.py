@@ -23,8 +23,7 @@ from numpy.typing import NDArray
 from pixell.bunch import Bunch
 
 import commander4.sky as c4comp
-from commander4.parameters.bunch import as_bunch_recursive
-from commander4.parameters.resolve import fill_defaults
+from commander4.parameters.resolve import as_bunch_recursive, fill_defaults
 from commander4.parameters.spec.components import COMPONENT_PARAMS
 from simgen.config import bget
 

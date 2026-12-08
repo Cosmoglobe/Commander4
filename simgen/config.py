@@ -2,8 +2,8 @@
 
 from pixell.bunch import Bunch
 
-from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params as load_commander_params, strip_disabled
+from commander4.parameters.resolve import as_bunch_recursive
 
 
 def bget(bunch, key: str, default=None):

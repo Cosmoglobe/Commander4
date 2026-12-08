@@ -19,7 +19,6 @@ import os
 
 from pixell.bunch import Bunch
 
-from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import DISABLED, merge, strip_disabled
 from commander4.parameters.spec import RESOLVED, WRITTEN
 from commander4.parameters.spec_types import ANY_NAME, DOC, P, REQUIRED, Switch
@@ -215,6 +214,25 @@ def resolve_params(written: dict) -> dict:
     tree = apply_levels(written)
     strip_disabled(tree)
     return fill_defaults(tree, RESOLVED, ())
+
+
+def as_bunch_recursive(dict_of_dicts: dict, name: str | None = None) -> Bunch:
+    """Recursively convert nested dicts into nested `Bunch` objects, which the code reads.
+
+    Each nested block also gets a `_name` attribute holding its own key, which is how components
+    and bands know what they are called in the parameter file.
+
+    Args:
+        dict_of_dicts: The resolved parameter tree, or any nested dict.
+        name: The key this block was stored under, injected as `_name`.
+    """
+    res = Bunch()
+    # Injected past Bunch's own data dict, so it is an attribute rather than a parameter.
+    if name is not None:
+        object.__setattr__(res, "_name", name)
+    for key, val in dict_of_dicts.items():
+        res[key] = as_bunch_recursive(val, name=key) if isinstance(val, dict) else val
+    return res
 
 
 def params_from_dict(written: dict) -> Bunch:

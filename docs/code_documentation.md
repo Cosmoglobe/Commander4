@@ -28,7 +28,8 @@ def project_to_plane(points: NDArray, normal: NDArray, offset: float = 0.0,
 
 Commander4 docstring style (similar to the Google convention):
 - Argument types as type hints instead of in the docstring.
-- A one-line summary directly after the `"""` of the function.
+- A one-line summary directly after the `"""` of the function, as a command ("Project the
+  points"), not a description ("Projects the points").
 - Optionally extended explanation (4 spaces un-indented compared to the summary).
 - Optionally use `Args:` and `Returns:` to describe arguments and return types.
 - Specify Numpy array dimensions as e.g. `(nsamp, nfreq)` when a specific array shape is expected.

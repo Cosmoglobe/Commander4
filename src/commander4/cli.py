@@ -8,6 +8,8 @@ Gibbs loop that alternates between them, with two chains always in flight.
 """
 import os
 import faulthandler
+import importlib.metadata
+import subprocess
 from argparse import ArgumentParser
 from mpi4py import MPI
 import cProfile
@@ -38,6 +40,24 @@ def parse_command_line():
         help="Set one parameter, e.g. --set gibbs.num_iterations=2. Wins over the file.",
     )
     return parser.parse_args()
+
+
+def code_version() -> str:
+    """The git commit of the C4 source in use, or else the version of the installed package.
+
+    "(dirty)" is added when tracked files have uncommitted changes, so the commit alone does not
+    give the code that ran. Call it on one rank only: it starts `git` processes.
+    """
+    try:
+        git = ["git", "-C", os.path.dirname(__file__)]
+        result = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True)
+        if result.returncode == 0:
+            changes = subprocess.run(git + ["status", "--porcelain", "--untracked-files=no"],
+                                     capture_output=True, text=True).stdout
+            return f"git {result.stdout.strip()}" + (" (dirty)" if changes.strip() else "")
+    except OSError:  # No git on this machine.
+        pass
+    return f"version {importlib.metadata.version('commander4')}"
 
 
 def gibbs_schedule(first_iteration: int, num_iterations: int) -> list[tuple[int, int]]:
@@ -216,10 +236,9 @@ def main() -> None:
         # against the registry and completes it with the defaults (`resolve_params`), before any
         # data is read. The other ranks receive the finished tree.
         from commander4.parameters.bands import check_run
-        from commander4.parameters.bunch import as_bunch_recursive
         from commander4.parameters.document import dump_resolved
-        from commander4.parameters.parse import code_version, load_params
-        from commander4.parameters.resolve import resolve_params
+        from commander4.parameters.parse import load_params
+        from commander4.parameters.resolve import as_bunch_recursive, resolve_params
         args = parse_command_line()
         params_dict, resolved_text, version = None, None, None
         if world_rank == 0:

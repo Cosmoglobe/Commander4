@@ -9,9 +9,8 @@ import sys
 import yaml
 from pixell.bunch import Bunch
 
-from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
-from commander4.parameters.resolve import resolve_params
+from commander4.parameters.resolve import as_bunch_recursive, resolve_params
 from commander4.parameters.bands import compsep_band_source, enabled_compsep_polbands
 
 SHT_NSIDE_FLOOR = 512

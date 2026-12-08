@@ -16,11 +16,9 @@ The rules for combining files are:
   * Any other YAML tag is an error.
 """
 
-import importlib.metadata
 import logging
 import os
 import re
-import subprocess
 
 import yaml
 
@@ -71,24 +69,6 @@ ParamLoader.add_implicit_resolver(
 ParamLoader.add_implicit_resolver(
     "tag:yaml.org,2002:float",
     re.compile(r"^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][-+]?[0-9]+$"), list("-+0123456789."))
-
-
-def code_version() -> str:
-    """The git commit of the C4 source in use, or else the version of the installed package.
-
-    "(dirty)" is added when tracked files have uncommitted changes, so the commit alone does not
-    give the code that ran. Call it on one rank only: it starts `git` processes.
-    """
-    try:
-        git = ["git", "-C", os.path.dirname(__file__)]
-        result = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True)
-        if result.returncode == 0:
-            changes = subprocess.run(git + ["status", "--porcelain", "--untracked-files=no"],
-                                     capture_output=True, text=True).stdout
-            return f"git {result.stdout.strip()}" + (" (dirty)" if changes.strip() else "")
-    except OSError:  # No git on this machine.
-        pass
-    return f"version {importlib.metadata.version('commander4')}"
 
 
 def _read_file(parameter_file: str, path: tuple, replaced: list[str],
