@@ -174,13 +174,14 @@ def calc_sigma0_binned_psd(tod: NDArray, mask: NDArray[np.bool_], fsamp: float,
                            dnu: float = 0.5, n_floor_bins: int = 10) -> float:
     """ Estimate sigma0 as the "bottom of the binned PSD": sqrt of the lowest binned periodogram.
 
-    Follows the Commander3 steady-state white-noise estimator (comm_tod_noise_mod.f90:135-176): the
-    mirrored-FFT periodogram of the (signal-subtracted) TOD is averaged into ``dnu``-Hz bins, and
-    the bottom of that spectrum defines sigma0.
+    Follows C3's estimator in ``sample_n_corr`` (comm_tod_noise_mod.f90 on the C3 branches
+    ``so_lat``, ``akari_ramp`` and ``chipass_hke``): the mirrored-FFT periodogram of the
+    (signal-subtracted) TOD is averaged into ``dnu``-Hz bins, and the bottom of that spectrum
+    defines sigma0. C3 takes the lowest bin times 0.95; this averages the lowest bins instead.
 
-    ``mask`` is not applied, so glitches bias the estimate high: a glitch is short in time, and
-    raises every bin of the spectrum by the same amount. Selecting the lowest bins biases the
-    estimate low; ``_lowest_bins_bias`` corrects for this.
+    As in C3, ``mask`` is not applied, so glitches bias the estimate high: a glitch is short in
+    time, and raises every bin of the spectrum by the same amount. Selecting the lowest bins biases
+    the estimate low; ``_lowest_bins_bias`` corrects for this.
 
     Args:
         tod: Signal-subtracted residual TOD (1D); masked samples may still carry data.

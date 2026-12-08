@@ -1,16 +1,17 @@
 """Noise PSD models and the sampling of their parameters.
 
 `NoisePSD` is the interface every model implements; `NoisePSDOof` is the 1/f model used in practice,
-P(f) = sigma0^2 (1 + (f/fknee)^alpha). A model owns both the PSD evaluation the correlated-noise
-sampler needs and the priors and grid sampling that draw its own parameters.
+P(f) = sigma0^2 (1 + (f/fknee)^alpha). A model owns the PSD evaluation, the application of N^-1 to
+a TOD, and the priors and grid sampling that draw its own parameters.
 """
 import logging
 import numpy as np
 from pixell import utils
 from pixell.bunch import Bunch
 from scipy.fft import rfftfreq
+from scipy.integrate import cumulative_trapezoid
 from numpy.typing import ArrayLike, NDArray
-from commander4.math_utils.fft import forward_rfft
+from commander4.math_utils.fft import forward_rfft, forward_rfft_mirrored, backward_rfft_mirrored
 from commander4.parameters.schema import resolve_param
 
 logger = logging.getLogger(__name__)
@@ -61,19 +62,22 @@ def _oof_loglike_grid(frequency_factor: NDArray, grid_factor: NDArray,
 
 def _inversion_sampler_1d(lnL: NDArray, grid_points: NDArray, rng: np.random.Generator) -> float:
     """ Performs 1D inversion sampling on a grid. This involves calculating the cumulative
-        log-likelihood, normalizing this to be contained in [0,1], drawing a random number in [0,1],
+        distribution, normalizing this to be contained in [0,1], drawing a random number in [0,1],
         and matching that to a (interpolated) grid point.
     Args:
-        lnL (np.ndarray): Array of log-likelihood values at each grid point.
-        grid_points (np.ndarray): The corresponding parameter values for each grid point.
+        lnL (np.ndarray): Log of the probability density in x at each grid point (unnormalized).
+        grid_points (np.ndarray): The corresponding parameter values x, increasing, with any
+            spacing.
         rng: Random generator for the uniform draw.
     Returns:
         sample (float): A single random sample drawn from the provided distribution.
     """
     lnL -= np.max(lnL)
-    L = np.exp(lnL)  # Calculate the linear likelihood.
-    cdf = np.cumsum(L) - 0.5*L  # Cumulative likelihood, at cell centres.
-    cdf -= cdf[0]
+    L = np.exp(lnL)  # Calculate the linear density.
+    # Integrate the density over x, so that a point of a logarithmic grid, which stands for a
+    # width proportional to x, gets its share. On an even grid this is the same as summing L to
+    # the cell centres.
+    cdf = cumulative_trapezoid(L, grid_points, initial=0.0)
     cdf /= cdf[-1]  # Constrain it to [0,1].
     u = rng.uniform(0, 1)
     sample = np.interp(u, cdf, grid_points)  # Find the x-value that matches the y-value we drew.
@@ -200,6 +204,33 @@ class NoisePSD:
         out[good] = 1.0 / P_corr[good]
         return out
 
+    def apply_N_inv(self, tod: NDArray, noise_params: NDArray, fsamp: float,
+                    downsample_factor: int = 1, power: float = 1.0,
+                    white_only: bool = False) -> NDArray:
+        """Return N^-power applied to one detector-scan's TOD, with the mean projected out.
+
+        Args:
+            tod: The TOD. With `downsample_factor` k, each sample is the average of k raw samples.
+            noise_params: The detector-scan's noise parameters.
+            fsamp: The raw sample rate in Hz, at which the noise parameters are defined.
+            downsample_factor: The number of raw samples averaged into each sample of `tod`.
+            power: 1 gives N^-1; 0.5 gives the whitening filter N^-1/2.
+            white_only: Use the white-noise level sigma0 alone, ignoring the correlated noise.
+        """
+        # Averaging k raw samples divides the noise power at every frequency by k.
+        # [C3: comm_tod_noise_mod.f90::multiply_inv_N]
+        if self.is_white or white_only:
+            # P(f) = sigma0^2 is flat, so N^-power is one number and no FFT is needed.
+            tod_out = tod / (float(noise_params[0])**2/downsample_factor)**power
+            return tod_out - np.mean(tod_out)
+        # A mirrored FFT (length 2*ntod), so the filter does not wrap the scan's end onto its start.
+        ntod = tod.shape[0]
+        freqs = rfftfreq(2*ntod, d=downsample_factor/fsamp)
+        tod_f = forward_rfft_mirrored(tod)
+        tod_f /= (self.eval_full(freqs, noise_params)/downsample_factor)**power
+        tod_f[0] = 0.0  # Projects out the mean.
+        return backward_rfft_mirrored(tod_f, ntod)
+
     def sample_params(self, residual: NDArray, noise_params: NDArray, fsamp: float,
                       rng: np.random.Generator, *, bin_psd: bool = False) -> NDArray:
         """Draw a new sample of the model parameters (except ``sigma0`` at index 0).
@@ -238,9 +269,9 @@ class NoisePSD:
     def log_prior(self, param_idx: int, x: NDArray | float) -> NDArray | float:
         """Log-prior for parameter *param_idx*, evaluated elementwise over *x*.
 
-        Ports C3's ``lnL_xi_n`` prior term (comm_tod_noise_mod.f90:854-862, where it sits commented
-        out): a Gaussian in the parameter, or a log-normal when ``P_lognorm`` is set, whose rms is
-        quoted in *decades* (hence the ``log(10)``), with the ``-log(x)`` Jacobian that makes it a
+        Ports C3's ``lnL_xi_n`` prior term (comm_tod_noise_mod.f90; active on ``master``, commented
+        out on ``hfi``): a Gaussian in the parameter, or a log-normal when ``P_lognorm`` is set,
+        whose rms is quoted in *decades* (hence the ``log(10)``), with the ``-log(x)`` Jacobian that makes it a
         density in x rather than in log(x). Values outside the hard bounds ``P_uni`` get ``-1e30``,
         so an inversion sampler drawing on a grid never lands there.
 
@@ -545,7 +576,21 @@ class NoisePSDSpline(NoisePSD):
 
 
 class NoisePSDWhite(NoisePSD):
-    # TODO: Implement.
-    """P(f) = sigma0^2."""
+    """P(f) = sigma0^2: white noise only, C3's ``white`` model.
+
+    A reader selects it with ``noise_model=NoisePSDWhite()``. It has no correlated noise, so
+    `Noise` refuses ``corr_noise.enabled: true`` with it, and sigma0 is its only parameter.
+    """
 
     param_names = ('sigma0',)
+    is_white = True
+
+    def __init__(self):
+        super().__init__(P_active_mean=[np.nan], P_active_rms=[np.nan], P_uni=[[np.nan, np.nan]],
+                         nu_fit=[[np.nan, np.nan]], P_lognorm=[False])
+
+    def eval_full(self, freqs: NDArray, noise_params: NDArray) -> NDArray:
+        return np.full(len(freqs), float(noise_params[0])**2)
+
+    def eval_corr(self, freqs: NDArray, noise_params: NDArray) -> NDArray:
+        return np.zeros(len(freqs))

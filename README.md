@@ -86,7 +86,7 @@ orbital_velocity   (NSC,ND,3)  # spacecraft velocity [m/s], what anchors the abs
 abs_gain           scalar      # absolute gain, one per band
 detrel_gain        (ND,)       # relative gain offset, one per detector (zero-sum)
 temporal_gain      (NSC,ND)    # per-scan gain variation about abs+rel
-gain_prior         (ND,3)      # (sigma0, fknee, alpha) of the temporal-gain Wiener prior
+gain_prior         (ND,3)      # (sigma0, fknee [Hz], alpha) of the temporal-gain Wiener prior
 noise_params       (NSC,ND,NPAR)  # noise PSD parameters, sigma0 first (sigma0,fknee,alpha for normal oof model).
 modulation_phase   (NSC,ND)    # (HFI only) +1/-1 sign of the first stored sample parity
 baselines          (NSC,ND,2)  # (HFI only) sampled first/second-parity modulation baselines
@@ -107,6 +107,7 @@ tod_ps_residual    (NSC,ND,100)   # ... of the residual (sky, dipole and n_corr 
 jump_counts        (NSC,ND)    # jumps found per detector-scan
 jumps/<scan_id>/<detector>/locations  (NJ,)  # (opt, DEBUG) first sample after each jump; left out if none
 jumps/<scan_id>/<detector>/offsets    (NJ,)  # (opt, DEBUG) offset in detector units that undoes each jump
+jumps/<scan_id>/<detector>/cut_starts (NJ,)  # (opt, DEBUG) first sample cut before each jump; equal to locations if none
 glitches/template_amps  (ND,3,8)  # (opt, DEBUG) per-detector short/long/slow pulse shapes: 8 exponential amplitudes
 glitches/template_taus  (ND,3,8)  # (opt, DEBUG) ... and their time constants [s]
 glitches/<scan_id>/<detector>/    # (opt, DEBUG) the glitch events of one detector-scan; left out if it has none:
@@ -177,7 +178,7 @@ src/commander4/
     view.py            #   TODView: the read interface to one detector-scan and every TOD derived from it.
     gain.py            #   Gain sampling (absolute, relative, temporal).
     noise/             #   Correlated-noise realizations, sigma0 estimation, PSD models and their priors.
-    jumps/             #   Jump detection from the flag stream, and the found jumps.
+    jumps/             #   Jump detection from the flag stream or by search, and the found jumps.
     glitches/          #   Glitch (cosmic-ray) events and their sampler; placeholders for now.
     mapmaking/         #   binned.py (per-pixel inversion) and cg.py (iterative, deconvolves a transfer function).
 
