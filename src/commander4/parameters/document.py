@@ -80,10 +80,10 @@ def template(spec: dict = RESOLVED, depth: int = 0) -> str:
             continue
         if isinstance(entry, Switch):
             # One copy of the block per value of its key `entry.on`, which shows that value.
-            for choice, case in entry.cases.items():
+            for choice in entry.cases:
                 lines.append("")
                 lines.append(f"{indent}{'<name>' if key == ANY_NAME else key}:")
-                case = {**case, entry.on: replace(case[entry.on], default=choice)}
+                case = {**entry.case(choice), entry.on: replace(entry.entry, default=choice)}
                 lines.append(template(case, depth + 1))
             continue
         lines.append("")
@@ -107,7 +107,7 @@ def explain(dotted_path: str) -> str:
             raise KeyError(f"'{dotted_path}': '{name}' is below a single parameter, not a block.")
         if isinstance(entry, Switch):
             # The block's keys depend on its key `entry.on`: that key or one of its values is next.
-            entry = {entry.on: next(iter(entry.cases.values()))[entry.on], **entry.cases}
+            entry = {entry.on: entry.entry, **entry.cases}
         if name in entry:
             entry = entry[name]
         elif ANY_NAME in entry:

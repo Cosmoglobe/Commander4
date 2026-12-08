@@ -53,10 +53,20 @@ class P:
 class Switch:
     """A block whose legal keys depend on the value of one of its own keys.
 
+    Example: the keys of a component depend on its `component_class`:
+
+        Switch(on="component_class", entry=P(REQUIRED, "...", choices=("CMB", "ThermalDust")),
+               cases={"CMB": dict(lmax=...), "ThermalDust": dict(lmax=..., beta=...)})
+
     Attributes:
-        on: That key, e.g. "component_class".
-        cases: The block for each value of that key. Every case holds the key itself as well,
-            with the same entry.
+        on: The key that decides, e.g. "component_class".
+        entry: The registry entry of that key.
+        cases: The other keys of the block, for each value of `on`.
     """
     on: str
+    entry: P
     cases: dict
+
+    def case(self, value) -> dict:
+        """The registry block of a block whose key `on` has this value."""
+        return {self.on: self.entry, **self.cases[value]}

@@ -94,7 +94,5 @@ COMPONENT_CLASS = P(REQUIRED, "The kind of component, which decides its SED and 
 
 COMPONENTS = dict(
     _doc="The sky model: one block per component, under a short name of your choice.",
-    _any_name=Switch(on="component_class", cases={
-        name: dict(component_class=COMPONENT_CLASS, **settings)
-        for name, settings in COMPONENT_PARAMS.items()}),
+    _any_name=Switch(on="component_class", entry=COMPONENT_CLASS, cases=COMPONENT_PARAMS),
 )

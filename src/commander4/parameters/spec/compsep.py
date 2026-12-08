@@ -71,15 +71,13 @@ MAP_FILE = dict(
 GET_FROM = P(REQUIRED, "tod: the map that TOD processing makes of the experiment band with this "
              "name. file: a map file, which the other keys describe.", choices=("tod", "file"))
 
-COMPSEP_BAND = Switch(on="get_from", cases=dict(
+COMPSEP_BAND = Switch(on="get_from", entry=GET_FROM, cases=dict(
     tod=dict(
-        get_from=GET_FROM,
         polarization=P(None, "Which Stokes parameters CompSep uses: I, QU or IQU. Not set: those "
                        "of the experiment band. An IQU band takes two CompSep ranks.",
                        choices=POLARIZATIONS),
     ),
     file=dict(
-        get_from=GET_FROM,
         polarization=P(REQUIRED, "Which Stokes parameters CompSep uses. An IQU band takes two "
                        "CompSep ranks, an I or QU band one.", choices=POLARIZATIONS),
         eval_nside=P(None, "The resolution CompSep works at. The map is regraded to it. Not set: "

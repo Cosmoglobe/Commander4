@@ -29,7 +29,7 @@ def missing_files(block: dict, spec: dict, path: tuple = ()) -> list[str]:
     for key, value in block.items():
         entry = spec[key] if key in spec else spec[ANY_NAME]
         if isinstance(entry, Switch):
-            entry = entry.cases[value[entry.on]]
+            entry = entry.case(value[entry.on])
         if isinstance(entry, P):
             # `init_chain` may end in ":<iteration>", as `file_io/chain_restart.py` reads it.
             if path + (key,) == ("gibbs", "init_chain") and isinstance(value, str):

@@ -81,10 +81,9 @@ def check_written(block: dict, spec: dict | Switch, path: tuple, where: dict) ->
         if spec.on not in block:
             raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
                              f"{list(spec.cases)}.")
-        on_entry = next(iter(spec.cases.values()))[spec.on]  # The same entry in every case.
-        check_value(on_entry, block[spec.on],
+        check_value(spec.entry, block[spec.on],
                     f"{dotted(on_path)} ({where.get(on_path, 'unknown')})")
-        spec = spec.cases[block[spec.on]]
+        spec = spec.case(block[spec.on])
     known = [key for key in spec if key not in (DOC, ANY_NAME)]
     for key, value in block.items():
         location = f"{dotted(path + (key,))} ({where.get(path + (key,), 'unknown')})"
@@ -194,7 +193,7 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple, where: dict,
         origins: Filled with where each value came from: its "file:line", or "default".
     """
     if isinstance(spec, Switch):
-        spec = spec.cases[block[spec.on]]
+        spec = spec.case(block[spec.on])
     filled = {}
     for key, entry in spec.items():
         key_path = path + (key,)
