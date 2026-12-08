@@ -13,27 +13,34 @@ import numpy as np
 from numpy.typing import NDArray
 
 # The arrays of a `JumpEvents`, which are also its dataset names in the debug chain output.
-JUMP_EVENT_FIELDS = ("locations", "offsets")
+JUMP_EVENT_FIELDS = ("locations", "offsets", "cut_starts")
 
 
 @dataclass(slots=True)
 class JumpEvents:
-    """The jumps of one detector-scan, with one entry per jump in both arrays.
+    """The jumps of one detector-scan, with one entry per jump in every array.
 
     Attributes:
         locations: (njump,) First sample after each jump, from which its offset applies.
         offsets: (njump,) Offset in detector units that undoes each jump when added to the TOD.
+        cut_starts: (njump,) First sample cut from the data before each jump: samples
+            [cut_starts, locations) are bad data. Equal to `locations` (nothing cut) if not given.
     """
 
     locations: NDArray[np.int64]
     offsets: NDArray[np.float32]
+    cut_starts: NDArray[np.int64] | None = None
 
     def __post_init__(self):
-        """Normalize storage and check that both arrays have one entry per jump."""
+        """Normalize storage and check that all arrays have one entry per jump."""
         self.locations = np.asarray(self.locations, dtype=np.int64)
         self.offsets = np.asarray(self.offsets, dtype=np.float32)
-        if self.locations.ndim != 1 or self.locations.shape != self.offsets.shape:
-            raise ValueError("JumpEvents expects 1-D locations and offsets of the same length.")
+        self.cut_starts = (self.locations.copy() if self.cut_starts is None
+                           else np.asarray(self.cut_starts, dtype=np.int64))
+        if (self.locations.ndim != 1 or self.locations.shape != self.offsets.shape
+                or self.locations.shape != self.cut_starts.shape):
+            raise ValueError("JumpEvents expects 1-D locations, offsets and cut_starts of the same "
+                             "length.")
 
     @classmethod
     def empty(cls) -> "JumpEvents":
@@ -55,6 +62,13 @@ class JumpEvents:
         for location, offset in zip(self.locations, self.offsets):
             offsets[location:] += offset
         return offsets
+
+    def good_sample_mask(self, ntod: int) -> NDArray[np.bool_]:
+        """Return the (ntod,) mask that is False on the samples cut around the jumps."""
+        mask = np.ones(ntod, dtype=bool)
+        for cut_start, location in zip(self.cut_starts, self.locations):
+            mask[cut_start:location] = False
+        return mask
 
 
 def empty_jump_grid(nscans: int, ndet: int) -> NDArray[np.object_]:

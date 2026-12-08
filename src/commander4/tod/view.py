@@ -375,10 +375,13 @@ class TODView:
         mask = np.ones(self.detector.ntod, dtype=bool)
         if good_data_mask:
             mask &= self.detector.good_data_mask
-            # The samples cut around glitches are bad data like flagged samples, so they go too.
-            glitches = self.tod_samples.glitches
+            # The samples cut around glitches and jumps are bad data like flagged samples, so they
+            # go too.
+            glitches, jumps = self.tod_samples.glitches, self.tod_samples.jumps
             if glitches.cfg.enabled and glitches.events[self.iscan, self.idet].num_events > 0:
                 mask &= glitches.events[self.iscan, self.idet].good_sample_mask(self.detector.ntod)
+            if jumps.cfg.enabled and jumps.events[self.iscan, self.idet].num_events > 0:
+                mask &= jumps.events[self.iscan, self.idet].good_sample_mask(self.detector.ntod)
         if proc_mask:
             proc = self._project_processing_mask(proc_mask_type)
             if proc is not None:

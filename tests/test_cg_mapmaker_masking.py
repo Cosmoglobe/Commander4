@@ -24,6 +24,7 @@ from commander4.tod.samples import TODSamples
 from commander4.data_models.pixel_domain import PixelDomain
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.glitches.sampling import Glitches
+from commander4.tod.jumps.sampling import Jumps
 from commander4.tod.mapmaking.cg import CGMapmaker
 from tod_step_fakes import make_step
 
@@ -61,6 +62,7 @@ def _build_band(pix: np.ndarray, bad_idx, nside: int, sigma0: float, pols: str,
     ts.noise = SimpleNamespace(noise_params=np.full((1, 1, 1), sigma0))
     ts.gain = SimpleNamespace(abs_gain=1.0, rel_gain=np.zeros(1), temporal_gain=np.zeros((1, 1)))
     ts.glitches = make_step(Glitches, 1, 1)
+    ts.jumps = make_step(Jumps, 1, 1)
     band.pixel_domain = PixelDomain(MPI.COMM_SELF, nside, "full")
     return band, ts
 
