@@ -191,6 +191,12 @@ class TODReader:
             return None
         common = f["common"]
         scan_common = f[f"{pid}/common"]
+        # The symbols are whole numbers, but some files store them as floats (SPIDER v5 scan 314),
+        # and the decoder takes only integers. Integer symbols keep their own dtype, since the
+        # decoder undoes the differences in it (SO SAT's uint8 relies on its wrap-around).
+        huffman_symbols = scan_common["huffsymb"][()]
+        if huffman_symbols.dtype.kind == "f":
+            huffman_symbols = huffman_symbols.astype(np.int64)
         ntod = int(scan_common["ntod"][()].item())
         ndet = len(self.det_names)
         header = Bunch(pid=pid, ntod=ntod,
@@ -203,7 +209,7 @@ class TODReader:
                        # Converted to int64 (what the decoder takes) once here, so that all the
                        # scan's compressed arrays share one copy.
                        huffman_tree=scan_common["hufftree"][()].astype(np.int64, copy=False),
-                       huffman_symbols=scan_common["huffsymb"][()],
+                       huffman_symbols=huffman_symbols,
                        huffman_tree2=None, huffman_symbols2=None, data_nside=None, npsi=None,
                        vsun=np.zeros(3), start_time=0.0,
                        polang=np.full(ndet, np.nan),  # NaN: the file gives no angle
@@ -212,6 +218,8 @@ class TODReader:
         if "hufftree2" in scan_common:
             header.huffman_tree2 = scan_common["hufftree2"][()].astype(np.int64, copy=False)
             header.huffman_symbols2 = scan_common["huffsymb2"][()]
+            if header.huffman_symbols2.dtype.kind == "f":  # As for huffsymb above.
+                header.huffman_symbols2 = header.huffman_symbols2.astype(np.int64)
         if "nside" in common:
             header.data_nside = int(common["nside"][()].item())
         if "npsi" in common:
@@ -219,7 +227,10 @@ class TODReader:
         if "vsun" in scan_common:
             header.vsun = scan_common["vsun"][()]
         if "time" in scan_common:
-            header.start_time = float(scan_common["time"][0])  # MJD
+            # The standard format stores the scan's start as [MJD, onboard clock, 0], but some
+            # files (SPIDER) store a single number. Indexing [0] fails on a single number, so
+            # flatten first. Commander3 likewise accepts both (comm_tod_mod.f90).
+            header.start_time = float(np.ravel(scan_common["time"][()])[0])  # MJD
         if "det" in common:
             # The file lists its detectors in its own order, which need not be the band's.
             # `file_idx[idet]` is band detector idet's position in the file (-1: not in the file).

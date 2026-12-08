@@ -1,6 +1,6 @@
 # TOD-only test on SPIDER 90 and 150 GHz TOD data (v5 files, psi already flipped), against a
 # fixed sky model of CMB + thermal dust. No component separation (`compsep: {}`).
-# A few A/B detector pairs and a short stretch of scans, to check reading, flags, gains and psi.
+# All detectors and a short stretch of scans, to check reading, flags, gains and psi.
 # Settings follow the Commander3 run in spider_comm3/fix_psi_oct_26_2026.
 
 # ----------------------------------------
@@ -200,23 +200,10 @@ experiments:
         noise_prior_bounds:
           fknee: [0.002, 0.40]
           alpha: [-2.8, -0.4]
-        # A/B pairs only (rows 03/04 of the same column); C3 drops detectors without a partner.
+        # All detectors; the SPIDER reader drops those without an A/B partner, as C3 does.
         # The initial gain comes from each file's `scalars`.
         detectors:
-          x2r03c01: {}
-          x2r04c01: {}
-          x2r03c02: {}
-          x2r04c02: {}
-          x2r03c05: {}
-          x2r04c05: {}
-          x2r03c06: {}
-          x2r04c06: {}
-          x2r03c07: {}
-          x2r04c07: {}
-          x2r03c09: {}
-          x2r04c09: {}
-          x2r03c10: {}
-          x2r04c10: {}
+          !import "detectors/detectors_spider_90.yml"
 
       SPIDER_150:
         enabled: true
@@ -231,20 +218,7 @@ experiments:
         noise_prior_bounds:
           fknee: [0.001, 0.45]
           alpha: [-2.8, -0.4]
-        # A/B pairs only (rows 01/02 of the same column); C3 drops detectors without a partner.
+        # All detectors; the SPIDER reader drops those without an A/B partner, as C3 does.
         # The initial gain comes from each file's `scalars`.
         detectors:
-          x1r01c00: {}
-          x1r02c00: {}
-          x1r01c02: {}
-          x1r02c02: {}
-          x1r01c06: {}
-          x1r02c06: {}
-          x1r01c09: {}
-          x1r02c09: {}
-          x1r01c10: {}
-          x1r02c10: {}
-          x1r01c11: {}
-          x1r02c11: {}
-          x1r01c12: {}
-          x1r02c12: {}
+          !import "detectors/detectors_spider_150.yml"

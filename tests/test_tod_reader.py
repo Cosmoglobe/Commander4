@@ -160,6 +160,23 @@ def test_parameter_file_overrides_the_flag_cuts(tmp_path: Path) -> None:
     assert [det.name for det in unmasked.scans[0].detectors] == ["good", "half"]
 
 
+def test_float_huffman_symbols_decode_like_integer_ones(tmp_path: Path) -> None:
+    """Some files (SPIDER v5 scan 314) store the whole-number symbols as floats."""
+    flags = np.zeros(NTOD, dtype=np.int64)
+    flags[10:30] = BAD_FLAG
+    path = write_scan(tmp_path, 1, {"a": tod()}, flags={"a": flags})
+    as_ints = read(make_params(tmp_path, [path], ["a"])).scans[0].detectors[0].good_data_mask
+    with h5py.File(path, "a") as f:
+        symbols = f["000001/common/huffsymb"][()]
+        del f["000001/common/huffsymb"]
+        f["000001/common/huffsymb"] = symbols.astype(np.float64)
+
+    as_floats = read(make_params(tmp_path, [path], ["a"])).scans[0].detectors[0].good_data_mask
+
+    assert np.array_equal(as_floats, as_ints)
+    assert not as_ints[10:30].any() and as_ints[30:].all()
+
+
 def test_level_outliers_are_judged_against_their_own_detector(tmp_path: Path) -> None:
     """Scan 3 of detector a has a large offset; b is 1000x louder throughout, but never odd."""
     rng = np.random.default_rng(1)
@@ -192,9 +209,14 @@ def test_a_scan_emptied_by_the_level_cut_is_removed(tmp_path: Path) -> None:
 
 # This can be omitted soon once spider stops mapping only detector pairs!
 def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
-    """r01/r02 of column 09 are a pair; x1r01c10 has no partner. The band name sets the priors."""
+    """r01/r02 of column 09 are a pair; x1r01c10 has no partner. The band name sets the priors.
+
+    The start time is a single number in Unix seconds, as in the SPIDER files; it is read as MJD.
+    """
     names = ["x1r01c09", "x1r02c09", "x1r01c10"]
     path = write_scan(tmp_path, 1, {name: tod() for name in names})
+    with h5py.File(path, "a") as f:
+        f["000001/common/time"] = 1420070400.0  # 2015-01-01 00:00 UTC
     write_filelist(str(tmp_path / "filelist.txt"), [(1, path)])
     params = params_from_dict({"experiments": {"SPIDER": {
         "experiment_id": "spider", "bad_data_bitmask": 6111232,
@@ -208,6 +230,7 @@ def test_spider_drops_detectors_without_an_ab_partner(tmp_path: Path) -> None:
 
     assert [det.name for det in result.scans[0].detectors] == ["x1r01c09", "x1r02c09"]
     assert result.noise_model.P_uni[1] == pytest.approx([0.002, 0.40])
+    assert result.scans[0].start_time == pytest.approx(57023.0)  # MJD of 2015-01-01
 
 
 def test_scan_id_range_and_bad_scan_ids_select_the_scans(tmp_path: Path) -> None:

@@ -1,6 +1,7 @@
 """TOD reader for SPIDER flight data (``experiment_id: spider``)."""
 import logging
 
+import h5py
 import numpy as np
 from mpi4py import MPI
 from pixell.bunch import Bunch
@@ -47,6 +48,18 @@ class SPIDERReader(TODReader):
         if band_comm.Get_rank() == 0 and not self.has_partner.all():
             lonely = ", ".join(np.array(self.det_names)[~self.has_partner])
             logger.info(f"Band {band._name}: {lonely} have no A/B partner and are dropped.")
+
+
+    def read_scan_header(self, f: h5py.File, scan_id: int) -> Bunch | None:
+        """Read the scan's shared values, with the start time converted to MJD.
+
+        The SPIDER files store the scan's start time as a single number in Unix seconds.
+        """
+        header = super().read_scan_header(f, scan_id)
+        if header is not None:
+            # Unix time 0 (1970-01-01) is MJD 40587.
+            header.start_time = header.start_time/86400 + 40587
+        return header
 
 
     def keep_detector(self, det: DetectorTOD) -> bool:
