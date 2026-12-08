@@ -3,6 +3,7 @@ registry, the override rule, the defaults and the derived values."""
 import copy
 
 import pytest
+import yaml
 
 from commander4.parameters.document import dump_resolved
 from commander4.parameters.parse import load_params
@@ -210,6 +211,23 @@ def test_the_resolved_file_reads_back_to_the_same_tree_and_marks_defaults(tmp_pa
     assert "freq: 30.0" in lines  # Written in the file, and not a default.
     # A parameter whose value is a mapping stays on one line.
     assert "transfer_function: {tau_ms: 1}" in lines
+
+
+def test_the_resolved_file_keeps_names_and_order(tmp_path) -> None:
+    """Every name reads back as the text it is, also with plain `yaml.safe_load` (which reads
+    `off` as false), and a block value keeps its order."""
+    tree = _resolve(tmp_path, overrides=(
+        "experiments.EXP.bands.A.detectors={d1: {}, 'off': {}, d3: {gain: 2.0}}",
+        "experiments.EXP.bands.A.transfer_function={tau_ms: 1, amp: 2}"))
+    text = dump_resolved(tree)
+
+    lines = [line.strip() for line in text.splitlines()]
+    assert "'off':" in lines
+    assert "transfer_function: {tau_ms: 1, amp: 2}" in lines
+    band = yaml.safe_load(text)["experiments"]["EXP"]["bands"]["A"]
+    assert list(band["detectors"]) == ["d1", "off", "d3"]
+    (tmp_path / "resolved.yml").write_text(text)
+    assert resolve_params(load_params(str(tmp_path / "resolved.yml"))) == tree
 
 
 def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_path) -> None:

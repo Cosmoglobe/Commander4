@@ -22,8 +22,9 @@ REFERENCE_HEADER = """\
 
 
 def _inline(value) -> str:
-    """One value as YAML on one line."""
-    text = yaml.safe_dump(value, default_flow_style=True, width=10000)
+    """One value (or key) as YAML on one line, quoted where it would otherwise read back as
+    another type, such as the text `off`."""
+    text = yaml.safe_dump(value, default_flow_style=True, width=10000, sort_keys=False)
     return text.removesuffix("\n...\n").strip()
 
 
@@ -40,13 +41,13 @@ def dump_resolved(tree: dict, spec: dict = RESOLVED, depth: int = 0) -> str:
         indent = INDENT * depth
         entry = spec[key] if key in spec else spec[ANY_NAME]
         if isinstance(entry, P):
-            line = f"{indent}{key}: {_inline(value)}"
+            line = f"{indent}{_inline(key)}: {_inline(value)}"
             lines.append(f"{line:<50}  # default" if value == entry.default else line)
         elif value:
-            lines.append(f"{indent}{key}:")
+            lines.append(f"{indent}{_inline(key)}:")
             lines.append(dump_resolved(value, entry, depth + 1))
         else:
-            lines.append(f"{indent}{key}: {{}}")
+            lines.append(f"{indent}{_inline(key)}: {{}}")
     return "\n".join(lines)
 
 
