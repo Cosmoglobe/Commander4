@@ -185,7 +185,8 @@ tod_processing:
     search_window: 20         # Valid samples averaged on each side by the step filter. 20 is
                               # close to the best for SPIDER (fknee ~0.3 Hz at 24 Hz); shorter
                               # lets in more white noise, longer more 1/f drift.
-    search_threshold: 5.0     # Detection threshold, in units of the filter output's robust spread.
+    search_threshold: 5.0     # Detection threshold in sigma of the step-filter output (not of
+                              # the TOD), with sigma estimated from its median absolute deviation.
     search_cut: 1             # Samples cut as bad data on each side of a jump found, for the
                               # sample(s) the step falls inside.
 
