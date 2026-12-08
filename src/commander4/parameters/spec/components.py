@@ -28,15 +28,14 @@ DIFFUSE = dict(
              "Each value but l_pivot is one number or an [I, QU] pair.",
         amplitude=P(None, "D_l at l_pivot, in `units` squared. Not set: no prior on this "
                     "component (C3's CL_TYPE = none).", type=float, per_pol=True),
-        beta=P([0.0, 0.0], "Slope of D_l.", type=float, per_pol=True),
-        FWHM=P([0.0, 0.0], "Gaussian roll-off of D_l [arcmin]. 0: none.", type=float,
-               per_pol=True),
+        beta=P(0.0, "Slope of D_l.", type=float, per_pol=True),
+        FWHM=P(0.0, "Gaussian roll-off of D_l [arcmin]. 0: none.", type=float, per_pol=True),
         l_pivot=P(50, "The multipole at which `amplitude` is given."),
         l_apod=P(None, "Above this multipole the prior is tapered to zero at lmax (C3's "
                  "COMP_L_APOD). Not set: lmax, i.e. no taper. When lmax is above the highest band "
                  "lmax, set it at or below that, so that the multipoles no band sees get no "
                  "full-strength draw.", type=int, per_pol=True),
-        l_tighten=P([0, 0], "Below this multipole the prior is tightened, which holds the large "
+        l_tighten=P(0, "Below this multipole the prior is tightened, which holds the large "
                     "scales to the prior mean (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with "
                     "err_tol 0 in the CG group.", type=int, per_pol=True),
     ),
@@ -51,7 +50,7 @@ NU_REF = P(REQUIRED, "Reference frequency of the amplitudes [GHz].", type=float,
 COMPONENT_PARAMS = dict(
     CMB=dict(
         **DIFFUSE,
-        nu_ref=P([1.0, 1.0], "Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and "
+        nu_ref=P(1.0, "Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and "
                  "uK_CMB are almost the same.", type=float, per_pol=True),
     ),
     ThermalDust=dict(

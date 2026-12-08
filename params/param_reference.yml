@@ -268,9 +268,9 @@ components:
       # none). One value, or an [I, QU] pair.
       amplitude: null
       # Slope of D_l. One value, or an [I, QU] pair.
-      beta: [0.0, 0.0]
+      beta: 0.0
       # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      FWHM: [0.0, 0.0]
+      FWHM: 0.0
       # The multipole at which `amplitude` is given.
       l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
@@ -280,7 +280,7 @@ components:
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
       # [I, QU] pair.
-      l_tighten: [0, 0]
+      l_tighten: 0
     # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
     # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
     units: null
@@ -288,7 +288,7 @@ components:
     amp_prior_mean_map: null
     # Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and uK_CMB are almost the same.
     # One value, or an [I, QU] pair.
-    nu_ref: [1.0, 1.0]
+    nu_ref: 1.0
 
   <name>:
     # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
@@ -312,9 +312,9 @@ components:
       # none). One value, or an [I, QU] pair.
       amplitude: null
       # Slope of D_l. One value, or an [I, QU] pair.
-      beta: [0.0, 0.0]
+      beta: 0.0
       # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      FWHM: [0.0, 0.0]
+      FWHM: 0.0
       # The multipole at which `amplitude` is given.
       l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
@@ -324,7 +324,7 @@ components:
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
       # [I, QU] pair.
-      l_tighten: [0, 0]
+      l_tighten: 0
     # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
     # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
     units: null
@@ -359,9 +359,9 @@ components:
       # none). One value, or an [I, QU] pair.
       amplitude: null
       # Slope of D_l. One value, or an [I, QU] pair.
-      beta: [0.0, 0.0]
+      beta: 0.0
       # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      FWHM: [0.0, 0.0]
+      FWHM: 0.0
       # The multipole at which `amplitude` is given.
       l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
@@ -371,7 +371,7 @@ components:
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
       # [I, QU] pair.
-      l_tighten: [0, 0]
+      l_tighten: 0
     # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
     # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
     units: null
@@ -404,9 +404,9 @@ components:
       # none). One value, or an [I, QU] pair.
       amplitude: null
       # Slope of D_l. One value, or an [I, QU] pair.
-      beta: [0.0, 0.0]
+      beta: 0.0
       # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      FWHM: [0.0, 0.0]
+      FWHM: 0.0
       # The multipole at which `amplitude` is given.
       l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
@@ -416,7 +416,7 @@ components:
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
       # [I, QU] pair.
-      l_tighten: [0, 0]
+      l_tighten: 0
     # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
     # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
     units: null
@@ -449,9 +449,9 @@ components:
       # none). One value, or an [I, QU] pair.
       amplitude: null
       # Slope of D_l. One value, or an [I, QU] pair.
-      beta: [0.0, 0.0]
+      beta: 0.0
       # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
-      FWHM: [0.0, 0.0]
+      FWHM: 0.0
       # The multipole at which `amplitude` is given.
       l_pivot: 50
       # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
@@ -461,7 +461,7 @@ components:
       # Below this multipole the prior is tightened, which holds the large scales to the prior mean
       # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
       # [I, QU] pair.
-      l_tighten: [0, 0]
+      l_tighten: 0
     # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
     # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
     units: null
