@@ -153,6 +153,13 @@ def run_commander4(params: Bunch):
     # Perform initial MPI setup, assigning each MPI rank to the TOD or CompSep side and to a band.
     mpi_info = init_mpi(params)
 
+    # Rank 0 checks the sampling groups while the other ranks wait for the chain start below, so
+    # that a mistake stops the run before any data is read. Not before `init_mpi`: the CompSep
+    # code imports numba, which reads its thread count once, from the environment `init_mpi` sets.
+    if mpi_info.world.rank == 0 and mpi_info.world.has_compsep:
+        from commander4.compsep.processing import read_sampling_groups
+        read_sampling_groups(params)
+
     if mpi_info.world.rank == 0:
         # Print every parameter value in force to the log.
         logger.debug("### PARAMETERS ###\n%s", params.resolved_text)
@@ -208,6 +215,7 @@ def main() -> None:
         # Rank 0 reads the parameter file and its includes as one tree (`load_params`), checks it
         # against the registry and completes it with the defaults (`resolve_params`), before any
         # data is read. The other ranks receive the finished tree.
+        from commander4.parameters.bands import check_run
         from commander4.parameters.bunch import as_bunch_recursive
         from commander4.parameters.document import dump_resolved
         from commander4.parameters.parse import code_version, load_params
@@ -216,6 +224,7 @@ def main() -> None:
         params_dict, resolved_text, version = None, None, None
         if world_rank == 0:
             params_dict = resolve_params(load_params(args.parameter_file, tuple(args.set)))
+            check_run(as_bunch_recursive(params_dict))
             version = code_version()
             resolved_text = (f"# Commander4 {version}, run {run_id}\n"
                              f"# Every parameter value in force.\n"

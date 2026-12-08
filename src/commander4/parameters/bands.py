@@ -1,5 +1,5 @@
-"""Which bands and polbands run, and rules on band settings (`names_or_all`, `band_lmax`,
-`compsep_band_source`).
+"""Which bands and polbands run, the start check of a run (`check_run`), and rules on band
+settings (`names_or_all`, `band_lmax`, `compsep_band_source`).
 
 The blocks of the parameter file are described in the registry (`parameters/spec/`).
 """
@@ -98,6 +98,28 @@ def enabled_compsep_polbands(params: Bunch) -> tuple[CompSepPolBandConfig, ...]:
         for pol in SPLIT_POLS[polarization]:
             polbands_by_pol[pol].append(CompSepPolBandConfig(band_name=band_name, pol=pol))
     return tuple(polbands_by_pol["I"] + polbands_by_pol["QU"])
+
+
+def check_run(params: Bunch) -> tuple[tuple[TODBandConfig, ...], tuple[CompSepPolBandConfig, ...]]:
+    """Check the bands and the CompSep thread counts, as a run does at start, and return the TOD
+    bands and the CompSep polbands.
+
+    The sampling groups are checked separately (`compsep.processing.read_sampling_groups`), since
+    reading them imports the CompSep code, which must wait until `init_mpi` has set the thread
+    counts.
+    """
+    tod_bands = enabled_tod_bands(params)
+    polbands = enabled_compsep_polbands(params)
+    if len(tod_bands) + len(polbands) == 0:
+        raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
+    # One CompSep rank per polband, and a list gives each rank its own thread count. A TOD-only
+    # run has no CompSep rank, and ignores the list.
+    num_threads = params.resources.compsep.num_threads
+    if polbands and isinstance(num_threads, list) and len(num_threads) != len(polbands):
+        raise ValueError(f"'resources.compsep.num_threads' has {len(num_threads)} entries, but "
+                         f"the run has {len(polbands)} CompSep ranks (one per polband: "
+                         f"{[f'{p.band_name} {p.pol}' for p in polbands]}).")
+    return tod_bands, polbands
 
 
 def names_or_all(names: list[str] | str | None, known_names: list[str],

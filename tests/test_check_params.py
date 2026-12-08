@@ -39,6 +39,24 @@ def test_valid_file_reports_task_count_and_sampling_groups(tmp_path) -> None:
     assert groups == ["cg_sampling_groups.amplitudes"]
 
 
+def test_a_compsep_thread_list_of_the_wrong_length_is_refused(tmp_path) -> None:
+    """One thread count per CompSep rank: an IQU band takes two ranks, so three counts is wrong."""
+    params = _valid_params()
+    params["experiments"]["Example"]["polarization"] = "IQU"
+    params["compsep"] = {"bands": {"Band": {"get_from": "tod"}},
+                         "cg_sampling_groups": {"amplitudes": {}}}
+    params["resources"]["compsep"]["num_threads"] = [4, 4, 4]
+
+    with pytest.raises(ValueError, match=r"'resources.compsep.num_threads' has 3 entries, but the "
+                                         r"run has 2 CompSep ranks \(one per polband: \['Band I', "
+                                         r"'Band QU'\]\)"):
+        check_parameter_file(_write_params(tmp_path, params))
+
+    params["resources"]["compsep"]["num_threads"] = [4, 4]
+    assert check_parameter_file(_write_params(tmp_path, params))[0] == \
+        "at least 3 = 1 TOD + 2 CompSep"
+
+
 def test_command_prints_a_submission_ready_summary(tmp_path, monkeypatch, capsys) -> None:
     parameter_file = _write_params(tmp_path, _valid_params())
     monkeypatch.setattr(sys, "argv", ["c4-check-params", parameter_file])

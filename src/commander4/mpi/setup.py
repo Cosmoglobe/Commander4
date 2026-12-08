@@ -121,15 +121,12 @@ def init_mpi(params: Bunch) -> MPIInfo:
         num_threads_numba = num_threads
     else:
         side = "compsep"
-        # num_threads is either an int, or a list specifying nthreads for each rank.
+        # num_threads is an int for every rank, or one per rank (its length is checked at start,
+        # in `check_run`).
         nthreads_compsep = params.resources.compsep.num_threads
-        if isinstance(nthreads_compsep, int):  # If int, all ranks have same nthreads.
+        if isinstance(nthreads_compsep, int):
             num_threads = nthreads_compsep
         else:
-            if len(nthreads_compsep) != ntask_compsep:
-                raise ValueError(
-                    f"Length of resources.compsep.num_threads ({len(nthreads_compsep)}) does not "
-                    f"match the number of CompSep ranks ({ntask_compsep}).")
             num_threads = nthreads_compsep[world_rank - ntask_tod]
         # Testing revealed 24 to be a good number (regardless of nside), but I tested this on the
         # new 384-core nodes, the optimal number is probably slightly lower on the older owls.

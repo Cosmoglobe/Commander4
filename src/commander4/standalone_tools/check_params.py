@@ -13,8 +13,7 @@ import yaml
 from commander4.parameters.bunch import as_bunch_recursive
 from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import dotted, resolve_params
-from commander4.parameters.bands import (SAMPLING_GROUP_SECTIONS, compsep_enabled,
-                                          enabled_compsep_polbands, enabled_tod_bands)
+from commander4.parameters.bands import SAMPLING_GROUP_SECTIONS, check_run, compsep_enabled
 from commander4.parameters.spec import RESOLVED
 from commander4.parameters.spec_types import ANY_NAME, P, Switch
 
@@ -60,10 +59,7 @@ def check_parameter_file(parameter_file: str, overrides: tuple[str, ...] = (),
     params_dict = resolve_params(load_params(parameter_file, overrides))
     params = as_bunch_recursive(params_dict)
 
-    tod_bands = enabled_tod_bands(params)
-    polbands = enabled_compsep_polbands(params)
-    if len(tod_bands) + len(polbands) == 0:
-        raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
+    tod_bands, polbands = check_run(params)
     if compsep_enabled(params):  # As in a run: a TOD-only run does not read the sampling groups.
         from commander4.compsep.processing import read_sampling_groups
         read_sampling_groups(params)
