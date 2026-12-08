@@ -121,7 +121,6 @@ BAND = dict(
         include_ThermalDust=P(True, "Include thermal dust."),
         include_Synchrotron=P(True, "Include synchrotron."),
         include_FreeFree=P(False, "Include free-free."),
-        include_SpinningDust=P(False, "Include spinning dust."),
         include_OrbitalDipole=P(True, "Include the orbital dipole."),
         include_corr_noise=P(True, "Include 1/f noise."),
         corr_noise_fknee=P(0.1, "Knee frequency of the simulated noise [Hz]."),

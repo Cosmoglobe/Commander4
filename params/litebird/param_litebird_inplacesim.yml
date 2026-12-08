@@ -134,7 +134,6 @@ experiments:
       include_ThermalDust: True
       include_Synchrotron: True
       include_FreeFree: False
-      include_SpinningDust: False
       include_OrbitalDipole: True
       include_corr_noise: True
       corr_noise_fknee: 0.1

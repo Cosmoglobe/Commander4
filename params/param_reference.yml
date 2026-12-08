@@ -610,8 +610,6 @@ experiments:
           include_Synchrotron: true
           # Include free-free.
           include_FreeFree: false
-          # Include spinning dust.
-          include_SpinningDust: false
           # Include the orbital dipole.
           include_OrbitalDipole: true
           # Include 1/f noise.

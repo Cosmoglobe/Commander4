@@ -1,4 +1,4 @@
-# Parameter file for full TOD processing and CG component separation on Planck HFI TOD data at
+# Parameter file for TOD processing only (no component separation) on Planck HFI TOD data at
 # native resolution.
 # Includes all six HFI bands and all detectors present in the TOD files.
 
