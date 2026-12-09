@@ -1,7 +1,7 @@
 """The parameter registry: every parameter of the parameter file, in one place.
 
 One module per top-level block. To add a parameter, add one `P(...)` entry to the block that
-reads it. See `parameters/spec_types.py` for the record types.
+reads it (rules: `docs/parameter_files.md`). See `parameters/spec_types.py` for the record types.
 
     RESOLVED   the parameter tree the code reads, after `parameters/resolve.py`
     WRITTEN    what may be written in a parameter file

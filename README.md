@@ -53,7 +53,7 @@ Note that Commander4 cannot be run as a standalone script (e.g. python src/comma
 There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [4. Standalone tools](#4-standalone-tools).
 
 ### 2.1 Parameter file
-See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-explain-param <path>` prints one of them, e.g. `c4-explain-param experiments.<name>.tod_processing.mapmaker`.
+See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-explain-param <path>` prints one of them, e.g. `c4-explain-param experiments.<name>.tod_processing.mapmaker`. To add a parameter, see [docs/parameter_files.md](docs/parameter_files.md).
 
 At start, a run writes `<output_dir>/params_resolved.yml`: every parameter with the value in force, marked `# default` where it equals its default. A value that follows from others when it is not set, such as a band's `lmax`, stays `null` there: the code computes it where it is used. It is itself a complete parameter file. Its first lines repeat the warnings the parameters gave at start, which are also in the log. `c4-resolve-params path/to/params.yml` prints it without starting a run. A value given on the command line wins over the file: `commander4 -p params.yml --set gibbs.num_iterations=2`.
 
