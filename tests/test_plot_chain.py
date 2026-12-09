@@ -300,10 +300,11 @@ def test_none_mode_keeps_only_non_detector_tod_plots(tmp_path: Path):
     assert not (output_dir / "tod_summaries").exists()
 
 
-def test_parameters_from_an_older_parameter_format_are_skipped(tmp_path: Path):
-    """A chain whose stored parameters no longer pass the registry still plots, without them."""
+def test_parameters_from_an_older_parameter_format_are_read_as_written(tmp_path: Path):
+    """A key that this version of C4 does not know is kept, and the code version is logged."""
     (tmp_path / "chains_bands").mkdir()
     with h5py.File(tmp_path / "chains_bands" / "Exp_Band_chain01_iter0001.h5", "w") as handle:
-        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: 1\n"
+        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: {a: 1}\n"
+        handle["metadata/code_version"] = "git abc123"
 
-    assert _load_params_from_chain(str(tmp_path)) is None
+    assert _load_params_from_chain(str(tmp_path)).not_a_parameter_any_more.a == 1

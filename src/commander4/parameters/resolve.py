@@ -241,8 +241,5 @@ def as_bunch_recursive(dict_of_dicts: dict, name: str | None = None) -> Bunch:
 
 
 def params_from_dict(written: dict) -> Bunch:
-    """The parameters the code reads, from a parameter tree written as in a file.
-
-    For tests, and for tools that read the parameters stored in a chain file.
-    """
+    """The parameters the code reads, from a parameter tree written as in a file. For tests."""
     return as_bunch_recursive(resolve_params(written))

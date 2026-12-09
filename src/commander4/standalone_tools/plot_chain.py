@@ -18,9 +18,7 @@ from pixell.bunch import Bunch
 
 from commander4.diagnostics import plotting
 from commander4.file_io import paths
-from commander4.parameters.resolve import params_from_dict
-from commander4.sky.comp_list import CompList
-from commander4.sky.component import Component
+from commander4.parameters.resolve import as_bunch_recursive
 
 
 CHAIN_ITER_RE = re.compile(r"chain(?P<chain>\d+)_iter(?P<iter>\d+)\.h5$")
@@ -107,7 +105,11 @@ def _decode_h5_value(value):
 
 
 def _load_params_from_chain(run_dir: str) -> Bunch | None:
-    """The run's parameters, from the first readable chain file, resolved as in a run."""
+    """The parameters the run used, read as written from the first readable chain file.
+
+    They are not checked against this version of C4: a key that a plot needs and the record lacks
+    fails where it is read.
+    """
     patterns = [
         os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5"),
         os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
@@ -119,20 +121,16 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                     if "metadata/parameter_file_as_string" not in handle:
                         continue
                     raw_yaml = _decode_h5_value(handle["metadata/parameter_file_as_string"][()])
+                    version = handle.get("metadata/code_version")  # Not in chains before 2026-12.
+                    version = "an unknown version" if version is None else _decode_h5_value(version[()])
                 if not raw_yaml:
                     continue
-                params_dict = yaml.safe_load(raw_yaml)
+                params = as_bunch_recursive(yaml.safe_load(raw_yaml))
             except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
                 LOGGER.debug("Could not read parameters from %s: %s", path, error)
                 continue
-            try:
-                return params_from_dict(params_dict)
-            except ValueError as error:
-                # Parameters written before a change of the parameter file; the maps and TODs
-                # still plot without them.
-                LOGGER.warning("The parameters in %s do not match this version of C4, so plots "
-                               "that need them are skipped: %s", path, error)
-                return None
+            LOGGER.info("Parameters read from %s, written by C4 %s.", path, version)
+            return params
     return None
 
 
@@ -141,11 +139,6 @@ def _extract_chain_iter(filename: str) -> tuple[int | None, int | None]:
     if not match:
         return None, None
     return int(match.group("chain")), int(match.group("iter"))
-
-
-def _build_component_list(params: Bunch) -> list[Component]:
-    """Build the same component polarization views used by the live CompSep pipeline."""
-    return list(CompList.init_from_params(params))
 
 
 def _match_band_info(

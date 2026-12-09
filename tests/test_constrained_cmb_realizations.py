@@ -14,7 +14,8 @@ from astropy.io import fits
 from scipy.special import sph_harm_y
 
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
-from commander4.parameters.resolve import params_from_dict
+from commander4.parameters.document import dump_resolved
+from commander4.parameters.resolve import params_from_dict, resolve_params
 from commander4.parameters.spec.compsep import MAP_UNITS
 from param_fakes import BAND, BASE
 from commander4.standalone_tools import constrained_cmb_realizations as cr
@@ -148,7 +149,7 @@ def test_cli_uses_component_lmax(
     (tmp_path / "chains_compsep").mkdir()
     (tmp_path / "chains_bands").mkdir()
     with h5py.File(tmp_path / "chains_compsep/chain01_iter0001.h5", "w") as handle:
-        handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+        handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
         handle["comps/cmb/alms"] = np.zeros((1, hp.Alm.getsize(lmax)), dtype=complex)
         handle["comps/cmb/sed/nu_ref"] = 1.0
         handle["comps/cmb/amp_fwhm_arcmin"] = 0.0
@@ -455,7 +456,7 @@ def test_cli_reuses_setup_across_iterations_and_realizations(
         dust = np.zeros((1, hp.Alm.getsize(lmax)), dtype=complex)
         dust[0, 0] = 2*iteration*np.sqrt(4*np.pi)
         with h5py.File(compsep_path, "w") as handle:
-            handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+            handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
             handle["comps/cmb/alms"] = np.zeros_like(dust)
             handle["comps/dust/alms"] = dust
             handle["comps/cmb/sed/nu_ref"] = 1.0
@@ -616,7 +617,7 @@ def test_cli_uses_thermodynamic_units_throughout(
     dust_alm[0] = 50.0
     dust_alm[hp.Alm.getidx(lmax, 4, 2)] = 10.0 + 5.0j
     with h5py.File(chain_path, "w") as handle:
-        handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+        handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
         handle["comps/cmb/alms"] = cmb_alm[None, :] / rj_to_band_unit_factor(cmb_ref, "uK_CMB")
         handle["comps/dust/alms"] = dust_alm[None, :]
         handle["comps/cmb/sed/nu_ref"] = cmb_ref
@@ -813,10 +814,11 @@ def test_missing_component_state_is_rejected(saved_component_sample: tuple, data
         cr._build_intensity_components(params, chain_path)
 
 
-def test_parameters_from_an_older_parameter_format_give_a_message(tmp_path: Path):
-    """A chain whose stored parameters no longer pass the registry gives None, not a traceback."""
+def test_parameters_from_an_older_parameter_format_are_read_as_written(tmp_path: Path):
+    """A key that this version of C4 does not know is kept, and a chain without a code version
+    is read too."""
     (tmp_path / "chains_compsep").mkdir()
     with h5py.File(tmp_path / "chains_compsep" / "chain01_iter0001.h5", "w") as handle:
-        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: 1\n"
+        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: {a: 1}\n"
 
-    assert cr._load_params_from_chain(str(tmp_path)) is None
+    assert cr._load_params_from_chain(str(tmp_path)).not_a_parameter_any_more.a == 1
