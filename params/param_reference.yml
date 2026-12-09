@@ -479,7 +479,8 @@ components:
     # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
     # Synchrotron, FreeFree, SpinningDust, RadioSources.
     component_class: RadioSources
-    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    # The Stokes parameters the component is defined in. Point sources are intensity only. One of:
+    # I.
     polarization: REQUIRED
     # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.

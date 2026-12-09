@@ -79,8 +79,8 @@ COMPONENT_PARAMS = dict(
         nu_ref=NU_REF,
     ),
     RadioSources=dict(
-        polarization=P(REQUIRED, "The Stokes parameters the component is defined in.",
-                       choices=POLARIZATIONS),
+        polarization=P(REQUIRED, "The Stokes parameters the component is defined in. Point "
+                       "sources are intensity only.", choices=("I",)),
         init_from=P(None, INIT_FROM_DOC, type=str, path=True),
         template_path=P(REQUIRED, "The source catalogue: position and flux per source.", type=str,
                         path=True),

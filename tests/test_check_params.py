@@ -103,6 +103,16 @@ def test_unimplemented_component_class_is_rejected(tmp_path) -> None:
         check_parameter_file(_write_params(tmp_path, params))
 
 
+def test_polarized_radio_sources_are_rejected(tmp_path) -> None:
+    """Point sources are intensity only (`PointSourcesComponent.legal_pols`)."""
+    params = _valid_params()
+    params["components"]["radio"] = {"component_class": "RadioSources", "polarization": "IQU",
+                                     "template_path": "sources.dat", "nu_ref": 30.0}
+
+    with pytest.raises(ValueError, match=r"'components.radio.polarization' is 'IQU'"):
+        check_parameter_file(_write_params(tmp_path, params))
+
+
 def test_unused_component_parameter_is_rejected(tmp_path) -> None:
     params = _valid_params()
     params["components"]["CMB"]["unused_setting"] = 1
