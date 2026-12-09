@@ -104,10 +104,14 @@ def test_compsep_summary_includes_final_chisq_and_z(monkeypatch, caplog) -> None
 
 
 def _make_group_params(band_polarization: str = "IQU", **sampling_group_sections) -> Bunch:
-    """The resolved parameters with three components, one band read from file, and the given
-    sampling groups."""
-    components = {name: _make_component_cfg("IQU")
-                  for name in ("CMB", "ThermalDust", "FreeFree")}
+    """The resolved parameters with three components, each named after its class (CMB,
+    ThermalDust, Synchrotron), one band read from file, and the given sampling groups."""
+    components = {
+        "CMB": _make_component_cfg("IQU"),
+        "ThermalDust": _make_component_cfg("IQU", component_class="ThermalDust", beta=1.5,
+                                           T=20.0, nu_ref=353.0),
+        "Synchrotron": _make_component_cfg("IQU", component_class="Synchrotron", beta=-3.0,
+                                           nu_ref=30.0)}
     bands = {"Planck30GHz": {**FILE_BAND, "polarization": band_polarization}}
     return _params(components, {"bands": bands, **sampling_group_sections})
 
@@ -126,7 +130,7 @@ def test_sampling_group_gets_defaults_and_all_names() -> None:
     assert [group.name for group in groups] == ["all", "missing"]
     for group in groups:
         assert group.solver == "CG"
-        assert group.comps == ["CMB", "ThermalDust", "FreeFree"]
+        assert group.comps == ["CMB", "ThermalDust", "Synchrotron"]
         assert group.bands == ["Planck30GHz"]
         assert group.cfg.max_iter == 200 and group.cfg.optimize is False
 
@@ -167,7 +171,7 @@ def test_a_group_written_empty_gets_the_defaults() -> None:
     None."""
     group = read_sampling_groups(_make_group_params(cg_sampling_groups={"empty": None}))[0][0]
     assert (group.name, group.cfg.max_iter) == ("empty", 200)
-    assert group.comps == ["CMB", "ThermalDust", "FreeFree"]
+    assert group.comps == ["CMB", "ThermalDust", "Synchrotron"]
 
 
 def _make_spectral_comp_list() -> CompList:
@@ -214,8 +218,8 @@ def test_sampling_groups_reject_settings_of_other_methods() -> None:
 
 def test_a_per_pixel_group_with_point_sources_is_rejected_at_start_up() -> None:
     params = _make_group_params(per_pixel_sampling_groups={"pixels": {}})
-    params.components.FreeFree.component_class = "RadioSources"
-    with pytest.raises(ValueError, match="'FreeFree', a RadioSources"):
+    params.components.Synchrotron.component_class = "RadioSources"
+    with pytest.raises(ValueError, match="'Synchrotron', a RadioSources"):
         read_sampling_groups(params)
     # A per-pixel group that leaves the point sources out is fine.
     params.compsep.per_pixel_sampling_groups.pixels.comps = ["CMB", "ThermalDust"]
@@ -372,16 +376,16 @@ def test_band2comp_is_the_transpose_of_comp2band(band_lmax: int, sed_per_pixel: 
 
 def test_mcmc_group_reads_its_sample_block() -> None:
     params = _make_group_params(mcmc_sampling_groups={"mcmc": {"sample": {
-        "FreeFree": {"beta": {"proposal_sigma": 0.02, "bounds": [-4.0, -2.0]}},
+        "Synchrotron": {"beta": {"proposal_sigma": 0.02, "bounds": [-4.0, -2.0]}},
         "ThermalDust": {"beta": {"proposal_sigma": 0.01, "prior_mean": 1.5, "prior_rms": 0.1}}}}})
     sample = read_sampling_groups(params)[1][0].cfg.sample
 
     # The components are stepped in the order of the block, not in the order of the components.
-    assert list(sample) == ["FreeFree", "ThermalDust"]
+    assert list(sample) == ["Synchrotron", "ThermalDust"]
     # A setting that is left out is None: no bounds, or no prior.
-    free_free, dust = sample["FreeFree"].beta, sample["ThermalDust"].beta
-    assert (free_free.proposal_sigma, free_free.bounds, free_free.prior_mean,
-            free_free.prior_rms) == (0.02, [-4.0, -2.0], None, None)
+    sync, dust = sample["Synchrotron"].beta, sample["ThermalDust"].beta
+    assert (sync.proposal_sigma, sync.bounds, sync.prior_mean,
+            sync.prior_rms) == (0.02, [-4.0, -2.0], None, None)
     assert (dust.proposal_sigma, dust.bounds, dust.prior_mean, dust.prior_rms) \
         == (0.01, None, 1.5, 0.1)
 
@@ -397,6 +401,14 @@ def test_mcmc_group_with_a_wrong_sample_block_fails_at_startup(dust, message) ->
     group = {} if dust is None else {"sample": {"ThermalDust": dust}}
     with pytest.raises(ValueError, match=message):
         read_sampling_groups(_make_group_params(mcmc_sampling_groups={"mcmc": group}))
+
+
+def test_mcmc_group_cannot_sample_the_beta_of_a_component_without_one() -> None:
+    """Without this check the run would read all its data and fail at the first MCMC step."""
+    with pytest.raises(ValueError, match="'mcmc_sampling_groups.mcmc.sample.CMB' samples beta, "
+                                         "but a CMB component has no beta"):
+        read_sampling_groups(_make_group_params(mcmc_sampling_groups={"mcmc": {"sample": {
+            "CMB": {"beta": {"proposal_sigma": 0.01}}}}}))
 
 
 # --- component lmax vs band lmax ------------------------------------------------------------

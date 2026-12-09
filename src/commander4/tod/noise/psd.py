@@ -141,6 +141,11 @@ class NoisePSD:
         """
         for name in band.noise_prior:
             if name in self.param_names:  # A white model has no 1/f parameters.
+                # NumPy would silently repeat a single number into both places of a pair.
+                if len(band.noise_prior_bounds[name]) != 2 or len(band.noise_prior[name]) != 2:
+                    raise ValueError(f"Band {band._name}: noise_prior_bounds.{name} and "
+                                     f"noise_prior.{name} must each be two numbers, [min, max] "
+                                     "and [mean, rms].")
                 i = self.param_names.index(name)
                 self.P_uni[i] = band.noise_prior_bounds[name]
                 self.P_active[i] = band.noise_prior[name]

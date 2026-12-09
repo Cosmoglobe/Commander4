@@ -5,9 +5,13 @@ The rules for combining files are:
   * `? !include <path>` pastes the keys of that file, a mapping, into the block it stands in, at
     the place of the line. Written so, the line is valid YAML: a key with a tag and no value. The
     path is relative to the file that holds the line, and may use `~` or environment variables.
-  * A key written again, in one file or through an include, merges with the earlier one: two
-    blocks merge key by key, and a later value replaces an earlier one. An empty block (its lines
-    commented out) keeps the block it would replace. A warning lists every replaced value.
+  * A key written again below an include, or in a block of another file, merges with the
+    earlier one: two blocks merge key by key, and a later value replaces an earlier one. An empty
+    block (its lines commented out) keeps the block it would replace. A warning lists every
+    replaced value. A block whose type key (`model`, `component_class`, `get_from`) changes
+    replaces the earlier block instead.
+  * A key written twice in the same block of one file is an error: as a rule, it is a copied
+    block whose name was not changed.
   * `key: !disable` deletes the key and everything below it, also when its value came from an
     included file above it. The result is as if the key had never been written.
   * A file included in an experiment (an instrument file) may not set `tod_processing`, so that
@@ -23,6 +27,11 @@ import re
 import yaml
 
 logger = logging.getLogger(__name__)
+
+# The keys that decide which other keys a block may hold (`Switch.on` in the registry). A block
+# that gives one of them a new value replaces the earlier block instead of merging into it.
+TYPE_KEYS = ("model", "component_class", "get_from")
+
 
 class _Disabled:
     """The value of a key marked `!disable`, until `strip_disabled` removes the key.
@@ -110,7 +119,8 @@ def merge(old: dict, new: dict, replaced: list[str] | None = None, path: tuple =
     """Put the values of `new` into `old`, key by key through nested blocks.
 
     An empty YAML block (`None`, e.g. a heading whose lines were commented out) leaves an existing
-    nested block untouched rather than wiping it out.
+    nested block untouched rather than wiping it out. A block that gives one of `TYPE_KEYS`
+    another value replaces the old block as a whole.
 
     Args:
         old, new: The blocks. `old` is changed.
@@ -122,7 +132,9 @@ def merge(old: dict, new: dict, replaced: list[str] | None = None, path: tuple =
     for key, value in new.items():
         if value is None and isinstance(old.get(key), dict):
             continue
-        if isinstance(value, dict) and isinstance(old.get(key), dict):
+        if isinstance(value, dict) and isinstance(old.get(key), dict) and all(
+                old[key].get(type_key, value[type_key]) == value[type_key]
+                for type_key in TYPE_KEYS if type_key in value):
             merge(old[key], value, replaced, path + (key,), source)
             continue
         if replaced is not None and old.get(key) not in (None, value) and value is not DISABLED:
@@ -140,6 +152,7 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, replaced: lis
         raise yaml.constructor.ConstructorError(None, None, f"unknown tag {node.tag}",
                                                 node.start_mark)
     block = {}
+    written = set()  # The keys written in this block itself, not those of an included file.
     for key_node, value_node in node.value:
         if key_node.tag == "!include":
             if value_node.value != "":  # The value of a key would be dropped without a word.
@@ -161,6 +174,11 @@ def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, replaced: lis
             merge(block, tree, replaced, path, os.path.basename(name))
             continue
         key = loader.construct_object(key_node)
+        # A key written twice in one block is a copied block whose name was not changed, as a rule.
+        if key in written:
+            raise ValueError(f"{loader.name}:{key_node.start_mark.line + 1}: '{key}' is written "
+                             "twice in the same block.")
+        written.add(key)
         if value_node.tag == "!disable":
             value = DISABLED
         else:

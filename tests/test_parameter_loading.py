@@ -90,16 +90,25 @@ def test_an_include_is_pasted_so_the_later_value_wins(tmp_path, caplog,
     assert f"experiments.PlanckHFI.bands.Planck100GHz.fwhm  ({source})" in caplog.text
 
 
-def test_a_key_written_twice_in_one_file_merges_like_an_include(tmp_path, caplog) -> None:
-    """PyYAML alone would keep only the last block; here the two blocks merge key by key."""
+def test_a_key_written_twice_in_one_block_is_an_error(tmp_path) -> None:
+    """A copied band whose name was not changed is refused, with the line of the second one."""
     (tmp_path / "twice.yml").write_text(
         "bands:\n  WMAPKa:\n    freq: 32.0\n    fwhm: 30.0\n  WMAPKa:\n    freq: 33.0\n",
         encoding="utf-8")
+    with pytest.raises(ValueError, match=r"twice.yml:5: 'WMAPKa' is written twice"):
+        load_params(str(tmp_path / "twice.yml"))
 
-    assert load_params(str(tmp_path / "twice.yml")) == {"bands": {"WMAPKa": {"freq": 33.0,
-                                                                             "fwhm": 30.0}}}
-    assert "bands.WMAPKa.freq  (twice.yml)" in caplog.text
-    assert "fwhm" not in caplog.text
+
+def test_a_key_of_an_included_file_may_be_written_again(tmp_path, caplog) -> None:
+    """Below an include, and in a nested block, a key written again replaces the included one."""
+    (tmp_path / "inc.yml").write_text("bands:\n  WMAPKa: {freq: 32.0, fwhm: 30.0}\n",
+                                      encoding="utf-8")
+    (tmp_path / "params.yml").write_text(
+        "? !include inc.yml\nbands:\n  WMAPKa:\n    freq: 33.0\n", encoding="utf-8")
+
+    assert load_params(str(tmp_path / "params.yml")) == {"bands": {"WMAPKa": {"freq": 33.0,
+                                                                              "fwhm": 30.0}}}
+    assert "bands.WMAPKa.freq  (params.yml)" in caplog.text
 
 
 def test_values_written_below_an_include_keep_its_key_order(tmp_path, caplog) -> None:

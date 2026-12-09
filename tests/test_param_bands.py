@@ -16,7 +16,7 @@ from commander4.parameters.parse import load_params
 from commander4.parameters.resolve import params_from_dict
 from param_fakes import BAND, BASE, FILE_BAND
 from commander4.tod.noise.psd import NoisePSDOof, NoisePSDWhite
-from commander4.parameters.bands import (band_lmax, band_nside, compsep_band_source,
+from commander4.parameters.bands import (band_lmax, band_nside, check_run, compsep_band_source,
                                           compsep_enabled, enabled_compsep_polbands,
                                           enabled_tod_bands)
 
@@ -71,6 +71,21 @@ def test_compsep_band_cannot_request_polarizations_the_tod_band_does_not_make():
                     "bands": {"BandA": {"get_from": "tod", "polarization": "IQU"}}}})
     with pytest.raises(ValueError, match="produces only 'I'"):
         enabled_compsep_polbands(params)
+
+
+@pytest.mark.parametrize("compsep_bands", [{}, {"BandA": FILE_BAND}])
+def test_a_tod_band_needs_the_compsep_band_of_its_name_to_take_its_map(compsep_bands):
+    """MPI pairs a TOD band with the CompSep band of the same name: without one the run fails in
+    `init_mpi`, and with a file band of that name it waits forever."""
+    params = params_from_dict({**BASE,
+        "experiments": {"EXP": {**BAND, "bands": {"BandA": {"detectors": {"d1": {}}}}}},
+        "compsep": {"cg_sampling_groups": {"amps": {}},
+                    "bands": {"Map": FILE_BAND, **compsep_bands}}})
+    with pytest.raises(ValueError, match=r"needs 'compsep.bands.BandA' with `get_from: tod`"):
+        check_run(params)
+    # Without CompSep the TOD band needs no CompSep band.
+    params.compsep.cg_sampling_groups = Bunch()
+    assert [band.band_name for band in check_run(params)[0]] == ["BandA"]
 
 
 @pytest.mark.parametrize("compsep_band, polbands", [
@@ -199,6 +214,14 @@ def test_noise_prior_bounds_and_start_values_come_from_the_band():
     np.testing.assert_allclose(model.P_uni[2], BAND["noise_prior_bounds"]["alpha"])
     assert model.params[1] == pytest.approx(0.1)
     assert model.params[2] == pytest.approx(BAND["noise_prior"]["alpha"][0])
+
+
+@pytest.mark.parametrize("keys", [{"noise_prior_bounds": {"fknee": [0.1]}},
+                                  {"noise_prior": {"fknee": [0.1, 1.0, 2.0]}}])
+def test_a_noise_prior_pair_must_have_two_numbers(keys):
+    """`fknee: [0.1]` would become [0.1, 0.1], which holds fknee fixed at 0.1 without a word."""
+    with pytest.raises(ValueError, match="must each be two numbers"):
+        NoisePSDOof().apply_param_file(_noise_band(**keys))
 
 
 def test_noise_prior_sets_the_informative_prior_from_the_parameter_file():

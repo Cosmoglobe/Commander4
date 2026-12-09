@@ -111,6 +111,14 @@ def check_run(params: Bunch) -> tuple[tuple[TODBandConfig, ...], tuple[CompSepPo
     polbands = enabled_compsep_polbands(params)
     if len(tod_bands) + len(polbands) == 0:
         raise ValueError("The parameter file has no TOD bands or CompSep polbands.")
+    # When CompSep runs, each TOD band exchanges maps with the CompSep band of the same name; MPI
+    # pairs them by name alone, so a file band of that name would leave the job waiting forever.
+    compsep_bands = params.compsep.bands
+    for band in tod_bands if polbands else ():
+        if band.band_name not in compsep_bands or compsep_bands[band.band_name].get_from != "tod":
+            raise ValueError(f"'experiments.{band.experiment_name}.bands.{band.band_name}' is a "
+                             f"TOD band, so CompSep needs 'compsep.bands.{band.band_name}' with "
+                             "`get_from: tod`.")
     # One CompSep rank per polband, and a list gives each rank its own thread count. A TOD-only
     # run has no CompSep rank, and ignores the list.
     num_threads = params.resources.compsep.num_threads

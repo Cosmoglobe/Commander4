@@ -6,9 +6,10 @@ import pytest
 import yaml
 
 from commander4.parameters.document import dump_resolved
-from commander4.parameters.parse import load_params
+from commander4.parameters.parse import TYPE_KEYS, load_params
 from commander4.parameters.resolve import apply_levels, check_written, resolve_params
 from commander4.parameters.spec import WRITTEN
+from commander4.parameters.spec_types import Switch
 
 
 def _band(**keys) -> dict:
@@ -244,6 +245,36 @@ def test_a_band_takes_or_replaces_its_experiments_transfer_function(tmp_path) ->
     # Not written anywhere: none.
     assert _resolve(tmp_path)["experiments"]["EXP"]["bands"]["A"]["transfer_function"] == {
         "model": "none"}
+
+
+def test_a_block_of_another_type_replaces_the_earlier_block(tmp_path) -> None:
+    """A block whose `model` (or `component_class`, `get_from`) changes keeps none of the earlier
+    block's keys: in the same place (a file, then `--set`) and from experiment to band."""
+    text = COMPLETE.replace(
+        "    psd_fit_nu_max: 10.0\n",
+        "    psd_fit_nu_max: 10.0\n    transfer_function: {model: SinglePole, tau_ms: 10.0}\n")
+    bands = _resolve(tmp_path, text, overrides=(
+        "experiments.EXP.transfer_function={model: none}",))["experiments"]["EXP"]["bands"]
+    assert bands["A"]["transfer_function"] == {"model": "none"}
+
+    # The band's MultiPole does not take the experiment's SinglePole `tau_ms`, a number where
+    # MultiPole needs a list: the missing key is an error at start.
+    with pytest.raises(ValueError, match=r"B\.transfer_function\.tau_ms' is required"):
+        _resolve(tmp_path, text, overrides=(
+            "experiments.EXP.bands.B.transfer_function={model: MultiPole, amps: [0.8]}",))
+
+
+def test_the_type_keys_of_the_loader_are_those_of_the_registry() -> None:
+    """`parse.TYPE_KEYS` is written out by hand; it must name every `Switch.on`, and only those."""
+    switch_keys, blocks = set(), [WRITTEN]
+    while blocks:
+        block = blocks.pop()
+        if isinstance(block, Switch):
+            switch_keys.add(block.on)
+            blocks += list(block.cases.values())
+        elif isinstance(block, dict):
+            blocks += list(block.values())
+    assert switch_keys == set(TYPE_KEYS)
 
 
 def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_path) -> None:

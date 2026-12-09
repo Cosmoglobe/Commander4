@@ -15,6 +15,7 @@ from commander4.compsep.amplitude_sampling import AmplitudeGroup, sample_amplitu
 from commander4.data_models.band_map import BandMap
 from commander4.diagnostics.performance import benchmark
 from commander4.parameters.bands import band_nside, compsep_band_source, names_or_all
+from commander4.parameters.spec.components import COMPONENT_PARAMS
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 
@@ -46,6 +47,10 @@ class MCMCGroup:
             raise ValueError(f"'{section}.sample' must name the components to sample.")
         names_or_all(list(cfg.sample), list(params.components), f"{section}.sample")
         for comp_name, settings in cfg.sample.items():
+            component_class = params.components[comp_name].component_class
+            if "beta" not in COMPONENT_PARAMS[component_class]:
+                raise ValueError(f"'{section}.sample.{comp_name}' samples beta, but a "
+                                 f"{component_class} component has no beta.")
             # A prior with only one of its two numbers would be left out without a message.
             if (settings.beta.prior_mean is None) != (settings.beta.prior_rms is None):
                 raise ValueError(f"'{section}.sample.{comp_name}.beta' must set both 'prior_mean' "
