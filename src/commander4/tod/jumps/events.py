@@ -58,10 +58,10 @@ class JumpEvents:
         Each jump's offset applies from its location to the end of the scan, so later jumps add
         on top of earlier ones.
         """
-        offsets = np.zeros(ntod, dtype=np.float32)
+        offsets_as_tod = np.zeros(ntod, dtype=np.float32)
         for location, offset in zip(self.locations, self.offsets):
-            offsets[location:] += offset
-        return offsets
+            offsets_as_tod[location:] += offset
+        return offsets_as_tod
 
     def good_sample_mask(self, ntod: int) -> NDArray[np.bool_]:
         """Return the (ntod,) mask that is False on the samples cut around the jumps."""
