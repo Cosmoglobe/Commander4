@@ -224,11 +224,14 @@ experiments:
 
     bands:
       # 545 and 857 GHz calibrate their absolute gain against the full sky, not the orbital dipole.
+      # As in C3, their correlated noise is one offset per scan, with no noise-spectrum fit.
       Planck545GHz:
         tod_processing:
           abs_gain:
             calibrate_against: "sky"
+          corr_noise: {monopole: only, sample_psd_params: false}
       Planck857GHz:
         tod_processing:
           abs_gain:
             calibrate_against: "sky"
+          corr_noise: {monopole: only, sample_psd_params: false}

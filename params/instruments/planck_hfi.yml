@@ -35,10 +35,10 @@ noise_prior:
 psd_fit_nu_min: 0.0  # [Hz]
 psd_fit_nu_max: 2.0
 
-# The sky mask of each sampling step. Correlated noise, sigma0 and the HFI baselines use the same
-# mask in all bands. The gain and jump masks are set on each band: 545 and 857 GHz use none.
-processing_masks:
-  ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+# The sky masks of the sampling steps (set on each band) are those of C3's HFI run
+# (param_HFI_full_011126.txt): one mask for 100-353 GHz, which uses 81% of the sky, and none for
+# 545 and 857 GHz. The procmask_hfi_c3 files are C3's bit maps (bitmask_hfi_100_v2,
+# bitmask_hfi_143_v0) as 0/1 maps: C3 sets their n_corr and gain bits on the same pixels.
 
 bands:
   Planck100GHz:
@@ -47,9 +47,10 @@ bands:
     eval_nside: 1024
     polarization: "IQU"
     band_unit: "K_CMB"   # Planck's scan files hold gains per K_CMB at 100-353 GHz.
-    processing_masks:
-      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
-      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+    processing_masks:   # At nside 1024, like the band.
+      gain: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n1024.fits"
+      ncorr: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n1024.fits"
+      jump: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n1024.fits"
     # The filelists C3's HFI runs use (hke's param_hfi_multi_v3).
     filelist: "/mn/stornext/d23/cmbco/globe/planck/tod/filelist_100_v2_load.txt"
     detectors:
@@ -69,8 +70,9 @@ bands:
     polarization: "IQU"
     band_unit: "K_CMB"
     processing_masks:
-      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
-      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      gain: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      ncorr: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      jump: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
     detectors:
       143-1a: {gain: 1.6e+05}
@@ -92,8 +94,9 @@ bands:
     polarization: "IQU"
     band_unit: "K_CMB"
     processing_masks:
-      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
-      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      gain: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      ncorr: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      jump: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_217.txt"
     detectors:
       217-1: {gain: 1.1e+05}   # 217-1/2/3/4 are unpolarized SWBs (RIMO polEff 2.1-4.1%).
@@ -116,8 +119,9 @@ bands:
     polarization: "IQU"
     band_unit: "K_CMB"
     processing_masks:
-      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
-      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      gain: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      ncorr: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
+      jump: "/mn/stornext/d23/cmbco/globe/planck/mask/procmask_hfi_c3_n2048.fits"
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_353.txt"
     detectors:
       353-1: {gain: 5.2e+04}  # 353-1/2/7/8 are unpolarized SWBs (RIMO polEff 3.4-8.1%).
@@ -141,7 +145,7 @@ bands:
     band_unit: "MJy/sr"   # Planck calibrates 545 and 857 GHz in MJy/sr rather than K_CMB, and the
                           # `scalars` in the TOD files follow that. The gains below, and the maps
                           # in the band chain, are in MJy/sr too.
-    processing_masks: {gain: null, jump: null}   # The gain is fitted to the full sky.
+    processing_masks: {gain: null, ncorr: null, jump: null}   # The full sky, as in C3.
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_545.txt"
     detectors:
       545-1: {gain: 4.6e+01}   # All three are unpolarized SWBs (RIMO polEff 4.7-5.9%).
@@ -154,7 +158,7 @@ bands:
     eval_nside: 2048
     polarization: "I"
     band_unit: "MJy/sr"   # As for 545 GHz.
-    processing_masks: {gain: null, jump: null}   # As for 545 GHz.
+    processing_masks: {gain: null, ncorr: null, jump: null}   # As for 545 GHz.
     filelist: "/mn/stornext/d23/cmbco/globe/planck/tod/filelist_857_v2.txt"
     detectors:
       857-1: {gain: 5.7e+01}   # All four are unpolarized SWBs (RIMO polEff 6.3-8.6%).

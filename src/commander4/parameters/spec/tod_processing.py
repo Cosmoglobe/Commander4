@@ -98,8 +98,9 @@ TOD_PROCESSING = dict(
         sample_psd_params=P(False, "Sample fknee and alpha, in the correlated-noise draw. Has no "
                             "effect when `enabled` is false."),
         monopole=P("keep", "What happens to the mean of each scan. keep: it stays in n_corr. "
-                   "remove: it is projected out. only: n_corr is modelled as the mean alone (a "
-                   "debugging mode).", choices=("keep", "remove", "only")),
+                   "remove: it is projected out. only: n_corr is modelled as the mean alone, one "
+                   "offset per scan (C3's onlymono, used for HFI 353-857 GHz).",
+                   choices=("keep", "remove", "only")),
         psd_bin=P(False, "Fit a binned power spectrum instead of every Fourier mode. Much faster "
                   "on long scans."),
         use_dct=P(False, "Evaluate the Fourier filters with a DCT. The same operator at about "

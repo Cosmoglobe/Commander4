@@ -821,8 +821,8 @@ experiments:
             # false.
             sample_psd_params: false
             # What happens to the mean of each scan. keep: it stays in n_corr. remove: it is
-            # projected out. only: n_corr is modelled as the mean alone (a debugging mode). One of:
-            # keep, remove, only.
+            # projected out. only: n_corr is modelled as the mean alone, one offset per scan (C3's
+            # onlymono, used for HFI 353-857 GHz). One of: keep, remove, only.
             monopole: keep
             # Fit a binned power spectrum instead of every Fourier mode. Much faster on long scans.
             psd_bin: false
