@@ -7,7 +7,6 @@ The blocks of the parameter file are described in the registry (`parameters/spec
 import logging
 from dataclasses import dataclass
 
-from astropy.io import fits
 from pixell.bunch import Bunch
 
 logger = logging.getLogger(__name__)
@@ -142,6 +141,9 @@ def band_nside(band: Bunch) -> int:
     """
     if band.eval_nside is not None:
         return band.eval_nside
+    # Imported here: astropy imports NumPy, which must not be loaded before `init_mpi` has set the
+    # thread counts in the environment.
+    from astropy.io import fits
     return int(fits.getheader(band.signal_map.path, 1)["NSIDE"])
 
 

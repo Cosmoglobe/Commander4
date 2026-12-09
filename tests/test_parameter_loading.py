@@ -155,6 +155,14 @@ def test_an_include_without_its_question_mark_gets_a_hint(tmp_path, text) -> Non
         load_params(str(tmp_path / "params.yml"))
 
 
+def test_a_valid_include_gets_no_hint_for_another_yaml_error(tmp_path) -> None:
+    """`?  !include` (two spaces) is valid; a YAML error elsewhere keeps PyYAML's own message."""
+    (tmp_path / "inc.yml").write_text("a: 1\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text("x:\n  ?  !include inc.yml\nb: [1, 2\n", encoding="utf-8")
+    with pytest.raises(yaml.YAMLError):
+        load_params(str(tmp_path / "params.yml"))
+
+
 def test_a_run_file_may_include_a_base_run_file(tmp_path) -> None:
     """A base run file included at the top may set tod_processing; the run file's values win."""
     (tmp_path / "base.yml").write_text(

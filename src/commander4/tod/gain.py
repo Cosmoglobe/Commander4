@@ -233,25 +233,20 @@ class Gain(TODStep):
         self.temporal_gain = np.zeros((nscans, ndet))
         self.gain_prior = np.full((ndet, 3), np.nan)
 
-        # Find the first detector in the first scan. Used for checking if default values
-        # are present. Default to None in case there are no scans.
-        rep_det = next((det for _, det in experiment_data.iter_detector_scans()), None)
-
+        # The start gain of each detector: its `gain` in the parameter file, else its scan file's.
         # NaN so detector-scans with no data are excluded from the gain means below.
         all_det_gains = np.full((nscans, ndet), np.nan)
-        if rep_det is not None:
-            if my_band.detectors[rep_det.name].gain is not None:
-                for iscan, det in experiment_data.iter_detector_scans():
-                    all_det_gains[iscan, det.det_idx_fullband] = my_band.detectors[det.name].gain
-            elif rep_det.init_scalars is not None:
-                for iscan, det in experiment_data.iter_detector_scans():
-                    all_det_gains[iscan, det.det_idx_fullband] = det.init_scalars[0]
-            else:
-                raise ValueError("Did not find initial gain value in input files.")
-
-            # Initial gains are quoted in band_unit; convert to internal [det units]/uK_RJ
-            # (gain multiplies by D on read) before decomposing into abs/rel/temporal.
-            all_det_gains *= self.band_unit_factor
+        for iscan, det in experiment_data.iter_detector_scans():
+            gain = my_band.detectors[det.name].gain
+            if gain is None:
+                if det.init_scalars is None:
+                    raise ValueError(f"Detector {det.name} has no start gain: no `gain` in the "
+                                     "parameter file, and none in its scan file.")
+                gain = det.init_scalars[0]
+            all_det_gains[iscan, det.det_idx_fullband] = gain
+        # Start gains are quoted in band_unit; convert to internal [det units]/uK_RJ (gain
+        # multiplies by D on read) before decomposing into abs/rel/temporal.
+        all_det_gains *= self.band_unit_factor
 
         # The absolute gain is the mean over all detector-scans of the band, and a relative gain
         # the mean of one detector minus that. Both are summed over all ranks, so every rank gets

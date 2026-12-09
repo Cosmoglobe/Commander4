@@ -25,3 +25,6 @@ def test_explain() -> None:
         explain("components.dust.Dust")
     with pytest.raises(KeyError, match="not a block"):
         explain("gibbs.seed.foo")
+    # The registry's own keys `_doc` and `_any_name` are not parameters.
+    with pytest.raises(KeyError, match="'_doc' is not a parameter"):
+        explain("gibbs._doc")

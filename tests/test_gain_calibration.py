@@ -111,6 +111,35 @@ def test_the_initial_gain_split_uses_the_whole_band():
     np.testing.assert_allclose(gain.temporal_gain, [[1 - 4, 0.0]], atol=1e-12)
 
 
+def _start_gains(scan_file_gains: dict, param_gains: dict) -> np.ndarray:
+    """The start gain of each detector of a one-scan band, on one rank: abs + rel gain."""
+    dets = [SimpleNamespace(name=name, det_idx_fullband=idet, init_scalars=gain)
+            for idet, (name, gain) in enumerate(scan_file_gains.items())]
+    experiment = SimpleNamespace(experiment_name="EXP", band_name="BAND", nu=100.0, nscans=1,
+                                 ndet=len(dets), band_unit_factor=1.0,
+                                 iter_detector_scans=lambda: iter([(0, det) for det in dets]))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"BAND": {
+        "detectors": {name: {"gain": param_gains.get(name)} for name in scan_file_gains}}}}}})
+    gain = Gain(experiment, params, params.experiments.EXP.bands.BAND,
+                SimpleNamespace(Get_rank=lambda: 0, allreduce=lambda value: value), chain=1)
+    return gain.abs_gain + gain.rel_gain
+
+
+@pytest.mark.parametrize("param_gains, expected", [({"d0": 5.0}, [5.0, 3.0]),
+                                                   ({"d1": 5.0}, [1.0, 5.0])])
+def test_a_gain_in_the_parameter_file_replaces_only_its_own_detectors_start_gain(
+        param_gains: dict, expected: list) -> None:
+    """Each detector starts from its own `gain` if set, else from its scan file, whichever
+    detector comes first."""
+    start = _start_gains({"d0": [1.0], "d1": [3.0]}, param_gains)
+    np.testing.assert_allclose(start, expected)
+
+
+def test_a_detector_without_any_start_gain_is_named() -> None:
+    with pytest.raises(ValueError, match="Detector d1 has no start gain"):
+        _start_gains({"d0": [1.0], "d1": None}, {})
+
+
 @pytest.mark.parametrize("sampler_name", ["sample_absolute", "sample_relative", "sample_temporal"])
 @pytest.mark.parametrize("seconds, fsamp, expected", [
     (1.0, 200.0, 200), (0.25, 200.0, 50), (0.0, 200.0, 1),

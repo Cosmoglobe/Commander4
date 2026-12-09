@@ -128,7 +128,7 @@ def explain(dotted_path: str) -> str:
         if isinstance(entry, Switch):
             # The block's keys depend on its key `entry.on`: that key or one of its values is next.
             entry = {entry.on: entry.entry, **entry.cases}
-        if name in entry:
+        if name in entry and name not in (DOC, ANY_NAME):  # Those two are not parameters.
             entry = entry[name]
         elif ANY_NAME in entry:
             entry = entry[ANY_NAME]

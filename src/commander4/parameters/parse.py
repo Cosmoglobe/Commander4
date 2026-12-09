@@ -98,7 +98,8 @@ def _read_file(parameter_file: str, path: tuple, replaced: list[str],
     except yaml.YAMLError as error:
         # Without `? `, an include line is not valid YAML, and PyYAML's message does not say why.
         for number, line in enumerate(text.splitlines(), start=1):
-            if "!include" in line.split("#")[0] and "? !include" not in line:
+            code = line.split("#")[0]
+            if "!include" in code and not re.search(r"\?\s+!include", code):
                 raise ValueError(f"{parameter_file}:{number}: write an include as "
                                  "`? !include <path>`, with `? ` in front.") from error
         raise
