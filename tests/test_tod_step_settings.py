@@ -227,7 +227,7 @@ def _one_modulated_scan(tod: np.ndarray) -> DetectorGroupTOD:
     detector = DetectorTOD(
         name="det", det_idx_fullband=0, tod=tod, pointing=pointing, sampling_rate_hz=180.0,
         orbital_velocity_m_per_s=np.zeros(3, dtype=np.float32),
-        default_proc_mask=np.ones(12, dtype=bool), specific_proc_masks={},
+        proc_masks={},
         flag=np.zeros(ntod, dtype=np.int64), bad_data_bitmask=1)
     band = DetectorGroupTOD([ScanTOD([detector], 0.0, 1)], "EXP", "BAND", 1, 100.0, 10.0, 180.0,
                             1, "I", SimpleNamespace(npar=1, params=np.array([1.0])),

@@ -104,10 +104,10 @@ BAND = dict(
     sparse_maps=P(True, "Each rank holds only the map pixels its own scans observe."),
 
     # --- Masks ---
-    processing_mask=P(None, "HEALPix mask for the sampling steps (gain, correlated noise). "
-                      "Mapmaking uses the flags alone.", type=str, path=True),
     processing_masks=dict(
-        _doc="A different mask per step. A step without one uses `processing_mask`.",
+        _doc="The sky mask of each sampling step: a HEALPix map file of 0 and 1 (1: use the "
+             "pixel). Not set: the step uses the whole sky. Mapmaking uses the flags alone. A C3 "
+             "bit map must first be converted into one 0/1 map per step.",
         gain=P(None, "Mask for the gain steps.", type=str, path=True),
         ncorr=P(None, "Mask for correlated noise, sigma0 and the HFI baselines.", type=str,
                 path=True),

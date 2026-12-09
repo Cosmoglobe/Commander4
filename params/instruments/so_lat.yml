@@ -36,7 +36,7 @@ psd_fit_nu_max: 10.0
 
 eval_nside: 8192
 polarization: "IQU"
-# processing_mask: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources.fits
+# Another mask: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources.fits
 processing_masks:
   ncorr: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits
   gain: /mn/stornext/d23/cmbco/globe/so_lat/mask/mask_proc_070_res_v5_wpointsources-small.fits

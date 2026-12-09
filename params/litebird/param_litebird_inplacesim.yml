@@ -144,7 +144,10 @@ experiments:
     band_weight: 24
     eval_nside: 512
     polarization: "IQU"
-    processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+    processing_masks:   # The same mask for every step.
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
     filelist: "/mn/stornext/d23/cmbco/jonas/c4_testing/Commander4_litebird/filelist_LB_166_M2_Synne_192.348_0.3_39.txt"
 
     # The 1/f noise model.

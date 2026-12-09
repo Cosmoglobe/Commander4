@@ -658,7 +658,8 @@ def _make_real_view(monkeypatch, good=None, sidelobe=None):
                           pointing=SimpleNamespace(get_pix_psi=lambda: (pix, psi)),
                           response_I_P=(1.0, 1.0),
                           orbital_velocity_m_per_s=np.array([1.0, 0.0, 0.0], dtype=np.float32),
-                          good_data_mask=np.ones(NTOD, dtype=bool) if good is None else good)
+                          good_data_mask=np.ones(NTOD, dtype=bool) if good is None else good,
+                          proc_masks={})
     experiment_data = SimpleNamespace(scans=[SimpleNamespace(detectors=[det])], nside=1, nu=30.0,
                                       pixel_domain=PixelDomain(MPI.COMM_SELF, 1, "full"))
     tod_samples = SimpleNamespace(jumps=make_step(Jumps, 1, 1), glitches=make_step(Glitches, 1, 1),

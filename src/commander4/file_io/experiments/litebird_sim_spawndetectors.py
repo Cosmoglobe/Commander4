@@ -72,6 +72,5 @@ class SpawnDetectorsReader(TODReader):
             pointing=pointing,
             sampling_rate_hz=header.fsamp,
             orbital_velocity_m_per_s=header.vsun,
-            default_proc_mask=self.default_mask,
-            specific_proc_masks=self.specific_masks,
+            proc_masks=self.proc_masks,
         )

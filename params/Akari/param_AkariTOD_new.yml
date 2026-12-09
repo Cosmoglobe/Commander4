@@ -206,7 +206,11 @@ experiments:
         freq: 4996 # [GHz]
         band_unit: "MJy/sr"
         polarization: "I"
-        processing_mask: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+        # A C3 bit map, which C4 refuses until it is converted into a 0/1 map per step.
+        processing_masks:
+          gain: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+          ncorr: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+          jump: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
         filelist: "/mn/stornext/d23/cmbco/globe/akari/tod/eirik_newhdf/v7/n4096/filelist_065.txt"
         detectors:
           AKARI_065-01: {}
@@ -257,7 +261,11 @@ experiments:
         freq: 2141 # [GHz]
         band_unit: "MJy/sr"
         polarization: "I"
-        processing_mask: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+        # A C3 bit map, which C4 refuses until it is converted into a 0/1 map per step.
+        processing_masks:
+          gain: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+          ncorr: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+          jump: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
         filelist: "/mn/stornext/d23/cmbco/globe/akari/tod/eirik_newhdf/v7/n4096/filelist_090.txt"
         detectors:
           AKARI_090-01: {}

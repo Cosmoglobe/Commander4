@@ -168,7 +168,10 @@ experiments:
         freq: 100.0
         band_unit: "uK_RJ"
         polarization: "IQU"
-        processing_mask: "sim_maps/procmask_ncorr.fits"
+        processing_masks:   # The same mask for every step.
+          gain: "sim_maps/procmask_ncorr.fits"
+          ncorr: "sim_maps/procmask_ncorr.fits"
+          jump: "sim_maps/procmask_ncorr.fits"
         scan_id_start: 3
         scan_id_stop: 23
         filelist: "sim/Band100/filelist.txt"

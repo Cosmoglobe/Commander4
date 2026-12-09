@@ -344,26 +344,16 @@ class TODView:
         return self._flag
 
     # ------------------------------------------------------------------ masks
-    def _project_processing_mask(self, mask_type: str = "") -> NDArray[np.bool_] | None:
-        """Project a processing-mask HEALPix map onto the focused detector's pointing.
+    def _project_processing_mask(self, mask_type: str) -> NDArray[np.bool_] | None:
+        """Project the band's processing mask of one step onto the focused detector's pointing.
 
-        The named `mask_type` is used when the band defines one under `processing_masks:`;
-        otherwise the band's default `processing_mask:` is used; if neither exists, returns
-        `None` (no processing cut). A named type the band does not define falls back to the
-        default *silently*, so single-mask bands need no per-operation entries (mistyped
-        `processing_masks:` keys are caught at config load, not per sample). The map is looked up
-        at its native nside, converting the pointing from the detector's evaluation nside when the
-        two differ.
+        Returns None (no processing cut) when the band has no mask for `mask_type`. The map is
+        looked up at its own nside, converting the pointing from the detector's evaluation nside
+        when the two differ.
         """
-        specific = getattr(self.detector, "specific_proc_masks", None) or {}
-        default = getattr(self.detector, "default_proc_mask", None)
-        if mask_type and mask_type in specific:
-            mask_map = specific[mask_type]
-        elif default is not None:
-            mask_map = default
-        else:
+        mask_map = self.detector.proc_masks.get(mask_type)
+        if mask_map is None:
             return None
-
         pix = remap_pix_nside(self._fullres_pix, self.detector.nside,
                               hp.npix2nside(mask_map.size))
         return mask_map[pix]
@@ -395,8 +385,8 @@ class TODView:
         Args:
             good_data_mask: Whether to exclude samples flagged as bad by the bit-flag cut.
             proc_mask: Whether to apply a sky processing mask.
-            proc_mask_type: Which processing mask to apply: a key under `processing_masks:` in
-                the band's parameter section, or "" to use the default `processing_mask:` entry.
+            proc_mask_type: The step whose processing mask applies: "gain", "ncorr" or "jump" (a
+                key of the band's `processing_masks`), or "" for none.
         """
         return self._downsample_keep(self._fullres_mask(good_data_mask, proc_mask, proc_mask_type))
 

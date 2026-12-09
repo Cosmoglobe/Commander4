@@ -42,7 +42,10 @@ bands:
     freq: 28.4    # [GHz]
     fwhm: 32.4    # [arcmin]
     eval_nside: 512
-    processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+    processing_masks:   # The same mask for every step.
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_30.txt"
     detectors:
       27M: {bandpass_shift: 0.28}   # [GHz]
@@ -54,7 +57,10 @@ bands:
     freq: 44.1
     fwhm: 27.1
     eval_nside: 512
-    processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+    processing_masks:
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_44.txt"
     detectors:
       24M: {bandpass_shift: -0.55}
@@ -68,7 +74,10 @@ bands:
     freq: 70.1
     fwhm: 13.3
     eval_nside: 1024
-    processing_mask: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+    processing_masks:
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
     filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_70.txt"
     detectors:
       18M: {bandpass_shift: -0.87}

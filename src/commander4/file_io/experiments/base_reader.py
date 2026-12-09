@@ -95,7 +95,7 @@ class TODReader:
         # A TOD that the dispatcher replaces with a simulation after reading may be zeros on disk.
         self.tod_is_simulated = band.replace_tod_with_sim
 
-        self.default_mask, self.specific_masks = read_processing_masks(band_comm, band)
+        self.proc_masks = read_processing_masks(band_comm, band)
         self.noise_model = NoisePSDOof() if noise_model is None else noise_model
         self.noise_model.apply_param_file(band)
 
@@ -288,8 +288,7 @@ class TODReader:
             pointing=self.read_pointing(f, header, idet, det_name),
             sampling_rate_hz=header.fsamp,
             orbital_velocity_m_per_s=header.vsun,
-            default_proc_mask=self.default_mask,
-            specific_proc_masks=self.specific_masks,
+            proc_masks=self.proc_masks,
             flag=HuffmanCompressedArray(group["flag"][()], header.huffman_tree,
                                         header.huffman_symbols, header.ntod),
             bad_data_bitmask=self.bad_data_bitmask,
@@ -370,28 +369,26 @@ def find_good_fourier_size(ntod: int) -> int:
     return candidate
 
 
-def read_processing_masks(band_comm: MPI.Comm,
-                          band_params: Bunch) -> tuple[NDArray | None, dict[str, NDArray]]:
-    """Read a band's default and named processing-mask maps once and broadcast them.
-
-    Args:
-        band_comm: The band's MPI communicator; only rank 0 touches the filesystem.
-        band_params: The band's parameter block (`processing_mask` and/or `processing_masks`).
+def read_processing_masks(band_comm: MPI.Comm, band_params: Bunch) -> dict[str, NDArray]:
+    """Read a band's processing masks (`processing_masks`) on rank 0, and broadcast them.
 
     Returns:
-        `(default_mask, named_masks)`: the default boolean HEALPix map (or `None` if the band
-        defines none) and a dict of named boolean HEALPix maps (empty if none are defined). Maps are
-        kept at their native nside; `TODView` handles any nside mismatch with the pointing.
+        The boolean HEALPix map of each step that has a mask ("gain", "ncorr", "jump"), True where
+        the pixel is used. Maps keep their own nside; `TODView` handles a different pointing nside.
     """
-    default_mask = None
-    named_masks: dict[str, NDArray] = {}
+    files = {step: path for step, path in band_params.processing_masks.items() if path is not None}
+    masks: dict[str, NDArray] = {}
     if band_comm.Get_rank() == 0:
-        if band_params.processing_mask is not None:
-            default_mask = hp.read_map(band_params.processing_mask, field=0, dtype=bool)
-        for name, mask_file in band_params.processing_masks.items():
-            if mask_file is not None:  # Not set: the step uses `processing_mask`.
-                named_masks[name] = hp.read_map(mask_file, field=0, dtype=bool)
+        maps = {}  # One read, and one array, per file: steps often share a file.
+        for path in set(files.values()):
+            mask = hp.read_map(path, field=0, dtype=None)
+            # A C3 bit map holds other values, and 0 means "use" there: read as 0/1 it would be
+            # used the wrong way round.
+            if not np.isin(mask, (0, 1)).all():
+                raise ValueError(f"{path}: a processing mask must hold only 0 and 1 (1: use the "
+                                 "pixel). A C3 bit map (one bit per step; a set bit excludes the "
+                                 "pixel) must first be converted into one 0/1 map per step.")
+            maps[path] = mask.astype(bool)
+        masks = {step: maps[path] for step, path in files.items()}
     # bcast returns the broadcast object (it does not fill in place), so capture the return value.
-    default_mask = band_comm.bcast(default_mask, root=0)
-    named_masks = band_comm.bcast(named_masks, root=0)
-    return default_mask, named_masks
+    return band_comm.bcast(masks, root=0)

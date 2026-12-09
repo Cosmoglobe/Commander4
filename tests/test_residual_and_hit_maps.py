@@ -50,7 +50,7 @@ def _build_band(pix, psi, tod, flag=None,
     det = DetectorTOD(
         name="d0", det_idx_fullband=0, tod=tod.astype(np.float32), pointing=pointing,
         sampling_rate_hz=1.0, orbital_velocity_m_per_s=np.zeros(3, dtype=np.float32),
-        default_proc_mask=np.ones(_NPIX, bool), specific_proc_masks={},
+        proc_masks={},
         flag=(np.zeros(ntod) if flag is None else flag).astype(np.int64),
         bad_data_bitmask=_BITMASK,
         response_I_P=response_I_P,

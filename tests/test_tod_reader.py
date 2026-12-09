@@ -17,8 +17,9 @@ import commander4.file_io.tod_reader as tod_reader
 from commander4.compression.huffman_encoding import (build_huffman_tree, huffman_compress_array,
                                                      preproc_diff)
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
-from commander4.file_io.experiments.base_reader import find_good_fourier_size
-from commander4.parameters.resolve import params_from_dict
+from commander4.file_io.experiments.base_reader import (find_good_fourier_size,
+                                                         read_processing_masks)
+from commander4.parameters.resolve import as_bunch_recursive, params_from_dict
 from commander4.parameters.spec.experiments import EXPERIMENT_IDS
 from param_fakes import BAND, BASE
 from commander4.parameters.bands import enabled_tod_bands
@@ -336,3 +337,21 @@ def test_rank_without_scans_still_gets_the_sample_rate(tmp_path: Path) -> None:
 
     assert result.nscans == 1 - comm.rank
     assert result.fsamp == 10.0
+
+
+def test_processing_masks_are_read_per_step_and_must_hold_only_0_and_1(tmp_path: Path) -> None:
+    """A step without a mask uses the whole sky, and steps that share a file share one map. A C3
+    bit map (0 = use, set bits exclude) is refused, since it would be used the wrong way round."""
+    hp.write_map(str(tmp_path / "mask.fits"), np.repeat([1.0, 0.0], 6), dtype=np.float64)
+    hp.write_map(str(tmp_path / "bits.fits"), np.repeat([0.0, 38.0], 6), dtype=np.float64)
+    band = as_bunch_recursive({"processing_masks": {
+        "gain": str(tmp_path / "mask.fits"), "ncorr": str(tmp_path / "mask.fits"), "jump": None}})
+
+    masks = read_processing_masks(MPI.COMM_SELF, band)
+
+    assert sorted(masks) == ["gain", "ncorr"]
+    assert masks["gain"] is masks["ncorr"]
+    np.testing.assert_array_equal(masks["gain"], np.repeat([True, False], 6))
+    band.processing_masks.jump = str(tmp_path / "bits.fits")
+    with pytest.raises(ValueError, match="bits.fits: a processing mask must hold only 0 and 1"):
+        read_processing_masks(MPI.COMM_SELF, band)

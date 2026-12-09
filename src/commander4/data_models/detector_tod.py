@@ -37,8 +37,7 @@ class DetectorTOD:
         pointing: PixelPointing | DetectorBoresightPointing,
         sampling_rate_hz: float,
         orbital_velocity_m_per_s: NDArray[np.floating] | None,
-        default_proc_mask: NDArray[np.bool_] | None,
-        specific_proc_masks: dict,
+        proc_masks: dict[str, NDArray[np.bool_]],
         flag: NDArray[np.integer] | HuffmanCompressedArray | None = None,
         bad_data_bitmask: int | None = None,
         init_scalars: NDArray | None = None,
@@ -55,10 +54,8 @@ class DetectorTOD:
                 `PixelPointing` or `DetectorBoresightPointing` instance.
             sampling_rate_hz: Sampling frequency in Hz.
             orbital_velocity_m_per_s: Spacecraft orbital velocity in metres per second, or None.
-            default_proc_mask: Default processing-mask HEALPix map (boolean), or None if the band
-                defines none. Used unless a sampling step requests a name in specific_proc_masks.
-            specific_proc_masks: Mapping of operation name -> processing-mask HEALPix map for bands
-                that define per-operation masks (empty dict if none).
+            proc_masks: The band's processing-mask HEALPix maps (boolean, True = use the pixel),
+                by step: "gain", "ncorr" or "jump". A step without one uses the whole sky.
             flag: Flag samples, as an integer array or compressed. None means no flags; `flag`
                 then returns all zeros.
             bad_data_bitmask: Bitmask applied to flags to identify excluded samples. None means
@@ -119,10 +116,8 @@ class DetectorTOD:
         else:
             self.orbital_velocity_m_per_s = None
         # Band-level processing-mask HEALPix maps (shared references across the band's detectors;
-        # TODView projects them onto this detector's pointing on demand). The default mask is used
-        # unless a sampling step requests a name present in specific_proc_masks.
-        self.default_proc_mask = default_proc_mask
-        self.specific_proc_masks = specific_proc_masks
+        # TODView projects them onto this detector's pointing on demand).
+        self.proc_masks = proc_masks
         self.polang = polang
 
 

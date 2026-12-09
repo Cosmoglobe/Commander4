@@ -39,17 +39,15 @@ def _build_band(pix: np.ndarray, bad_idx, nside: int, sigma0: float, pols: str,
     """Real one-detector, one-scan band with `bad_idx` samples flagged bad (uncompressed pointing),
     and a bolometer time constant `tf_tau_sec` in seconds (None for no transfer function)."""
     ntod = pix.size
-    npix = 12 * nside**2
     if psi is None:
         psi = np.zeros(ntod, dtype=np.float64)
     flag = np.zeros(ntod, dtype=np.int64)
     flag[list(bad_idx)] = _BITMASK
     pointing = PixelPointing(pix.astype(np.int64), psi.astype(np.float64), nside, nside, ntod, ntod)
-    proc_mask = np.ones(npix, dtype=bool)  # all-sky processing mask -> full_mask == good_data_mask
-    det = DetectorTOD(
+    det = DetectorTOD(  # No processing mask: the full mask is the good-data mask.
         name="d0", det_idx_fullband=0, tod=np.zeros(ntod, dtype=np.float32), pointing=pointing,
-        sampling_rate_hz=1.0, orbital_velocity_m_per_s=None, default_proc_mask=proc_mask,
-        specific_proc_masks={}, flag=flag, bad_data_bitmask=_BITMASK,
+        sampling_rate_hz=1.0, orbital_velocity_m_per_s=None, proc_masks={}, flag=flag,
+        bad_data_bitmask=_BITMASK,
     )
     noise_model = SimpleNamespace(npar=1, params=np.array([np.nan]))
     band = DetectorGroupTOD([ScanTOD([det], 0.0, 0)], "EXP", "B", nside=nside, nu=0.0,
