@@ -161,15 +161,16 @@ simulation:
     crosstalk:
       enabled: true
 
-  # Run-wide detector transfer-function default. A single tau_ms or tau_sec gives a single pole.
-  # `enabled: false` selects the identity. A detector may override this block; examples are below.
+  # Run-wide detector transfer function, with the keys of a C4 band's `transfer_function`
+  # (`c4-explain-param experiments.<name>.transfer_function`). `model: none` (or no block) is the
+  # identity. A detector's own block replaces this one; examples are below.
   transfer_function:
-    enabled: true
+    model: SinglePole
     tau_ms: 10.0
-    # Multi-pole alternative (replace tau_ms above):
-    # poles:
-    #   - {amp: 0.6, tau_ms: 10.0}
-    #   - {amp: 0.4, tau_sec: 0.05}
+    # Multi-pole alternative: N time constants, and the weights of the first N-1 poles.
+    # model: MultiPole
+    # tau_ms: [10.0, 50.0]
+    # amps: [0.6]
 
 experiments:
   # Multiple experiment blocks may be supplied. `enabled` defaults to true. Every enabled band in
@@ -207,26 +208,27 @@ experiments:
             fp_offset_deg: [0.0, 0.0]
             sigma0: 95.0
             gain: 1.0
-            tau_ms: 12.0      # Single-pole shorthand; highest transfer-function precedence.
+            transfer_function: {model: SinglePole, tau_ms: 12.0}
           det30_b:
             psi_offset_deg: 45.0
             fp_offset_deg: [0.5, 0.0]
             sigma0_rts: 17.54
             gain: 0.99
-            transfer_function: {enabled: false} # Explicitly opt out of the global response.
+            transfer_function: {model: none}  # Explicitly opt out of the run-wide response.
           det30_c:
             psi_offset_deg: 90.0
             fp_offset_deg: [0.0, 0.5]
-            transfer_function: {enabled: true, tau_sec: 0.015}
+            transfer_function:
+              model: Asymmetric
+              up: {model: SinglePole, tau_ms: 15.0}
+              down: {model: SinglePole, tau_ms: 10.0}
           det30_d:
             psi_offset_deg: 135.0
             fp_offset_deg: [0.5, 0.5]
             transfer_function:
-              enabled: true
-              poles:
-                - {amp: 0.39, tau_ms: 10.5}
-                - {amp: 0.53, tau_ms: 50.0}
-                - {amp: 0.08, tau_ms: 1.0}
+              model: MultiPole
+              tau_ms: [10.5, 50.0, 1.0]
+              amps: [0.39, 0.53]  # The last pole's weight is 1 - 0.39 - 0.53 = 0.08.
 
       # Detector dictionaries can be included from a YAML file with the same `? !include` mechanism
       # used by Commander4 parameter files. This band also demonstrates a band-level noise

@@ -580,11 +580,79 @@ experiments:
         # [sigma0, fknee, alpha] to start from, in detector units. Not set: from the data files,
         # else from the prior means.
         initial_noise_params: null
-        # The bolometer time response T, deconvolved by the CG mapmaker only. `{tau_ms: 10.0}` (or
-        # `tau_sec`) gives a single pole; `{poles: [{amp, tau_ms}, ...]}` several; `{up: {...},
-        # down: {...}}` an asymmetric T, with optional `epsilon` and `mask_method`; `enabled: false`
-        # switches it off. Its keys are not checked: a misspelled key is ignored. Not set: no T.
-        transfer_function: null
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: none
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: SinglePole
+          # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+          tau_ms: REQUIRED
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: MultiPole
+          # The time constants of the N poles [ms].
+          tau_ms: REQUIRED
+          # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+          # their sum, so that H(0) = 1.
+          amps: REQUIRED
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: Asymmetric
+
+          up:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: SinglePole
+            # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+            tau_ms: REQUIRED
+
+          up:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: MultiPole
+            # The time constants of the N poles [ms].
+            tau_ms: REQUIRED
+            # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+            # their sum, so that H(0) = 1.
+            amps: REQUIRED
+
+          down:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: SinglePole
+            # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+            tau_ms: REQUIRED
+
+          down:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: MultiPole
+            # The time constants of the N poles [ms].
+            tau_ms: REQUIRED
+            # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+            # their sum, so that H(0) = 1.
+            amps: REQUIRED
+          # How rising and falling are told apart, from the time derivative of the sky model. bin:
+          # rising or falling, with a threshold. sigmoid: a smooth blend of the two. One of: bin,
+          # sigmoid.
+          mask_method: bin
+          # bin: the threshold, relative to the largest derivative; a smaller change keeps the
+          # state, so it does not flip near a peak. sigmoid: the steepness, as mask =
+          # sigmoid(epsilon * derivative).
+          epsilon: 0.05
 
         # The detectors, by their names in the data files. Their order here is the column order of
         # every per-detector array in the chain.

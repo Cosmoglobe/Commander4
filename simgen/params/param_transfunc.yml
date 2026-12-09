@@ -77,7 +77,7 @@ simulation:
   # The feature under test.  Single-pole bolometer response H(f) = 1/(1 + 2*pi*i*f*tau),
   # DC-normalised so it changes only the temporal shape, not the calibration. 
   transfer_function:
-    enabled: true
+    model: SinglePole
     tau_ms: 150.0  # For reference, HFI's tau is ~10 ms.
 
 experiments:

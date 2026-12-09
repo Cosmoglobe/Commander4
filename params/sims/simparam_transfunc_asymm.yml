@@ -168,11 +168,14 @@ experiments:
         fwhm: 120.0
         freq: 30.0
         transfer_function:
+          model: SinglePole
           tau_ms: 200.0
-          # enabled: true
+          # model: Asymmetric
           # up:
+          #   model: SinglePole
           #   tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           # down:
+          #   model: SinglePole
           #   tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
@@ -190,11 +193,14 @@ experiments:
         fwhm: 100.0
         freq: 44.0
         transfer_function:
+          model: SinglePole
           tau_ms: 200.0
-          # enabled: true
+          # model: Asymmetric
           # up:
+          #   model: SinglePole
           #   tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           # down:
+          #   model: SinglePole
           #   tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
@@ -212,11 +218,13 @@ experiments:
         fwhm: 80.0
         freq: 70.0
         transfer_function:
-          enabled: true
+          model: Asymmetric
           up:
+            model: SinglePole
             tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           down:
-            tau_ms: 10
+            model: SinglePole
+            tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
         initial_noise_params: [60.0, 0.1, -1.0]
@@ -233,11 +241,13 @@ experiments:
         fwhm: 65.0
         freq: 100.0
         transfer_function:
-          enabled: true
+          model: Asymmetric
           up:
+            model: SinglePole
             tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           down:
-            tau_ms: 10
+            model: SinglePole
+            tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
         initial_noise_params: [60.0, 0.1, -1.0]
@@ -254,11 +264,13 @@ experiments:
         fwhm: 50.0
         freq: 217.0
         transfer_function:
-          enabled: true
+          model: Asymmetric
           up:
+            model: SinglePole
             tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           down:
-            tau_ms: 10
+            model: SinglePole
+            tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
         initial_noise_params: [60.0, 0.1, -1.0]
@@ -275,11 +287,13 @@ experiments:
         fwhm: 40.0
         freq: 353.0
         transfer_function:
-          enabled: true
+          model: Asymmetric
           up:
+            model: SinglePole
             tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
           down:
-            tau_ms: 10
+            model: SinglePole
+            tau_ms: 10.0
         band_unit: "uK_RJ"
         polarization: "IQU"
         initial_noise_params: [60.0, 0.1, -1.0]

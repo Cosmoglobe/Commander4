@@ -41,7 +41,8 @@ and has no spread to give.
 
 `param_transfunc.yml` applies a single-pole bolometer response (τ = 150 ms) to every band.
 `simparam_transfunc.yml` is the only file here that sets `mapmaker: "CG"`. A band's
-`transfer_function` block (here `tau_ms`) gives the CG mapmaker the transfer function T to
+`transfer_function` block (here `model: SinglePole` with `tau_ms`) gives the CG mapmaker the
+transfer function T to
 deconvolve. Only Band30GHz sets it, so the other bands are solved with T = 1, which ignores the
 response. Two limits apply:
 - The sky model, orbital dipole and far sidelobes are subtracted without T. With T on, the

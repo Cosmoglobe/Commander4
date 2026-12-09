@@ -144,6 +144,7 @@ experiments:
         fwhm: 300.0
         freq: 30.0
         transfer_function:
+          model: SinglePole
           tau_ms: 20.0
         band_unit: "uK_CMB"
         polarization: "IQU"

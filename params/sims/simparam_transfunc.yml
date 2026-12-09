@@ -162,6 +162,7 @@ experiments:
         freq: 30.0
         band_unit: "uK_RJ"
         transfer_function:
+          model: SinglePole
           tau_ms: 150.0
         polarization: "IQU"
         initial_noise_params: [60.0, 0.1, -1.0]

@@ -50,8 +50,9 @@ def test_end_to_end_transfer_function(tmp_path, compress):
             "enabled": True, "freq": 100.0, "fwhm": 40.0, "fsamp": fsamp,
             "eval_nside": nside, "data_nside": nside, "sigma0": 0.0, "polarization": "I",
             "detectors": {
-                "det_tf": {"psi_offset_deg": 0.0, "tau_ms": tau_ms},
-                "det_id": {"psi_offset_deg": 0.0, "transfer_function": {"enabled": False}}}}}}},
+                "det_tf": {"psi_offset_deg": 0.0,
+                           "transfer_function": {"model": "SinglePole", "tau_ms": tau_ms}},
+                "det_id": {"psi_offset_deg": 0.0, "transfer_function": {"model": "none"}}}}}}},
     }
     param_path = str(tmp_path / "param.yml")
     with open(param_path, "w") as f:

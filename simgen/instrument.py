@@ -13,7 +13,9 @@ from numpy.typing import NDArray
 from pixell.bunch import Bunch
 
 from simgen.config import bget
-from commander4.math_utils.transfer_func import TransferFunction, make_detector_transfer
+from commander4.math_utils.transfer_func import TransferFunction, make_transfer_function
+from commander4.parameters.resolve import check_written, fill_defaults
+from commander4.parameters.spec.experiments import TRANSFER_FUNCTION
 
 logger = logging.getLogger(__name__)
 
@@ -111,10 +113,24 @@ def _resolve_noise(band_spec: Bunch, global_noise: Bunch) -> Bunch:
     return noise
 
 
+def _transfer_function(block: Bunch | None, path: tuple) -> TransferFunction | None:
+    """The transfer function of a `transfer_function` block, which has C4's keys and defaults
+    (`TRANSFER_FUNCTION` in C4's registry), so that it means the same in both programs."""
+    def plain(bunch: Bunch) -> dict:
+        """The block as nested dicts, which C4's registry functions read."""
+        return {key: plain(value) if isinstance(value, Bunch) else value
+                for key, value in bunch.items()}
+    block = plain(block or Bunch())
+    check_written(block, TRANSFER_FUNCTION, path)
+    return make_transfer_function(fill_defaults(block, TRANSFER_FUNCTION, path))
+
+
 def build_bands(params: Bunch) -> list[Band]:
     """Construct the list of enabled `Band` objects from the parameter file."""
     global_noise = bget(params.simulation, "noise", Bunch())
-    global_transfer = bget(params.simulation, "transfer_function", None)  # run-wide TF default
+    # The run-wide transfer function, which a detector's own block replaces.
+    global_transfer = _transfer_function(bget(params.simulation, "transfer_function", None),
+                                         ("simulation", "transfer_function"))
     bands: list[Band] = []
     for exp_name, exp in params.experiments.items():
         if not bget(exp, "enabled", True):
@@ -135,7 +151,10 @@ def build_bands(params: Bunch) -> list[Band]:
                                                         dtype=np.float64))),
                     sigma0=_resolve_sigma0(dspec, fsamp, fallback=band_sigma0),
                     gain=float(bget(dspec, "gain", 1.0)),
-                    transfer=make_detector_transfer(dspec, global_transfer),
+                    transfer=(_transfer_function(dspec.transfer_function,
+                                                 ("experiments", exp_name, "bands", band_name,
+                                                  "detectors", det_name, "transfer_function"))
+                              if "transfer_function" in dspec else global_transfer),
                 ))
             data_nside = int(bget(bspec, "data_nside", bspec.eval_nside))
             bands.append(Band(

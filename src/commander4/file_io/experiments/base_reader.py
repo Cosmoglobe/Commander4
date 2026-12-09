@@ -43,7 +43,7 @@ from commander4.data_models.pointing import (PixelPointing, ScanBoresightPointin
                                              DetectorBoresightPointing)
 from commander4.parameters.bands import band_lmax
 from commander4.tod.noise.psd import NoisePSD, NoisePSDOof
-from commander4.math_utils.transfer_func import _build_from_node
+from commander4.math_utils.transfer_func import make_transfer_function
 
 logger = logging.getLogger(__name__)
 
@@ -159,8 +159,7 @@ class TODReader:
         return DetectorGroupTOD(scans, self.experiment_name, self.band._name,
                                 self.band.eval_nside, self.band.freq, self.band.fwhm, fsamp,
                                 len(self.det_names), self.band.polarization, self.noise_model,
-                                tf=(_build_from_node(self.band.transfer_function)
-                                    if self.band.transfer_function is not None else None),
+                                tf=make_transfer_function(self.band.transfer_function),
                                 instrument_filepath=self.band.instrument_file,
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
                                 lmax=self.lmax)

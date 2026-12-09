@@ -109,14 +109,18 @@ also runnable as written:
   `sigma0`/`sigma0_rts`, `polarization`, optional `crosstalk`, and a `detectors` dict (inline or via
   `? !include <file>.yml`, exactly as the main param files do). Each detector may set
   `psi_offset_deg` (polarization-angle offset), `fp_offset_deg: [xi, eta]` (focal-plane offset),
-  `gain`, and a bolometer time constant `tau_ms`/`tau_sec` (or a `transfer_function` block; see below).
+  `gain`, and a `transfer_function` block (see below).
 - `simulation.transfer_function`: run-wide default **bolometer transfer function** applied to every
-  detector's signal, overridable per detector. `{enabled: true, tau_ms: 10.0}` gives a single-pole
-  low-pass `H(f) = 1/(1 + 2πi f τ)` (the per-detector time constant, ~10 ms for Planck HFI); a
-  `poles:` list of `{amp, tau_ms}` gives a multi-pole (HFI "LFER"-style) response instead. `H` is
-  DC-normalized (`H(0)=1`), so it changes only the temporal shape (scan-direction lag/smearing), not
-  the calibration. A detector opts out with `transfer_function: {enabled: false}`. This is the
-  time-domain convolution the Commander4 CG mapmaker's `T_omega` operator is built to deconvolve.
+  detector's signal. A detector's own `transfer_function` block replaces it. The block has the keys
+  of a C4 band's `transfer_function`, and is checked against C4's registry
+  (`c4-explain-param experiments.<name>.transfer_function`). `{model: SinglePole, tau_ms: 10.0}`
+  gives a single-pole low-pass `H(f) = 1/(1 + 2πi f τ)` (~10 ms for Planck HFI);
+  `{model: MultiPole, tau_ms: [...], amps: [...]}` a multi-pole (HFI "LFER"-style) response, with
+  the weights of the first N−1 poles; `model: Asymmetric` one response while the signal rises
+  (`up`) and one while it falls (`down`). `H` is DC-normalized (`H(0)=1`), so it changes only the
+  temporal shape (scan-direction lag/smearing), not the calibration. `model: none` (or no block)
+  is the identity. This is the time-domain convolution the Commander4 CG mapmaker's `T_omega`
+  operator is built to deconvolve.
 
 ## Feature-test parameter files
 
@@ -188,7 +192,7 @@ Each extension point is a base class + a name→class registry; add a class and 
 | Pointing strategy | `pointing.py`  | `PointingStrategy`| `POINTING_STRATEGIES`       |
 | Sky component     | `sky.py`       | `SkyComponent`    | `_COMPONENT_BUILDERS`       |
 | Noise model       | `noise.py`     | `NoiseModel`      | (`make_noise_model`)        |
-| Transfer function | `transfer.py`  | `TransferFunction`| (`make_detector_transfer`)  |
+| Transfer function | C4's `math_utils/transfer_func.py` | `TransferFunction` | (`make_transfer_function`) |
 | TOD modifier      | `modifiers.py` | `TODModifier`     | `MODIFIERS`                 |
 
 - **Pointing**: implement `compute(sample_offset, ntod, det_offset=(0,0)) -> PointingChunk(theta,
@@ -200,8 +204,9 @@ Each extension point is a base class + a name→class registry; add a class and 
   `write_component_truth_maps` is off.
 - **Noise model**: implement `realize(ntod, fsamp, sigma0, rng) -> ndarray`.
 - **Transfer function**: implement `response(freqs_hz) -> complex ndarray` (the DC-normalized filter
-  `H(f)`); the base class's `apply(signal, fsamp)` does the FFT convolution. Wire it into
-  `make_detector_transfer` to build it from the parameter file.
+  `H(f)`); the base class's `apply(signal, fsamp)` does the FFT convolution. Give it a case in
+  `TRANSFER_FUNCTION` (C4's `parameters/spec/experiments.py`) and build it in
+  `make_transfer_function`; C4 and simgen then both read it.
 - **TOD modifier**: implement `apply(tod[ndet, ntod], band, ctx) -> ndarray` (e.g. cross-talk).
 
 ## Consuming the output in Commander4

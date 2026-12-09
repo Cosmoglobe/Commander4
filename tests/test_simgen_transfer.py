@@ -6,7 +6,10 @@ import numpy as np
 import pytest
 
 from simgen.config import as_bunch_recursive
-from commander4.math_utils.transfer_func import SinglePole, MultiPole, make_detector_transfer
+from commander4.math_utils.transfer_func import (AsymmetricTransferFunction, MultiPole, SinglePole,
+                                                 make_transfer_function)
+from commander4.parameters.resolve import check_written, fill_defaults
+from commander4.parameters.spec.experiments import TRANSFER_FUNCTION
 
 
 def _rms(x):
@@ -75,54 +78,74 @@ def test_single_pole_lowpass_attenuation():
         assert np.isclose(ratio, 1.0 / np.sqrt(1.0 + (2 * np.pi * f0 * tau) ** 2), rtol=1e-2)
 
 
-def test_multipole_dc_normalized():
-    """MultiPole normalizes by sum(amps) so H(0)=1 regardless of the raw amplitudes."""
-    tf = MultiPole(amps=[0.39, 0.53, 0.08], taus_sec=[0.0105, 0.050, 0.001])
-    assert np.isclose(tf.response(np.array([0.0]))[0].real, 1.0)
+def test_multipole_is_dc_normalized_by_its_last_weight():
+    """The last pole's weight is 1 - sum(amps), so H(0) = 1 whatever the given amplitudes."""
+    tf = MultiPole(amps=[0.39, 0.53], taus_sec_s=[0.0105, 0.050, 0.001])
+    assert np.isclose(tf.response(np.array([0.0]))[0], 1.0)
     const = np.full(1000, 3.0, dtype=np.float32)       # H(0)=1 -> constant passes through exactly
     np.testing.assert_allclose(tf.apply(const, fsamp=30.0), const, rtol=1e-6, atol=1e-6)
-
-
-def test_multipole_single_entry_equals_single_pole():
+    # It is the weighted sum of single poles, with the weights 0.39, 0.53 and 0.08.
     f = np.array([0.0, 3.0, 17.0])
-    np.testing.assert_allclose(MultiPole([1.0], [0.02]).response(f), SinglePole(0.02).response(f))
-    np.testing.assert_allclose(MultiPole([7.0], [0.02]).response(f), SinglePole(0.02).response(f))
+    expected = sum(weight*SinglePole(tau).response(f)
+                   for weight, tau in zip([0.39, 0.53, 0.08], [0.0105, 0.050, 0.001]))
+    np.testing.assert_allclose(tf.response(f), expected)
+
+
+def test_multipole_with_one_pole_equals_single_pole():
+    f = np.array([0.0, 3.0, 17.0])
+    np.testing.assert_allclose(MultiPole([], [0.02]).response(f), SinglePole(0.02).response(f))
 
 
 def test_multipole_rejects_bad_input():
-    with pytest.raises(ValueError):
-        MultiPole([1.0, 2.0], [0.01])          # mismatched lengths
-    with pytest.raises(ValueError):
-        MultiPole([1.0, -1.0], [0.01, 0.02])   # amplitudes sum to zero -> cannot DC-normalize
+    with pytest.raises(ValueError, match="N time constants and N-1 amplitudes"):
+        MultiPole([0.5, 0.5], [0.01, 0.02])    # two poles take one amplitude
+    with pytest.raises(ValueError, match="N time constants and N-1 amplitudes"):
+        MultiPole([], [])
 
 
-def _det(**kw):
-    return as_bunch_recursive(dict(kw))
+def _transfer(**block):
+    """The transfer function of a `transfer_function` block, checked and completed as a run does."""
+    check_written(block, TRANSFER_FUNCTION, ("transfer_function",))
+    return make_transfer_function(fill_defaults(block, TRANSFER_FUNCTION, ("transfer_function",)))
 
 
-def test_make_detector_transfer_resolution():
-    # Per-detector single-pole shorthand (tau_ms / tau_sec equivalent).
-    tf = make_detector_transfer(_det(tau_ms=10.0), global_default=None)
+def test_make_transfer_function_builds_every_model():
+    assert _transfer() is None and _transfer(model="none") is None
+    tf = _transfer(model="SinglePole", tau_ms=10.0)
     assert isinstance(tf, SinglePole) and np.isclose(tf.tau, 0.010)
-    assert np.isclose(make_detector_transfer(_det(tau_sec=0.01), None).tau, 0.010)
-
-    # Per-detector transfer_function block with a poles list -> MultiPole.
-    node = _det(transfer_function={"poles": [{"amp": 0.6, "tau_ms": 10.0},
-                                             {"amp": 0.4, "tau_ms": 50.0}]})
-    tf = make_detector_transfer(node, None)
+    tf = _transfer(model="MultiPole", tau_ms=[10.0, 50.0], amps=[0.6])
     assert isinstance(tf, MultiPole) and np.allclose(tf.taus, [0.010, 0.050])
+    tf = _transfer(model="Asymmetric", up={"model": "SinglePole", "tau_ms": 200.0},
+                   down={"model": "MultiPole", "tau_ms": [10.0, 50.0], "amps": [0.6]})
+    assert isinstance(tf, AsymmetricTransferFunction)
+    assert isinstance(tf.tf_up, SinglePole) and isinstance(tf.tf_down, MultiPole)
+    assert (tf.mask_method, tf.epsilon) == ("bin", 0.05)  # The registry's defaults.
 
-    # Explicit opt-out and "nothing configured" both give identity (None).
-    assert make_detector_transfer(_det(transfer_function={"enabled": False}), None) is None
-    assert make_detector_transfer(_det(psi_offset_deg=0.0), None) is None
-    assert make_detector_transfer(_det(tau_ms=0.0), None) is None   # zero tau == identity
 
-    # Run-wide default is used only when the detector says nothing; a detector tau overrides it.
-    default = _det(enabled=True, tau_ms=8.0)
-    assert np.isclose(make_detector_transfer(_det(psi_offset_deg=0.0), default).tau, 0.008)
-    assert np.isclose(make_detector_transfer(_det(tau_ms=20.0), default).tau, 0.020)
-    # A detector opt-out beats the enabled global default.
-    assert make_detector_transfer(_det(transfer_function={"enabled": False}), default) is None
+@pytest.mark.parametrize("block, message", [
+    ({"tau_ms": 10.0}, "'transfer_function.model' is required"),     # keys, but no model
+    ({"model": "SinglePole", "tau_sec": 0.01}, "Unknown parameter.*tau_sec"),
+    ({"model": "SinglePole", "tau_ms": 10.0, "epsilon": 0.1}, "Unknown parameter.*epsilon"),
+    ({"model": "Asymmetric", "up": {"model": "SinglePole", "tau_ms": 1.0}},
+     "'transfer_function.down.model' is required"),
+    ({"model": "Asymmetric", "up": {"model": "Asymmetric"}, "down": {}}, "not one of"),
+])
+def test_a_wrong_transfer_function_block_is_refused(block, message):
+    with pytest.raises(ValueError, match=message):
+        _transfer(**block)
+
+
+def test_simgen_detector_block_replaces_the_run_wide_one(tmp_path):
+    """A detector's own block wins; a detector without one gets `simulation.transfer_function`."""
+    from simgen.instrument import build_bands
+    params = as_bunch_recursive({
+        "general": {}, "simulation": {"transfer_function": {"model": "SinglePole", "tau_ms": 8.0}},
+        "experiments": {"E": {"bands": {"B": {
+            "freq": 100.0, "fwhm": 10.0, "fsamp": 10.0, "eval_nside": 4,
+            "detectors": {"plain": {}, "own": {"transfer_function": {"model": "none"}}}}}}}})
+    detectors = build_bands(params)[0].detectors
+    assert np.isclose(detectors[0].transfer.tau, 0.008)
+    assert detectors[1].transfer is None
 
 
 def test_pipeline_applies_transfer_to_clean_signal_before_noise():

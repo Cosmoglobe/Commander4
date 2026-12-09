@@ -76,13 +76,14 @@ def check_written(block: dict, spec: dict | Switch, path: tuple) -> None:
         path: The names leading to the block, for error messages.
     """
     if isinstance(spec, Switch):
-        # The key `spec.on` decides which keys the block may hold, so it is checked first.
+        # The key `spec.on` decides which keys the block may hold, so it is checked first. It may
+        # be left out only in an empty block, and only if it has a default.
         on_path = path + (spec.on,)
-        if spec.on not in block:
+        if spec.on not in block and (spec.entry.default is REQUIRED or block):
             raise ValueError(f"'{dotted(on_path)}' is required, but not set. It is one of "
                              f"{list(spec.cases)}.")
-        check_value(spec.entry, block[spec.on], dotted(on_path))
-        spec = spec.case(block[spec.on])
+        check_value(spec.entry, block.get(spec.on, spec.entry.default), dotted(on_path))
+        spec = spec.case(block.get(spec.on, spec.entry.default))
     known = [key for key in spec if key not in (DOC, ANY_NAME)]
     for key, value in block.items():
         location = dotted(path + (key,))
@@ -182,7 +183,11 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple) -> dict:
         path: The names leading to the block, for error messages.
     """
     if isinstance(spec, Switch):
-        spec = spec.case(block[spec.on])
+        # A required block that is not written, such as `down` of an asymmetric transfer function.
+        if spec.on not in block and spec.entry.default is REQUIRED:
+            raise ValueError(f"'{dotted(path + (spec.on,))}' is required, but not set. It is one "
+                             f"of {list(spec.cases)}.")
+        spec = spec.case(block.get(spec.on, spec.entry.default))
     filled = {}
     for key, entry in spec.items():
         key_path = path + (key,)

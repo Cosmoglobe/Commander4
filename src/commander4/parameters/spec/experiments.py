@@ -13,7 +13,7 @@ Values that differ between instruments (the unit, the flag bits, the noise prior
 have no default. They are facts about the instrument, and belong in the instrument's own file
 (`params/instruments/`), which a run file includes.
 """
-from commander4.parameters.spec_types import P, REQUIRED
+from commander4.parameters.spec_types import P, REQUIRED, Switch
 from commander4.parameters.spec.compsep import MAP_UNITS, POLARIZATIONS
 from commander4.parameters.spec.tod_processing import TOD_PROCESSING
 
@@ -21,6 +21,43 @@ from commander4.parameters.spec.tod_processing import TOD_PROCESSING
 # that checking a parameter file does not load the numerical code. A test keeps the two equal.
 EXPERIMENT_IDS = ("general", "planck_lfi", "planck_hfi", "akari", "SO_LAT", "SO_SAT",
                   "litebird_sim_spawndetectors")
+
+# The bolometer time response T, one form per class of `math_utils/transfer_func.py`. simgen
+# reads the same block. A block that sets any key also sets `model` (see `resolve.check_written`).
+POLES = dict(
+    SinglePole=dict(tau_ms=P(REQUIRED, "The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).",
+                             type=float)),
+    MultiPole=dict(
+        tau_ms=P(REQUIRED, "The time constants of the N poles [ms].", type=list),
+        amps=P(REQUIRED, "The weights of the first N-1 poles, in the order of tau_ms. The last "
+               "weight is 1 minus their sum, so that H(0) = 1.", type=list),
+    ),
+)
+ONE_DIRECTION = Switch(
+    on="model", entry=P(REQUIRED, "The form of T in this direction.", choices=tuple(POLES)),
+    cases=POLES)
+TRANSFER_FUNCTION = Switch(
+    on="model",
+    entry=P("none", "The bolometer time response T, deconvolved by the CG mapmaker only. none: "
+            "no T. SinglePole, MultiPole: the same T whichever way the signal moves. "
+            "Asymmetric: one T while the signal rises (`up`) and one while it falls (`down`).",
+            choices=("none", *POLES, "Asymmetric")),
+    cases=dict(
+        none=dict(),
+        **POLES,
+        Asymmetric=dict(
+            up=ONE_DIRECTION,
+            down=ONE_DIRECTION,
+            mask_method=P("bin", "How rising and falling are told apart, from the time "
+                          "derivative of the sky model. bin: rising or falling, with a "
+                          "threshold. sigmoid: a smooth blend of the two.",
+                          choices=("bin", "sigmoid")),
+            epsilon=P(0.05, "bin: the threshold, relative to the largest derivative; a smaller "
+                      "change keeps the state, so it does not flip near a peak. sigmoid: the "
+                      "steepness, as mask = sigmoid(epsilon * derivative)."),
+        ),
+    ),
+)
 
 BAND = dict(
     _doc="One band of TOD. Any of these keys may be written on the experiment instead.",
@@ -93,12 +130,7 @@ BAND = dict(
                      type=float),
     initial_noise_params=P(None, "[sigma0, fknee, alpha] to start from, in detector units. Not "
                            "set: from the data files, else from the prior means.", type=list),
-    transfer_function=P(None, "The bolometer time response T, deconvolved by the CG mapmaker "
-                        "only. `{tau_ms: 10.0}` (or `tau_sec`) gives a single pole; "
-                        "`{poles: [{amp, tau_ms}, ...]}` several; `{up: {...}, down: {...}}` an "
-                        "asymmetric T, with optional `epsilon` and `mask_method`; "
-                        "`enabled: false` switches it off. Its keys are not checked: a "
-                        "misspelled key is ignored. Not set: no T.", type=dict),
+    transfer_function=TRANSFER_FUNCTION,
 
     # --- Detectors ---
     detectors=dict(

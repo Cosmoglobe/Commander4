@@ -200,7 +200,9 @@ def test_a_command_line_value_wins_over_the_file(tmp_path) -> None:
 
 
 def test_the_resolved_file_reads_back_to_the_same_tree_and_marks_defaults(tmp_path) -> None:
-    tree = _resolve(tmp_path, overrides=("experiments.EXP.bands.B.transfer_function={tau_ms: 1}",))
+    tree = _resolve(tmp_path, overrides=(
+        "experiments.EXP.bands.B.transfer_function={model: Asymmetric, "
+        "up: {model: SinglePole, tau_ms: 1}, down: {model: SinglePole, tau_ms: 2}}",))
     text = dump_resolved(tree)
     (tmp_path / "resolved.yml").write_text(text)
 
@@ -209,26 +211,39 @@ def test_the_resolved_file_reads_back_to_the_same_tree_and_marks_defaults(tmp_pa
     assert any(line.startswith("mask_threshold: 0.5") and line.endswith("# default")
                for line in lines)
     assert "freq: 30.0" in lines  # Written in the file, and not a default.
-    # A parameter whose value is a mapping stays on one line.
-    assert "transfer_function: {tau_ms: 1}" in lines
+    assert "model: Asymmetric" in lines and "tau_ms: 2" in lines
 
 
 def test_the_resolved_file_keeps_names_and_order(tmp_path) -> None:
     """Every name reads back as the text it is, with plain `yaml.safe_load` (which reads `off` as
-    false) and with C4's reader (which reads `1e6` as a number), and a block value keeps its
+    false) and with C4's reader (which reads `1e6` as a number), and the detectors keep their
     order."""
     tree = _resolve(tmp_path, overrides=(
-        "experiments.EXP.bands.A.detectors={d1: {}, 'off': {}, '1e6': {}, d3: {gain: 2.0}}",
-        "experiments.EXP.bands.A.transfer_function={tau_ms: 1, amp: 2}"))
+        "experiments.EXP.bands.A.detectors={d1: {}, 'off': {}, '1e6': {}, d3: {gain: 2.0}}",))
     text = dump_resolved(tree)
 
     lines = [line.strip() for line in text.splitlines()]
     assert "'off':" in lines and "'1e6':" in lines
-    assert "transfer_function: {tau_ms: 1, amp: 2}" in lines
     band = yaml.safe_load(text)["experiments"]["EXP"]["bands"]["A"]
     assert list(band["detectors"]) == ["d1", "off", "1e6", "d3"]
     (tmp_path / "resolved.yml").write_text(text)
     assert resolve_params(load_params(str(tmp_path / "resolved.yml"))) == tree
+
+
+def test_a_band_takes_or_replaces_its_experiments_transfer_function(tmp_path) -> None:
+    """The block is a band key like any other. A band that names its own `model` replaces the
+    experiment's T; keys of the experiment's model that its own model lacks are left out."""
+    text = COMPLETE.replace(
+        "    psd_fit_nu_max: 10.0\n",
+        "    psd_fit_nu_max: 10.0\n    transfer_function: {model: SinglePole, tau_ms: 10.0}\n")
+    bands = _resolve(tmp_path, text, overrides=(
+        "experiments.EXP.bands.B.transfer_function={model: none}",))["experiments"]["EXP"]["bands"]
+
+    assert bands["A"]["transfer_function"] == {"model": "SinglePole", "tau_ms": 10.0}
+    assert bands["B"]["transfer_function"] == {"model": "none"}
+    # Not written anywhere: none.
+    assert _resolve(tmp_path)["experiments"]["EXP"]["bands"]["A"]["transfer_function"] == {
+        "model": "none"}
 
 
 def test_band_level_disable_clears_experiment_settings_and_rejects_typos(tmp_path) -> None:

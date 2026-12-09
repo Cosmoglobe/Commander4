@@ -95,7 +95,7 @@ simulation:
     crosstalk: {enabled: false}
 
   transfer_function:
-    enabled: false
+    model: none
 
 experiments:
   SimSat:
