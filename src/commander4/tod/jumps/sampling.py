@@ -48,8 +48,10 @@ class Jumps(TODStep):
             from (`window`), and how the jumps are found (`method` and the `search_*` settings);
             plus, for ``method: flags``, the experiment's `jump_bitmask`, the flag bits that mark
             a jump.
-        positions: (nscans, ndet) object array, for ``method: search`` only: the first sample after
-            each step found so far in each detector-scan, as an int64 array.
+        positions: (nscans, ndet) object array, for ``method: search`` only. Each element holds an
+            int64 array with the jump positions of one detector-scan: the first sample after each
+            step found so far. Every element starts as an empty array (no jumps), and is replaced by
+            a longer array when the search finds jumps there.
         searched: Whether this run has searched for jumps yet (``method: search`` only).
         write_events: Whether the chain file gets the jumps themselves, as optional debug output
             (`output.chains.include.jump_events`). The number of jumps per detector-scan is always
@@ -65,6 +67,8 @@ class Jumps(TODStep):
         if not self.cfg.enabled:
             return
         if self.cfg.method == "flags":
+            # The jumps are where the flags in the TOD files have a bit of `jump_bitmask` set.
+            # Here we read that bitmask from the parameter file, `experiments.<experiment_name>`.
             self.cfg.jump_bitmask = resolve_param(
                 params, "jump_bitmask", (f"experiments.{experiment_data.experiment_name}",),
                 default=None)
@@ -72,10 +76,13 @@ class Jumps(TODStep):
                 raise ValueError("Jump detection from flags is enabled, but the experiment has no "
                                  "jump_bitmask.")
         elif self.cfg.method == "search":
-            # Filled cell by cell, like `empty_jump_grid`, so that no two cells share one array.
+            # Otherwise, prepare the positions array
+            # Filled element by element, because NumPy cannot put an array into every element of
+            # an object array in one call: it tries to spread the array's values over the
+            # elements instead.
             self.positions = np.empty((experiment_data.nscans, experiment_data.ndet), dtype=object)
-            for cell in np.ndindex(self.positions.shape):
-                self.positions[cell] = np.empty(0, dtype=np.int64)
+            for index in np.ndindex(self.positions.shape):
+                self.positions[index] = np.empty(0, dtype=np.int64)
             self.searched = False
         else:
             raise ValueError("jump_detection.method must be 'flags' or 'search', not "
@@ -86,89 +93,107 @@ class Jumps(TODStep):
 
 
     def chain_arrays(self) -> ChainArrays:
-        """The number of jumps per detector-scan and, when asked for, the jumps themselves.
-        Neither is read back."""
+        """This rank's jump output for the band's chain file.
+
+        Always gives `jump_counts`, the number of jumps per detector-scan. With
+        `output.chains.include.jump_events` it also gives the locations, offsets and cut starts of
+        every jump, written as ``jumps/<scan ID>/<detector name>/<field>``. This is output only:
+        neither is read back on a restart, so a restarted run finds and measures the jumps again.
+        """
         if not self.cfg.enabled:
             return ChainArrays()
         nscans, ndet = self.events.shape
+        # The number of jumps per detector-scan.
         jump_counts = np.zeros((nscans, ndet), dtype=np.int64)
-        jumps_by_detector_scan = {}
+        # The locations, offsets and cut_starts of the jumps, per detector-scan that has any.
+        jumps_per_detector_scan = {}
         for iscan in range(nscans):
             for idet in range(ndet):
                 events = self.events[iscan, idet]
                 jump_counts[iscan, idet] = events.num_events
-                if events.num_events > 0:
-                    jumps_by_detector_scan[(iscan, idet)] = {
+                if self.write_events and events.num_events > 0:
+                    jumps_per_detector_scan[(iscan, idet)] = {
                         field: getattr(events, field) for field in JUMP_EVENT_FIELDS}
         arrays = ChainArrays(per_scan={"jump_counts": jump_counts})
         if self.write_events:
-            arrays.per_detector_scan["jumps"] = jumps_by_detector_scan
+            arrays.per_detector_scan["jumps"] = jumps_per_detector_scan
         return arrays
 
 
     @benchmark("jump-detect")
     def sample(self, tod_samples: TODSamples, compsep_output: NDArray, iteration: int) -> None:
-        """Find the jumps of every detector-scan and store the offsets that undo them.
+        """Find the jumps of every detector-scan and store the offsets that remove them.
 
         Where the jumps are depends on `method`:
             flags: the contiguous regions with a non-zero
                 ``flag & experiments.[experiment_name].jump_bitmask``.
-            search: the steps `_find_steps` finds in the residual with the jumps found so far
-                removed, so that only new ones show. It searches while the iteration
-                is at most ``search_until_iter``, and in the first pass of a run. A jump found is
-                kept, with ``search_cut`` samples on each side of it cut as bad data.
+            search: the steps that `_find_steps` finds in the residual. The jumps found
+                earlier are removed first, so only new ones show. The search runs in every
+                iteration up to ``search_until_iter`` (in all iterations if it is null), and
+                always in the first pass of a run, also after a restart. A jump found keeps its
+                position for the rest of the run, and ``search_cut`` samples on each side of it
+                are masked.
         For each jump, the offset is estimated from the last ``window`` valid samples before it
-        and the first ``window`` valid samples after it (see `_measure_offsets`), where validity is
-        defined by the "jump" processing mask. The means are taken of the residual
-        ``get_tod(keep=("jumps",))``, which has every model but the jumps removed, including the
-        gain-scaled sky and orbital dipole, so a change of the sky across the jump is not taken as
-        part of it. The offset is then added to all later samples whenever a TOD is requested
-        through ``TODView``.
+        and the first ``window`` valid samples after it (see `_measure_offsets`). Validity is
+        defined by the "jump" processing mask (made in `TODView._fullres_mask`). The means are
+        taken of the residual in both windows. The residual is obtained with
+        ``get_tod(keep=("jumps",))``, which has every model subtracted off except the jumps.
+        This means that a change of the sky across the jump does not bias the offset. The offset
+        is the mean before the jump minus the mean after it, and is added to all later samples
+        whenever a TOD is requested through ``TODView``.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
         search = self.cfg.method == "search" and (
             self.cfg.search_until_iter is None or iteration <= self.cfg.search_until_iter
             or not self.searched)
         scan_view = TODView(experiment_data, tod_samples, compsep_output=compsep_output)
-        num_applied_local = 0
-        num_skipped_local = 0
-        num_found_local = 0
+        num_applied_local = 0  # Jumps on this rank with a measured offset that is applied.
+        num_skipped_local = 0  # Jumps on this rank with too few valid samples to measure.
+        num_found_local = 0    # New jumps the search found on this rank in this iteration.
         offsets_local = []
         jump_counts_local = []
 
         for view in scan_view.iter_focused():
             jumps, num_skipped = JumpEvents.empty(), 0
             if self.cfg.method == "flags":
-                # The sky model is only built where jumps are flagged, which is a small part of
-                # the data.
+                # The sky model is only built on detector-scans where flagged jumps are provided.
+                # This saves time if most detector-scans are not flagged as jumps
                 if np.any(view.flag & self.cfg.jump_bitmask):
-                    # The sky model may hold a little of the jump itself, but that error is smaller
-                    # than taking the sky change across the jump into the offset.
+                    # The offset is measured with the sky removed, so a change of the sky across
+                    # the jump is not counted as part of it. The sky map may hold a little of the
+                    # jump itself (because the sky is made from the data too), but that error is
+                    # much smaller.
                     jumps, num_skipped = _detect_jumps(view.get_tod(keep=("jumps",)), view.flag,
                                                        view.get_mask(proc_mask_type="jump"),
                                                        self.cfg.window, self.cfg.jump_bitmask)
             else:
-                positions = self.positions[view.iscan, view.idet]
-                if search or positions.size > 0:
+                temp_positions = self.positions[view.iscan, view.idet]
+                if search or temp_positions.size > 0:
+                    # Load the data minus every model (glitches, sky, dipole, far sidelobes),
+                    # preserving any jumps that exist too. The correlated noise is not a model
+                    # here, so it stays in.
                     residual = view.get_tod(keep=("jumps",))
+                    # Get the keep region that we are allowed to fit for jumps, as a bool tod
                     valid = view.get_mask(proc_mask_type="jump")
                 if search:
-                    # The residual with the jumps found so far undone, so that only new ones show.
-                    known = self.events[view.iscan, view.idet].offset_tod(residual.size)
-                    found = _find_steps(residual + known, valid, self.cfg.search_window,
+                    # Load the jumps found so far to use as a tod correction
+                    known_offsets_tod = self.events[view.iscan, view.idet].offset_tod(residual.size)
+                    # Add it to the data minus sky model, search for steps in what's left
+                    found = _find_steps(residual + known_offsets_tod, valid, self.cfg.search_window,
                                         self.cfg.search_threshold)
                     # A step next to a known jump is what is left of that jump, not a new one.
-                    if positions.size > 0 and found.size > 0:
-                        distance = np.abs(found[:, None] - positions[None, :]).min(axis=1)
+                    if temp_positions.size > 0 and found.size > 0:
+                        distance = np.abs(found[:, None] - temp_positions[None, :]).min(axis=1)
                         found = found[distance > self.cfg.search_window]
-                    positions = np.sort(np.concatenate((positions, found)))
-                    self.positions[view.iscan, view.idet] = positions
+                    temp_positions = np.sort(np.concatenate((temp_positions, found)))
+                    self.positions[view.iscan, view.idet] = temp_positions
                     num_found_local += found.size
-                if positions.size > 0:
+                if temp_positions.size > 0:
                     # Samples [cut_starts, locations) are cut, and the offset applies from
                     # `locations` on.
-                    cut_starts = np.maximum(positions - self.cfg.search_cut, 0)
-                    locations = np.minimum(positions + self.cfg.search_cut, view.detector.ntod)
+                    cut_starts = np.maximum(temp_positions - self.cfg.search_cut, 0)
+                    locations = np.minimum(temp_positions + self.cfg.search_cut,
+                                           view.detector.ntod)
                     measured, offsets = _measure_offsets(residual, cut_starts, locations, valid,
                                                          self.cfg.window)
                     # A jump without enough valid samples on a side keeps its cut, but no offset.
@@ -228,8 +253,9 @@ def _detect_jumps(tod: NDArray[np.floating], flag: NDArray[np.integer],
 
     Args:
         tod: TOD in detector units to measure the offsets on, normally the residual.
-        flag: Per-sample flag stream. Contiguous regions with a non-zero
-            ``flag & jump_bitmask`` mark jumps.
+        flag: Per-sample flag stream. Each run of consecutive samples with a non-zero
+            ``flag & jump_bitmask`` is one region, which marks where one jump happened. A region
+            can be longer than one sample.
         valid_mask: Boolean mask defining which samples are allowed in the pre/post windows.
         n_window: Number of valid samples to average on each side of a jump.
         jump_bitmask: Integer bitmask used to tag jumps in the flag stream.
@@ -240,11 +266,21 @@ def _detect_jumps(tod: NDArray[np.floating], flag: NDArray[np.integer],
     """
     jump_indices = np.flatnonzero((flag & jump_bitmask) != 0)
     if jump_indices.size == 0:
+        # No jump events, zero jumps found
         return JumpEvents.empty(), 0
 
+    # A break is the position in jump_indices of the last flagged sample of a jump region.
+    # The last jump region has none, since no gap follows it.
     breaks = np.flatnonzero(np.diff(jump_indices) > 1)
+    # Each region is [start, stop): its first flagged sample, and the first sample after it.
+    # For example, flagged samples 1000-1019 and 1500-1504 give starts [1000, 1500] and
+    # stops [1020, 1505].
+    # The starts are the first flagged sample, and the first flagged sample after each break.
     jump_starts = np.concatenate(([jump_indices[0]], jump_indices[breaks + 1]))
+    # The stops are the sample after each break, and the sample after the last flagged sample.
     jump_stops = np.concatenate((jump_indices[breaks] + 1, [jump_indices[-1] + 1]))
+    # This is hard to follow but works if you do an example on pen and paper
+
     measured, offsets = _measure_offsets(tod, jump_starts, jump_stops, valid_mask, n_window)
     return JumpEvents(jump_stops[measured], offsets[measured]), int(np.sum(~measured))
 
@@ -292,16 +328,14 @@ def _find_steps(tod: NDArray[np.floating], valid_mask: NDArray[np.bool_], n_wind
     """Find the steps in a TOD: places where its level changes suddenly.
 
     A step filter gives, between every two neighbouring valid samples, the mean of the `n_window`
-    valid samples after minus the mean of the `n_window` valid samples before. Its output is about
-    zero where the level does not change, and rises to the size of a step at the step. A step is
+    valid samples after minus the mean of the `n_window` valid samples before. A step is
     reported where the output's absolute value is above `threshold` times its robust spread, the
     standard deviation that its median absolute deviation implies. The spread is set by the noise,
     slow 1/f drift included, not by the few steps. Only valid samples are used, so a step inside a
     flagged stretch is found at the first valid sample after it.
 
     With 1/f noise, a short window leaves much white noise and a long one takes in drift. For
-    SPIDER-like noise (fknee 0.3 Hz, alpha -2.2, 24 Hz sampling), 20 samples measure a step within
-    about 5% of the best possible, a step fit weighted by the full noise model.
+    SPIDER-like noise (fknee 0.3 Hz, alpha -2.2, 24 Hz sampling), 20 samples is about right.
 
     Args:
         tod: TOD in detector units to search, normally the residual.
@@ -315,21 +349,38 @@ def _find_steps(tod: NDArray[np.floating], valid_mask: NDArray[np.bool_], n_wind
     """
     valid_indices = np.flatnonzero(valid_mask)
     nvalid = valid_indices.size
+
+    # If the window is too large/valid indices too small, don't report any steps
     if nvalid < 2*n_window + 1:
         return np.empty(0, dtype=np.int64)
-    # With cumulative sums, the sum of valid samples [a, b) is csum[b] - csum[a].
+
+    # We are going to step filter every sample at once using a cumsum instead of a loop
+    # We are going to use the fact that the sum of valid samples [a, b) is csum[b] - csum[a].
     csum = np.concatenate(([0.0], np.cumsum(tod[valid_indices], dtype=np.float64)))
+
     # A step between valid samples k-1 and k: mean of [k, k+n) minus mean of [k-n, k).
+    # Cannot start with k less than n_window. The last search is when k + n_window = nvalid
     k = np.arange(n_window, nvalid - n_window + 1)
-    step = (csum[k + n_window] - 2*csum[k] + csum[k - n_window])/n_window
+
+    # Sum up the window after k and subtract the window before k, and divide by n_window
+    step = ((csum[k + n_window] - csum[k]) - (csum[k] - csum[k - n_window]))/n_window
+    # Now step contains the value of the step filter at each location k
+    # We want to convert the step value into significance of deviation, and threshold on
+    # that. First, we want an idea of what that baseline spread in the step filter output
+    # is. We assume Gaussian noise and use median absolute deviation (MAD) instead of std
+    # to be more robust to outliers. 1.4826 converts MAD to Gaussian STD
     spread = 1.4826*np.median(np.abs(step - np.median(step)))
     if spread == 0:
         return np.empty(0, dtype=np.int64)
+    # Identify the values outside the sigma threshold
     above = np.flatnonzero(np.abs(step) > threshold*spread)
     if above.size == 0:
         return np.empty(0, dtype=np.int64)
-    # A step lifts the output over 2*n_window samples around it. Each run of outputs above the
-    # threshold, with gaps of at most n_window, is one step, at the run's largest output.
+    # A step in the data lifts the output over 2*n_window samples around it.
+    # The convolution of a step with a step filter is a triangle. So we need to identify
+    # each run of outputs above the threshold, with gaps of at most n_window, as one step.
+    # Then, the peak of each run is the location of the step
     runs = np.split(above, np.flatnonzero(np.diff(above) > n_window) + 1)
     peaks = np.array([run[np.argmax(np.abs(step[run]))] for run in runs])
+
     return valid_indices[k[peaks]]
