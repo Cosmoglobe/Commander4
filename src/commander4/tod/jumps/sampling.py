@@ -83,8 +83,8 @@ class Jumps(TODStep):
     def sample(self, tod_samples: TODSamples, compsep_output: NDArray, iteration: int) -> None:
         """Detect jump discontinuities from the flag stream and store additive post-jump offsets.
 
-        A jump is identified by a contiguous region with a non-zero
-        `flag & experiments.[experiment_name].jump_bitmask`. For each region, the offset is
+        A jump is identified by a contiguous region with a non-zero `flag & jump_bitmask` (the
+        band's flag bits that mark a jump). For each region, the offset is
         estimated from the last `window` valid samples before the jump and the first `window`
         valid samples after it, where validity is defined by the "jump" processing mask. The means
         are taken of the residual `get_tod(keep=("jumps",))`, which has every model but the

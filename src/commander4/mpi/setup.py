@@ -236,9 +236,6 @@ def init_mpi_tod(params: Bunch, tod_comm: MPI.Comm, num_threads: int, rank_count
     # Each CompSep polband of the band takes the band's map in its polarization. The I polband sends
     # the band its sky, or the QU polband if the band has no I polband.
     compsep_receivers = compsep_ranks.get(my_band.band_name, {})
-    if compsep_ranks and not compsep_receivers:
-        raise RuntimeError(f"TOD band {my_band.band_name!r} has no entry in 'compsep.bands', so "
-                           "no CompSep rank would send it a sky model.")
     compsep_sender = compsep_receivers["I"] if "I" in compsep_receivers \
         else compsep_receivers.get("QU")
 

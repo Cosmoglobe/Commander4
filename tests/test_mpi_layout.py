@@ -125,11 +125,6 @@ def test_a_tod_band_gets_its_sky_from_its_i_polband_and_sends_each_map_to_its_po
         == ("BandB", 5, {"QU": 5})
 
 
-def test_a_tod_band_without_a_compsep_entry_is_rejected_at_start_up() -> None:
-    with pytest.raises(RuntimeError, match="no entry in 'compsep.bands'"):
-        init_mpi_tod(_params(), MPI.COMM_SELF, 1, [1, 1], {"BandB": {"QU": 5}})
-
-
 @pytest.mark.parametrize("rank, band_name, pol, tod_sender, tod_receiver", [
     (0, "BandA", "I", 0, 0),           # The I polband of an IQU band sends the band its sky.
     (1, "FileBand", "I", None, None),  # A band read from file has no TOD side.

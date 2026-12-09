@@ -1,7 +1,7 @@
 """`TODReader`: reads one band's scans from Commander-format HDF5 scan files.
 
 Every experiment reader is this class or a subclass of it. A subclass passes the properties of its
-experiment's file format (pointing layout, noise priors, ...) to `TODReader.__init__`.
+experiment's file format (pointing layout, polarization response, ...) to `TODReader.__init__`.
 It overrides one of the steps below only if its files need logic that the base class does not have:
 
     read()                    the scan loop; calls the steps below for every scan and detector
