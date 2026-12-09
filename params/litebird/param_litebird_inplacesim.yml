@@ -52,7 +52,8 @@ compsep:
 
   # Amplitude sampling group: the constrained realization of every component's amplitudes, solved
   # jointly over every band. `all` is also the default for both keys; stated so the file says what
-  # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
+  # it solves for. err_tol 0 means no stopping criterion: the CG always runs max_iter iterations
+  # (its default). The other solver controls keep their defaults.
   cg_sampling_groups:
     sample_amps_CG:
       comps: all

@@ -154,7 +154,8 @@ class NoisePSD:
         self.nu_fit[1:] = (band.psd_fit_nu_min, band.psd_fit_nu_max)
         # Spelled out because an rms <= 0 is easy to miss in the [mean, rms] pairs, and a parameter
         # held fixed looks like a converged one in the chain.
-        fixed = [name for i, name in enumerate(self.param_names) if i > 0 and not self.is_sampled(i)]
+        fixed = [name for i, name in enumerate(self.param_names)
+                 if i > 0 and not self.is_sampled(i)]
         if len(fixed) > 0:
             logger.info(f"Band {band._name}: the noise parameters {fixed} are held fixed.")
 
@@ -249,8 +250,8 @@ class NoisePSD:
 
         Ports C3's `lnL_xi_n` prior term (comm_tod_noise_mod.f90; active on `master`, commented
         out on `hfi`): a Gaussian in the parameter, or a log-normal when `P_lognorm` is set,
-        whose rms is quoted in *decades* (hence the `log(10)`), with the `-log(x)` Jacobian that makes it a
-        density in x rather than in log(x). Values outside the hard bounds `P_uni` get `-1e30`,
+        whose rms is quoted in *decades* (hence the `log(10)`), with the `-log(x)` Jacobian that
+        makes it a density in x rather than in log(x). Values outside the hard bounds `P_uni` get `-1e30`,
         so an inversion sampler drawing on a grid never lands there.
 
         An rms of `inf` leaves the Gaussian flat, but leaves the log-normal at `-log(x)`: the

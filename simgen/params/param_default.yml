@@ -17,7 +17,8 @@ general:
   seed: 1234                # CMB seed and root of per-(band, scan, detector) noise seeds.
   output_dir: "cmdr4_sims/simgen_default/"
 
-# Every component has `enabled`, `component_class`, and `params`. The diffuse components use a
+# Every component has `enabled` and `component_class`; its other keys are those of its C4 class,
+# plus simgen's own (`template`, `cosmology`, `solar_dipole`). The diffuse components use a
 # Commander4 SED and a spatial template. A PySM3 template uses `source: pysm3` and `preset`; a FITS
 # template instead uses `{source: fits, path: /path/to/template.fits}`. FITS input may contain I,
 # QU, or IQU rows; missing rows are padded with zeros. `nu_ref` may be scalar or [I, QU], although

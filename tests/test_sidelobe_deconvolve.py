@@ -73,9 +73,11 @@ def _fake_instrument_file(components: tuple[str, ...]) -> FakeHDF:
 
 
 def _far_sidelobes(pols: str = "IQU") -> sidelobe.FarSidelobes:
-    """An enabled `FarSidelobes` with the default (Commander3) limits, for a band of `pols`."""
+    """An enabled `FarSidelobes` with the default (Commander3) limits and Planck's beam factor 2,
+    for a band of `pols`."""
     far_sidelobes = make_step(sidelobe.FarSidelobes,
-                              settings={"far_beam_deconvolution": {"enabled": True}})
+                              settings={"far_beam_deconvolution": {"enabled": True}},
+                              experiment={"sidelobe_beam_norm": 2.0})
     far_sidelobes.pols = pols
     far_sidelobes.instrument_file = "instrument.h5"
     far_sidelobes.nthreads = 2
@@ -133,7 +135,8 @@ def test_build_matches_commander3_limits(monkeypatch, pols, stored, used) -> Non
         assert mbeam == 0
     assert map2alm_calls[0][0] is sky
     assert map2alm_calls[0][1] == {"lmax": 100, "iter": 0, "pol": pols == "IQU"}
-    # The fake getPlane writes the beam monopole (times beam_norm = 2), summed over components.
+    # The fake getPlane writes the beam monopole (times sidelobe_beam_norm = 2), summed over
+    # components.
     expected_cube = 2.0*sum(("T", "E", "B").index(c) + 1 for c in used)
     assert np.all(projector.cubes[0][:201] == expected_cube)
 

@@ -121,8 +121,9 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                     if "metadata/parameter_file_as_string" not in handle:
                         continue
                     raw_yaml = _decode_h5_value(handle["metadata/parameter_file_as_string"][()])
-                    version = handle.get("metadata/code_version")  # Not in chains before 2026-12.
-                    version = "an unknown version" if version is None else _decode_h5_value(version[()])
+                    version = "an unknown version"  # No code version in chains before 2026-12.
+                    if "metadata/code_version" in handle:
+                        version = _decode_h5_value(handle["metadata/code_version"][()])
                 if not raw_yaml:
                     continue
                 params = as_bunch_recursive(yaml.safe_load(raw_yaml))

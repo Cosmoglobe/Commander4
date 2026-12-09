@@ -116,13 +116,12 @@ TOD_PROCESSING = dict(
     far_beam_deconvolution=dict(
         _doc="Convolve the sky model with each detector's far-sidelobe beam and subtract the "
              "result from the TOD. Needs sl/T, sl/E, sl/B in the band's instrument_file, and the "
-             "binned mapmaker.",
+             "binned mapmaker. The beams are scaled by the band's sidelobe_beam_norm.",
         enabled=P(False, "Subtract the far-sidelobe pickup."),
         from_iter=P(1, "First Gibbs iteration it runs in."),
         lmax=P(100, "Sky and beam are cut at this multipole before the convolution."),
         mmax=P(100, "Azimuthal limit of the beam. Drives the memory use hardest."),
         epsilon=P(1.0e-4, "Accuracy of the ducc0 interpolation."),
-        beam_norm=P(2.0, "Scale factor on the sidelobe beams. C3 uses 2."),
     ),
 
     data_selection=dict(

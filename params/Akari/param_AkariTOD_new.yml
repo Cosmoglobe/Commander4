@@ -1,6 +1,6 @@
-# Parameter file for performing a full TOD processing + CG compsep on the Akari TOD data with
-# auxiliary maps (Haslam + WMAP + HFI). Analysis performed at native resolutions.
-# By default not all detectors are included, but they are just commented out.
+# Parameter file for TOD processing alone (no component separation: there is no sampling group)
+# of the AKARI 90 um band. The WMAP and Planck HFI maps under `compsep.bands` are only read when
+# a sampling group is added.
 
 # ----------------------------------------
 # GIBBS

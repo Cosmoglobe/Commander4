@@ -83,6 +83,9 @@ BAND = dict(
     instrument_file=P(None, "HDF5 file with per-detector instrument data (polarization "
                       "efficiency, sidelobe beams). Required for planck_hfi.", type=str,
                       path=True),
+    sidelobe_beam_norm=P(1.0, "Scale factor on the far-sidelobe beams of instrument_file. 1: the "
+                         "beams as they are in the file. C3 uses 2 for Planck, found by comparison "
+                         "with LevelS and not understood."),
 
     # --- The data ---
     filelist=P(REQUIRED, "Text file listing the band's scan files, as C3 writes it: scan_id "

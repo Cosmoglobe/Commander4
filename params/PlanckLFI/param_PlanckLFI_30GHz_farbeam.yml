@@ -1,6 +1,6 @@
-# Parameter file for performing a full TOD processing + CG compsep on the Planck LFI TOD data with
-# auxiliary maps (Haslam + WMAP + HFI). Analysis performed at native resolutions.
-# By default not all detectors are included, but they are just commented out.
+# Parameter file for TOD processing alone (no component separation) of the Planck LFI 30 GHz band
+# at native resolution, with every detector of the instrument file, and with the far-sidelobe
+# pickup subtracted. The 44 and 70 GHz bands are switched off.
 
 # ----------------------------------------
 # GIBBS
@@ -169,7 +169,6 @@ experiments:
         lmax: 512  # C3 uses 100.
         mmax: 100
         epsilon: 1.0e-4
-        beam_norm: 2.0
 
     bands:
       # Only 30 GHz.

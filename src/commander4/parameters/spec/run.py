@@ -42,7 +42,9 @@ OUTPUT = dict(
         file=dict(level=P("debug", "Level of the log file; off writes none.", choices=LOG_LEVELS)),
     ),
     profiling=P(False, "Run cProfile on every rank and write the results to logs/."),
-    plots=dict(enabled=P(False, "Write diagnostic figures to plots/ during the run.")),
+    plots=dict(enabled=P(False, "Write diagnostic figures to plots/ during the run. Read only by "
+                         "the constrained-CMB loop scripts in compsep/; a normal run writes no "
+                         "figures, and c4-plot-chain plots its chains.")),
     chains=dict(
         write=P([1], "Which of the two chains are written: [1], [2] or [1, 2]."),
         interval=dict(

@@ -13,11 +13,13 @@
 # with `<key>: !disable`. An included file may not hold `tod_processing`: what the TOD side does
 # is a choice of the run.
 # Keys written at this level, outside `bands`, hold for every band; a band's own value wins. So a
-# key is set either here or on every band, never both: a band value would hide the value a run
-# writes on the experiment.
+# key is set either here or on every band, never both, and never on only some bands: a band value
+# would hide the value a run writes on the experiment.
 
 experiment_id: "planck_hfi"   # Selects the TOD reader (file_io/experiments/planck_hfi.py).
 instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v8.h5"
+sidelobe_beam_norm: 2.0   # As C3: "Scaling by a factor of 2, by comparison with LevelS. Should be
+                          # understood" (comm_tod_driver_mod.f90).
 
 bad_data_bitmask: 767   # As C3. Bit 0: chunk-boundary filler. Bit 1: DPC glitches (100 and
                         # 143 GHz). Bit 9: NPIPE glitches (all bands). Masks 10-20% of the
@@ -32,6 +34,11 @@ noise_prior:
   alpha: [-1.0, .inf]
 psd_fit_nu_min: 0.0  # [Hz]
 psd_fit_nu_max: 2.0
+
+# The mask of correlated noise, sigma0 and the HFI baselines, the same for all bands. The other
+# steps use each band's `processing_mask`.
+processing_masks:
+  ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
 
 bands:
   Planck100GHz:
@@ -126,9 +133,7 @@ bands:
     band_unit: "MJy/sr"   # Planck calibrates 545 and 857 GHz in MJy/sr rather than K_CMB, and the
                           # `scalars` in the TOD files follow that. The gains below, and the maps
                           # in the band chain, are in MJy/sr too.
-    # A mask for correlated noise only: the gain of this band is fitted to the full sky.
-    processing_masks:
-      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+    processing_mask: null   # The gain of this band is fitted to the full sky.
     filelist: "/mn/stornext/u3/hke/data_hfi/filelist_545.txt"
     detectors:
       545-1: {gain: 4.6e+01}   # All three are unpolarized SWBs (RIMO polEff 4.7-5.9%).
@@ -141,8 +146,7 @@ bands:
     eval_nside: 2048
     polarization: "I"
     band_unit: "MJy/sr"   # As for 545 GHz.
-    processing_masks:
-      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+    processing_mask: null   # As for 545 GHz.
     filelist: "/mn/stornext/d23/cmbco/globe/planck/tod/filelist_857_v2.txt"
     detectors:
       857-1: {gain: 5.7e+01}   # All four are unpolarized SWBs (RIMO polEff 6.3-8.6%).

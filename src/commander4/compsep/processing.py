@@ -125,8 +125,8 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
     # Read the Gaussian amplitude prior's mean mu (each component's amp_prior_mean_map, else a
     # zero-mean prior) once here; the CG applies S^{-1/2} on every solve. Then give each chain
     # its own copy of the list and its starting state: the saved sample the run starts from, if
-    # it holds the component, else the component's init_from (else zeros). Done identically on every CompSep rank so the
-    # lists start globally consistent.
+    # it holds the component, else the component's init_from (else zeros). Done identically on
+    # every CompSep rank so the lists start globally consistent.
     with benchmark("fileread-compsep"):
         for comp in comp_list:
             comp.load_amp_prior_mean()

@@ -67,9 +67,9 @@ class TransferFunction(ABC):
         length `2N` (`x -> [x, x[::-1]]`), `H = T_omega` is the filter evaluated on the `2N`
         frequency grid, and `R` restricts back to the first `N` samples. The grid is in physical
         Hz (`rfftfreq(2N, d=1/fsamp)`), so `T_omega` sees true frequencies and a time constant
-        is in seconds, not samples. Mirroring makes the scan boundary continuous so a causal `H` does
-        not wrap the scan's end onto its start (matching `apply_N_inv` and the simulator that bakes
-        `H` in).
+        is in seconds, not samples. Mirroring makes the scan boundary continuous so a causal `H`
+        does not wrap the scan's end onto its start (matching `apply_N_inv` and the simulator that
+        bakes `H` in).
 
         The transpose is `T^T = E^T F^-1 diag(H*) F R^T`: `R^T` zero-pads (`x -> [x, 0]`), the
         filter is **conjugated** (`H*`; a frequency flip is *not* the transpose for a non-trivial
@@ -132,7 +132,8 @@ class SinglePole(TransferFunction):
                       tau_sec:float|None = None
                       ):
         """
-        Computes the TF response to a signal which has intensity A and gets switched off immediately before `t[0]`.
+        Computes the TF response to a signal which has intensity A and gets switched off
+        immediately before `t[0]`.
 
         Parameters can be specified to overwrite the fitted ones saved as members.
         """

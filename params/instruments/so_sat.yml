@@ -14,8 +14,8 @@
 # with `<key>: !disable`. An included file may not hold `tod_processing`: what the TOD side does
 # is a choice of the run.
 # Keys written at this level, outside `bands`, hold for every band; a band's own value wins. So a
-# key is set either here or on every band, never both: a band value would hide the value a run
-# writes on the experiment.
+# key is set either here or on every band, never both, and never on only some bands: a band value
+# would hide the value a run writes on the experiment.
 
 experiment_id: "SO_SAT"   # Selects the TOD reader (file_io/experiments/SO_SAT.py).
 

@@ -121,7 +121,7 @@ experiments:
 
     tod_processing:
       mapmaker: "bin"
-      # TODO: DEMODULATION:
+      # The HFI demodulation and baselines are not set here: the planck_hfi reader always runs them.
 
       abs_gain:
         enabled: true
@@ -162,7 +162,6 @@ experiments:
         lmax: 256  # C3 uses 100.
         mmax: 256
         epsilon: 1.0e-4
-        beam_norm: 2.0
 
     bands:
       # Only 143 GHz.

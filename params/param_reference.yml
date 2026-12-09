@@ -54,7 +54,8 @@ output:
   profiling: false
 
   plots:
-    # Write diagnostic figures to plots/ during the run.
+    # Write diagnostic figures to plots/ during the run. Read only by the constrained-CMB loop
+    # scripts in compsep/; a normal run writes no figures, and c4-plot-chain plots its chains.
     enabled: false
 
   chains:
@@ -524,6 +525,9 @@ experiments:
         # HDF5 file with per-detector instrument data (polarization efficiency, sidelobe beams).
         # Required for planck_hfi.
         instrument_file: null
+        # Scale factor on the far-sidelobe beams of instrument_file. 1: the beams as they are in the
+        # file. C3 uses 2 for Planck, found by comparison with LevelS and not understood.
+        sidelobe_beam_norm: 1.0
         # Text file listing the band's scan files, as C3 writes it: scan_id "path" weight theta phi
         # [ntod].
         filelist: REQUIRED
@@ -836,7 +840,7 @@ experiments:
 
           # Convolve the sky model with each detector's far-sidelobe beam and subtract the result
           # from the TOD. Needs sl/T, sl/E, sl/B in the band's instrument_file, and the binned
-          # mapmaker.
+          # mapmaker. The beams are scaled by the band's sidelobe_beam_norm.
           far_beam_deconvolution:
             # Subtract the far-sidelobe pickup.
             enabled: false
@@ -848,8 +852,6 @@ experiments:
             mmax: 100
             # Accuracy of the ducc0 interpolation.
             epsilon: 0.0001
-            # Scale factor on the sidelobe beams. C3 uses 2.
-            beam_norm: 2.0
 
           # Reject bad detector-scans from this iteration's diagnostics. A rejection is kept for the
           # rest of the chain.
