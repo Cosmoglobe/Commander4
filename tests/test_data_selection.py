@@ -2,7 +2,7 @@
 
 Covers the chi-squared z-score judged by the in-loop vetoes and the per-band summary logging (run
 single-rank on ``MPI.COMM_SELF`` with a minimal TODSamples stand-in). Parameter gating is tested in
-``test_tod_step_schema.py``.
+``test_tod_step_settings.py``.
 """
 
 import logging
@@ -46,7 +46,7 @@ def test_chisq_z_undefined_cases_are_nan():
     assert np.isnan(masked_chisq_z(residual, mask, np.nan))  # non-finite sigma0
 
 
-# Configuration and iteration gating are tested separately in test_tod_step_schema.py.
+# Configuration and iteration gating are tested separately in test_tod_step_settings.py.
 
 
 def _stub_samples(chisq_z, good_fraction):

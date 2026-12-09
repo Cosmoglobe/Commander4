@@ -38,7 +38,7 @@ def project_sky_to_tod(det_compsep_map: NDArray[np.floating], pix: NDArray[np.in
         pix: The healpix pixel indices of the TOD.
         psi: The polarization angles of the TOD.
         response_I_P: How sensitive the detector is to intensity and polarization, as
-            ``DetectorTOD.response_I_P`` returns it. Almost always the [1, 1] default.
+            `DetectorTOD.response_I_P` returns it. Almost always the [1, 1] default.
     Returns:
         A TOD of the sky projected onto the pointing of the detector.
     """
@@ -130,7 +130,7 @@ def get_s_orb_tod(det: DetectorTOD, experiment: DetectorGroupTOD, pix: NDArray[n
             Defaults to the OMP_NUM_THREADS environment variable.
 
     Returns:
-        NDArray: Orbital dipole signal in uK_RJ, shape ``(npix,)``.
+        NDArray: Orbital dipole signal in uK_RJ, shape `(npix,)`.
     """
     orbital_velocity = det.orbital_velocity_m_per_s
     if orbital_velocity is None:

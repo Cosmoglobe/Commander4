@@ -76,7 +76,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from commander4.file_io import paths
-from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.resolve import as_bunch_recursive
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import CMB, DiffuseComponent
 from commander4.units import rj_to_band_unit_factor
@@ -389,11 +389,13 @@ class ConstrainedCMB:
 
 
 def _load_params_from_chain(run_dir: str) -> Bunch | None:
-    """The parameter file the run was launched with, read back out of its chain files.
+    """The parameters the run used, read back out of its chain files.
 
-    Every chain file stores the parameter file verbatim under `metadata/parameter_file_as_string`,
-    which is what lets this tool rebuild the run's components without being told anything about
-    them. Returns None if no chain file in `run_dir` carries it.
+    Every chain file stores them under `metadata/parameter_file_as_string` (the text of
+    params_resolved.yml), which is what lets this tool rebuild the run's components without being
+    told anything about them. They are read as written, not checked against this version of C4:
+    a key that the tool needs and the record lacks fails where it is read. Returns None if no
+    chain file in `run_dir` carries them.
     """
     patterns = [os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
                 os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5")]
@@ -404,10 +406,13 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                     if "metadata/parameter_file_as_string" not in f:
                         continue
                     raw_yaml = f["metadata/parameter_file_as_string"][()]
+                    version = f.get("metadata/code_version")  # Not in chains before 2026-12.
+                    version = "an unknown version" if version is None else version[()]
             except OSError:
                 continue
-            if isinstance(raw_yaml, bytes):
-                raw_yaml = raw_yaml.decode("utf-8")
+            raw_yaml, version = [text.decode("utf-8") if isinstance(text, bytes) else text
+                                 for text in (raw_yaml, version)]
+            logger.info(f"Parameters read from {path}, written by C4 {version}.")
             return as_bunch_recursive(yaml.safe_load(raw_yaml))
     return None
 
@@ -417,8 +422,6 @@ def _band_frequencies(params: Bunch) -> dict[str, float]:
     freqs: dict[str, float] = {}
     for experiment_name in params.experiments:
         experiment = params.experiments[experiment_name]
-        if "bands" not in experiment:
-            continue
         for band_name in experiment.bands:
             freqs[band_name] = float(experiment.bands[band_name].freq)
     return freqs
@@ -585,7 +588,7 @@ def main() -> int:
 
     params = _load_params_from_chain(run_dir)
     if params is None:
-        logger.error(f"No chain file in {run_dir} carries the parameter file, so the run's "
+        logger.error(f"No chain file in {run_dir} carries the run's parameters, so the run's "
                      f"components cannot be reconstructed.")
         return 1
     band_freqs = _band_frequencies(params)

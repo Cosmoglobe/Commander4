@@ -1,10 +1,10 @@
 """Instrument model: bands and detectors built from the parameter file.
 
-A ``Band`` groups the detectors that share a frequency, beam and pointing (the "shared boresight"
-model). Each ``Detector`` carries the small per-detector quantities that make detectors distinct
+A `Band` groups the detectors that share a frequency, beam and pointing (the "shared boresight"
+model). Each `Detector` carries the small per-detector quantities that make detectors distinct
 within a band: a polarization-angle offset, a focal-plane offset, its own white-noise level and a
-gain. Detector-detector cross-talk is represented by a per-band ``crosstalk`` matrix applied across
-the band's detector TODs (see ``modifiers.CrossTalk``).
+gain. Detector-detector cross-talk is represented by a per-band `crosstalk` matrix applied across
+the band's detector TODs (see `modifiers.CrossTalk`).
 """
 import logging
 from dataclasses import dataclass, field
@@ -13,7 +13,9 @@ from numpy.typing import NDArray
 from pixell.bunch import Bunch
 
 from simgen.config import bget
-from commander4.math_utils.transfer_func import TransferFunction, make_detector_transfer
+from commander4.math_utils.transfer_func import TransferFunction, make_transfer_function
+from commander4.parameters.resolve import check_written, fill_defaults
+from commander4.parameters.spec.experiments import TRANSFER_FUNCTION
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +71,8 @@ class Band:
 def _resolve_sigma0(spec: Bunch, fsamp: float, fallback: float) -> float:
     """Resolve a per-sample sigma0 from a param block.
 
-    Accepts ``sigma0`` (already per-sample, band unit) or ``sigma0_rts`` (per-root-second; converted
-    to per-sample by multiplying by sqrt(fsamp)). Falls back to ``fallback`` when neither is set.
+    Accepts `sigma0` (already per-sample, band unit) or `sigma0_rts` (per-root-second; converted
+    to per-sample by multiplying by sqrt(fsamp)). Falls back to `fallback` when neither is set.
     """
     if "sigma0" in spec:
         return float(spec.sigma0)
@@ -80,10 +82,10 @@ def _resolve_sigma0(spec: Bunch, fsamp: float, fallback: float) -> float:
 
 
 def _parse_crosstalk(ct: Bunch, ndet: int) -> NDArray[np.floating] | None:
-    """Build an (ndet, ndet) cross-talk mixing matrix from a band's ``crosstalk`` block.
+    """Build an (ndet, ndet) cross-talk mixing matrix from a band's `crosstalk` block.
 
-    Either an explicit ``matrix`` (ndet x ndet) or a scalar ``coupling`` epsilon (giving
-    ``X = I + epsilon*(1 - I)``, i.e. uniform off-diagonal leakage) may be supplied.
+    Either an explicit `matrix` (ndet x ndet) or a scalar `coupling` epsilon (giving
+    `X = I + epsilon*(1 - I)`, i.e. uniform off-diagonal leakage) may be supplied.
     """
     if ct is None or not bget(ct, "enabled", False):
         return None
@@ -99,7 +101,7 @@ def _parse_crosstalk(ct: Bunch, ndet: int) -> NDArray[np.floating] | None:
 
 
 def _resolve_noise(band_spec: Bunch, global_noise: Bunch) -> Bunch:
-    """Merge the global ``simulation.noise`` defaults with a band-level ``noise`` override."""
+    """Merge the global `simulation.noise` defaults with a band-level `noise` override."""
     noise = Bunch(white=True, oof=None)
     for src in (global_noise, bget(band_spec, "noise", None)):
         if src is None:
@@ -111,10 +113,24 @@ def _resolve_noise(band_spec: Bunch, global_noise: Bunch) -> Bunch:
     return noise
 
 
+def _transfer_function(block: Bunch | None, path: tuple) -> TransferFunction | None:
+    """The transfer function of a `transfer_function` block, which has C4's keys and defaults
+    (`TRANSFER_FUNCTION` in C4's registry), so that it means the same in both programs."""
+    def plain(bunch: Bunch) -> dict:
+        """The block as nested dicts, which C4's registry functions read."""
+        return {key: plain(value) if isinstance(value, Bunch) else value
+                for key, value in bunch.items()}
+    block = plain(block or Bunch())
+    check_written(block, TRANSFER_FUNCTION, path)
+    return make_transfer_function(fill_defaults(block, TRANSFER_FUNCTION, path))
+
+
 def build_bands(params: Bunch) -> list[Band]:
-    """Construct the list of enabled ``Band`` objects from the parameter file."""
+    """Construct the list of enabled `Band` objects from the parameter file."""
     global_noise = bget(params.simulation, "noise", Bunch())
-    global_transfer = bget(params.simulation, "transfer_function", None)  # run-wide TF default
+    # The run-wide transfer function, which a detector's own block replaces.
+    global_transfer = _transfer_function(bget(params.simulation, "transfer_function", None),
+                                         ("simulation", "transfer_function"))
     bands: list[Band] = []
     for exp_name, exp in params.experiments.items():
         if not bget(exp, "enabled", True):
@@ -135,7 +151,10 @@ def build_bands(params: Bunch) -> list[Band]:
                                                         dtype=np.float64))),
                     sigma0=_resolve_sigma0(dspec, fsamp, fallback=band_sigma0),
                     gain=float(bget(dspec, "gain", 1.0)),
-                    transfer=make_detector_transfer(dspec, global_transfer),
+                    transfer=(_transfer_function(dspec.transfer_function,
+                                                 ("experiments", exp_name, "bands", band_name,
+                                                  "detectors", det_name, "transfer_function"))
+                              if "transfer_function" in dspec else global_transfer),
                 ))
             data_nside = int(bget(bspec, "data_nside", bspec.eval_nside))
             bands.append(Band(

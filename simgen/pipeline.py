@@ -2,14 +2,14 @@
 
 Pipeline:
   1. Rank 0 builds each band's beam-smoothed sky map and broadcasts it.
-  2. ``(band, scan)`` work items are split across ranks.
+  2. `(band, scan)` work items are split across ranks.
   3. Each rank, for its scans: gets the band's shared-boresight pointing, projects the sky for each
      detector (+ orbital dipole), adds per-detector noise, applies TOD modifiers (cross-talk), and
      writes the scan file in the litebird format.
-  4. Rank 0 gathers the written files and writes a per-band ``filelist.txt``.
+  4. Rank 0 gathers the written files and writes a per-band `filelist.txt`.
 
-By default a "scan" is a fixed wall-clock duration (``scan_duration_sec``); its sample count is per
-band (``round(duration * fsamp)``, made even), so bands with different sampling rates stay
+By default a "scan" is a fixed wall-clock duration (`scan_duration_sec`); its sample count is per
+band (`round(duration * fsamp)`, made even), so bands with different sampling rates stay
 time-aligned. The scan length is owned by the pointing strategy, so a strategy can override it (e.g.
 RasterScan makes one scan exactly one full fill of the patch).
 """
@@ -38,7 +38,7 @@ def _eval_and_data_pix(theta: NDArray, phi: NDArray, data_nside: int,
                        eval_nside: int) -> tuple[NDArray, NDArray]:
     """Pixel indices stored on disk (data_nside) and used for sky lookup (eval_nside).
 
-    The eval pixels are derived from the stored pixels exactly as ``PixelPointing.get_pix`` remaps
+    The eval pixels are derived from the stored pixels exactly as `PixelPointing.get_pix` remaps
     them on read, so the baked signal matches what the reader reconstructs.
     """
     pix_data = hp.ang2pix(data_nside, theta, phi)
@@ -46,7 +46,7 @@ def _eval_and_data_pix(theta: NDArray, phi: NDArray, data_nside: int,
 
 
 def _remap_data_pix(pix_data: NDArray, data_nside: int, eval_nside: int) -> NDArray:
-    """Remap stored data-resolution pixels exactly as ``PixelPointing.get_pix`` does."""
+    """Remap stored data-resolution pixels exactly as `PixelPointing.get_pix` does."""
     if eval_nside == data_nside:
         return pix_data
     th, ph = hp.pix2ang(data_nside, pix_data)
@@ -82,9 +82,9 @@ def _simulate_scan(band: Band, strategy, sample_offset: int, skymap: NDArray, nt
     """Build one scan's per-detector pix / psi / TOD dicts (signal + noise + modifiers) and vsun.
 
     For shared-boresight strategies the pointing is computed once and reused (only the per-detector
-    polarization-angle offset differs). For ``per_detector_pointing`` strategies (e.g. RasterScan)
+    polarization-angle offset differs). For `per_detector_pointing` strategies (e.g. RasterScan)
     the pointing is recomputed per detector with that detector's focal-plane offset, so detectors
-    are spatially offset. ``vsun`` is always taken from the boresight pointing (det_offset = 0).
+    are spatially offset. `vsun` is always taken from the boresight pointing (det_offset = 0).
     """
     bore = strategy.compute(sample_offset, ntod)
     shared = None if strategy.per_detector_pointing else _det_signal_shared(band, bore, skymap,

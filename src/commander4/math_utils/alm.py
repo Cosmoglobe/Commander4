@@ -102,18 +102,18 @@ def alm_complex2real(alm: NDArray[np.complexfloating], lmax: int,
                      mmax: int | None = None) -> NDArray[np.floating]:
     """Repack Healpy complex alms as the real coordinates used by Commander4 solvers.
 
-    The last axis starts with the real ``m=0`` coefficients for every l. It then stores the real and
-    imaginary parts of each ``m>0`` Healpy coefficient consecutively, multiplied by ``sqrt(2)``.
+    The last axis starts with the real `m=0` coefficients for every l. It then stores the real and
+    imaginary parts of each `m>0` Healpy coefficient consecutively, multiplied by `sqrt(2)`.
     This scaling makes an ordinary dot product of the real coordinates equal the corresponding alm
     inner product.
 
     Args:
         alm: Complex alms in Healpy m-major order, with alms on the last axis.
         lmax: Maximum multipole.
-        mmax: Maximum azimuthal mode. Defaults to ``lmax``.
+        mmax: Maximum azimuthal mode. Defaults to `lmax`.
 
     Returns:
-        Packed real coordinates of length ``2*nalm(lmax, mmax) - (lmax+1)`` on the last axis.
+        Packed real coordinates of length `2*nalm(lmax, mmax) - (lmax+1)` on the last axis.
     """
     if alm.dtype not in (np.complex128, np.complex64):
         raise TypeError(f"Input alms must have dtype complex64 or complex128, got {alm.dtype}.")
@@ -137,10 +137,10 @@ def alm_real2complex(x: NDArray[np.floating], lmax: int,
     Args:
         x: Packed real coordinates on the last axis.
         lmax: Maximum multipole.
-        mmax: Maximum azimuthal mode. Defaults to ``lmax``.
+        mmax: Maximum azimuthal mode. Defaults to `lmax`.
 
     Returns:
-        Complex alms in Healpy m-major order, with length ``nalm(lmax, mmax)``.
+        Complex alms in Healpy m-major order, with length `nalm(lmax, mmax)`.
     """
     if x.dtype not in (np.float32, np.float64):
         raise TypeError(f"Input map must have dtype float32 or float64, got {x.dtype}.")
@@ -163,14 +163,14 @@ def alm_complex2real_commander3(alm: NDArray[np.complexfloating], lmax: int,
     """Convert Healpy complex alms to the l-major real convention used by Commander3.
 
     Unlike Commander4's packed layout, Commander3 reserves one slot for every signed m at index
-    ``l**2 + l + m``. For ``m>0``, the ``+m`` slot contains ``sqrt(2)*real(a_lm)`` and the ``-m``
-    slot contains ``sqrt(2)*imag(a_lm)``. A restricted ``mmax`` therefore leaves zero padding in
+    `l**2 + l + m`. For `m>0`, the `+m` slot contains `sqrt(2)*real(a_lm)` and the `-m`
+    slot contains `sqrt(2)*imag(a_lm)`. A restricted `mmax` therefore leaves zero padding in
     the unused signed-m slots instead of shortening the array.
 
     Args:
         alm: Complex alms in Healpy m-major order, with alms on the last axis.
         lmax: Maximum multipole.
-        mmax: Maximum azimuthal mode. Defaults to ``lmax``.
+        mmax: Maximum azimuthal mode. Defaults to `lmax`.
 
     Returns:
         Real Commander3 alms, with the padded l-major layout on the last axis.
@@ -201,15 +201,15 @@ def alm_real2complex_commander3(x: NDArray[np.floating], lmax: int,
     """Convert l-major Commander3 real alms to Healpy complex alms.
 
     This is the inverse of :func:`alm_complex2real_commander3`. Values in padded slots with
-    ``abs(m)>mmax`` are ignored.
+    `abs(m)>mmax` are ignored.
 
     Args:
-        x: Real Commander3 alms, with a padded ``(lmax+1)**2`` last axis.
+        x: Real Commander3 alms, with a padded `(lmax+1)**2` last axis.
         lmax: Maximum multipole.
-        mmax: Maximum azimuthal mode to include. Defaults to ``lmax``.
+        mmax: Maximum azimuthal mode to include. Defaults to `lmax`.
 
     Returns:
-        Complex alms in Healpy m-major order, with length ``nalm(lmax, mmax)``.
+        Complex alms in Healpy m-major order, with length `nalm(lmax, mmax)`.
     """
     if x.dtype not in (np.float32, np.float64):
         raise TypeError(f"Input alms must have dtype float32 or float64, got {x.dtype}.")

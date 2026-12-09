@@ -19,7 +19,6 @@ from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark
 from commander4.math_utils.alm import alm_real2complex_commander3
 from commander4.mpi.shared_memory import SharedArray
-from commander4.parameters.schema import read_settings
 from commander4.tod.step import TODStep
 
 
@@ -43,8 +42,9 @@ class FarSidelobes(TODStep):
     Attributes:
         cfg: The `tod_processing.far_beam_deconvolution` settings: whether and from which iteration
             the pickup is subtracted, the beam's harmonic limits `lmax` and `mmax` (Commander3 uses
-            100 for both), the ducc0 accuracy `epsilon`, and `beam_norm`, the factor the sidelobe
-            TOD is scaled by (Commander3 uses 2, found by comparison with LevelS).
+            100 for both), and the ducc0 accuracy `epsilon`.
+        beam_norm: The band's `sidelobe_beam_norm`, the factor the sidelobe beams are scaled by
+            (Commander3 uses 2 for Planck, found by comparison with LevelS).
         polangs: (ndet,) Polarization angle of each detector, which orients its beam.
         pols, nside, instrument_file, nthreads: The band's polarizations, map resolution and
             beam file, and the thread count of the convolution.
@@ -56,9 +56,7 @@ class FarSidelobes(TODStep):
     def __init__(self, experiment_data: DetectorGroupTOD, params: Bunch, my_band: Bunch,
                  band_comm: MPI.Comm, chain: int):
         """Read and check the settings and, when the step is enabled, the band's detectors."""
-        self.cfg = read_settings(params, "far_beam_deconvolution", ("tod_processing",),
-                                 {"enabled": False, "from_iter": 1, "lmax": 100, "mmax": 100,
-                                  "epsilon": 1.0e-4, "beam_norm": 2.0})
+        self.cfg = my_band.tod_processing.far_beam_deconvolution
         if not self.cfg.enabled:
             return
         # The T beam always sees the intensity sky, so a band without it cannot be convolved.
@@ -69,6 +67,7 @@ class FarSidelobes(TODStep):
         self.nside = experiment_data.nside
         self.nthreads = int(os.environ.get("OMP_NUM_THREADS", "1"))
         self.instrument_file = experiment_data.instrument_filepath
+        self.beam_norm = my_band.sidelobe_beam_norm
         # Scans can omit detectors. Walk every available detector-scan to fill arrays indexed by
         # det_idx_fullband, the stable position in the band's full detector list.
         self.polangs = np.full(experiment_data.ndet, np.nan)
@@ -124,7 +123,7 @@ class FarSidelobes(TODStep):
                 blm = alm_real2complex_commander3(beam_real, lmax, mmax)
                 # The convolution is linear, so scaling the beam once is equivalent to scaling
                 # every projected TOD, and far cheaper.
-                blms.append((components, self.cfg.beam_norm * blm))
+                blms.append((components, self.beam_norm * blm))
 
         # Only rank zero has the full-sky map. Transform there, then give every rank the small alm
         # array needed to build its local detector cubes. iter=0 matches Commander3's single,

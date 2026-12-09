@@ -2,8 +2,8 @@
 
 Solves the constrained-realization (Wiener filter plus fluctuation) system for the CMB alms given
 several band maps and their inverse noise variance. Not yet wired into the Gibbs loop; see
-``constrained_cmb_loop_mpi`` for the band-distributed variant and
-``standalone_tools/constrained_cmb_realizations`` for the offline tool built on the same solve.
+`constrained_cmb_loop_mpi` for the band-distributed variant and
+`standalone_tools/constrained_cmb_realizations` for the offline tool built on the same solve.
 """
 import numpy as np
 import ducc0

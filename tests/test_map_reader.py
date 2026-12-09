@@ -7,7 +7,8 @@ from astropy.io import fits
 
 from commander4.data_models.band_map import BandMap
 from commander4.file_io.map_reader import read_data_map_from_file
-from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BASE
 
 
 def _read_band(path: Path, rms: np.ndarray, eval_nside: int | None = None,
@@ -20,13 +21,12 @@ def _read_band(path: Path, rms: np.ndarray, eval_nside: int | None = None,
     hdu = fits.BinTableHDU.from_columns(columns)
     hdu.header["ORDERING"] = "RING"
     hdu.writeto(path, overwrite=True)
-    band = {"polarization": "I", "freq": 30.0, "fwhm": 60.0,
+    band = {"get_from": "file", "polarization": "I", "freq": 30.0, "fwhm": 60.0,
+            "eval_nside": eval_nside,
             "signal_map": {"path": str(path), "dataset_names": ["I_STOKES", "", ""]},
             "rms_map": {"path": str(path), "dataset_names": ["I_RMS", "", ""]}}
-    if eval_nside is not None:
-        band["eval_nside"] = eval_nside
-    params = as_bunch_recursive({"compsep": {"bands": {"b30": {}}}})
-    return read_data_map_from_file(as_bunch_recursive(band, name="b30"), "I", params)
+    params = params_from_dict({**BASE, "compsep": {"bands": {"b30": band}}})
+    return read_data_map_from_file(params.compsep.bands.b30, "I", params)
 
 
 def test_rms_maps_are_read_as_inverse_variance(tmp_path: Path) -> None:

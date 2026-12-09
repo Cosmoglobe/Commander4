@@ -50,11 +50,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -64,13 +59,11 @@ compsep:
   # also the default for both keys; stated so the file says what it solves for.
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
       comps: all
       bands: all
 
   bands:
     Planck30GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -85,7 +78,6 @@ compsep:
       polarization: "I"
 
     Planck44GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -100,7 +92,6 @@ compsep:
       polarization: "I"
 
     Planck70GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -115,7 +106,6 @@ compsep:
       polarization: "I"
 
     Planck100GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -130,7 +120,6 @@ compsep:
       polarization: "I"
 
     Planck143GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -145,7 +134,6 @@ compsep:
       polarization: "I"
 
     Planck217GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -160,7 +148,6 @@ compsep:
       polarization: "I"
 
     Planck353GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -175,7 +162,6 @@ compsep:
       polarization: "I"
 
     Planck545GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -190,7 +176,6 @@ compsep:
       polarization: "I"
 
     Planck857GHz:
-      enabled: true
       get_from: "file"
       units: "uK_RJ"
       signal_map:
@@ -209,33 +194,24 @@ compsep:
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      lmax: 1024
+    polarization: "IQU"
+    lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: 1.56
-      T: 20
-      nu_ref: 545
-      lmax: 1024
+    polarization: "IQU"
+    beta: 1.56
+    T: 20
+    nu_ref: 545
+    lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: -3.1
-      nu_ref: 30
-      lmax: 512
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 512
 
 # ----------------------------------------
 # EXPERIMENTS

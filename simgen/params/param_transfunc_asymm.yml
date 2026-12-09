@@ -25,34 +25,31 @@ components:
   CMB:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      shortname: "cmb"
-      lmax: 191
-      solar_dipole: false
+    polarization: "IQU"
+    shortname: "cmb"
+    lmax: 191
+    solar_dipole: false
 
   ThermalDust:
     enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      shortname: "dust"
-      beta: 1.54             # <- truth for the MH sampler
-      T: 20
-      nu_ref: 353
-      lmax: 191
-      template: {source: "pysm3", preset: "d0"}
+    polarization: "IQU"
+    shortname: "dust"
+    beta: 1.54             # <- truth for the MH sampler
+    T: 20
+    nu_ref: 353
+    lmax: 191
+    template: {source: "pysm3", preset: "d0"}
 
   Synchrotron:
     enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      shortname: "sync"
-      beta: -3.1             # <- truth for the MH sampler
-      nu_ref: 30
-      lmax: 191
-      template: {source: "pysm3", preset: "s5"}
+    polarization: "IQU"
+    shortname: "sync"
+    beta: -3.1             # <- truth for the MH sampler
+    nu_ref: 30
+    lmax: 191
+    template: {source: "pysm3", preset: "s5"}
 
 simulation:
   # 2400 x 600 s = 16.7 days. The accelerated 18-day anti-Sun period sweeps 333 deg, while the
@@ -83,11 +80,13 @@ simulation:
   # The feature under test.  Single-pole bolometer response H(f) = 1/(1 + 2*pi*i*f*tau),
   # DC-normalised so it changes only the temporal shape, not the calibration. 
   transfer_function:
-    enabled: true
+    model: Asymmetric
     up:
+      model: SinglePole
       tau_ms: 200.0  # For reference, HFI's tau is ~10 ms.
     down:
-      tau_ms: 10
+      model: SinglePole
+      tau_ms: 10.0
 
 experiments:
   SimSat:

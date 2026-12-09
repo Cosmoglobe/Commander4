@@ -66,7 +66,7 @@ def _build_hfi_case(phase: int = -1, pulse: np.ndarray | None = None):
     detector = DetectorTOD(
         name="100-1a", det_idx_fullband=0, tod=raw_tod, pointing=pointing,
         sampling_rate_hz=180.0, orbital_velocity_m_per_s=np.zeros(3, dtype=np.float32),
-        default_proc_mask=np.ones(_NPIX, dtype=bool), specific_proc_masks={},
+        proc_masks={},
         flag=np.zeros(_NTOD, dtype=np.int64), bad_data_bitmask=1,
     )
     noise_model = SimpleNamespace(npar=1, params=np.array([_SIGMA0]))

@@ -38,8 +38,8 @@ class ChainArrays:
         per_band: Arrays that are identical on every rank of the band (per band or per detector).
             The band master writes them as they are.
         per_detector_scan: Arrays whose length differs between detector-scans, such as events or
-            full TODs, as ``{group: {(iscan, idet): {name: array}}}``. They are written as
-            ``<group>/<scan ID>/<detector name>/<name>``, and detector-scans with nothing to write
+            full TODs, as `{group: {(iscan, idet): {name: array}}}`. They are written as
+            `<group>/<scan ID>/<detector name>/<name>`, and detector-scans with nothing to write
             are left out. Each group is gathered collectively, so a step must give the same groups
             on every rank, also where a rank has nothing to write.
     """
@@ -104,24 +104,25 @@ class TODStep:
     beginning of the Gibbs iteration. The defaults below do nothing, so a step overrides only what
     it uses.
 
-    The constructor reads the step's settings into ``self.cfg`` (`parameters.schema.read_settings`)
-    and checks them, so a bad setting fails at startup. A step's docstring lists the quantities the
-    chain samples under "Sampled", and everything else it holds under "Attributes".
+    The constructor takes the step's block of the band's `tod_processing` as `self.cfg`
+    (every key is present; the defaults are in the parameter registry) and checks the rules that
+    tie its settings to others. A step's docstring lists the quantities the chain samples under
+    "Sampled", and everything else it holds under "Attributes".
 
     The sampling methods are called explicitly, in the Gibbs order, by whoever decides from
-    ``step.cfg`` whether they run in this iteration:
-      * before mapmaking, from `process_tod`: ``step.sample...(tod_samples, sky)``, with ``sky``
+    `step.cfg` whether they run in this iteration:
+      * before mapmaking, from `process_tod`: `step.sample...(tod_samples, sky)`, with `sky`
         the band's sky model at this rank's pixels (plus the iteration, if the step logs it);
-      * once per detector-scan, from the scan loop of `tod2map`: ``step.<verb>(view, ...)``;
+      * once per detector-scan, from the scan loop of `tod2map`: `step.<verb>(view, ...)`;
       * on every TOD request, from `TODView.get_tod`: the step's correction of the TOD, such as
         `HFIModulation.demodulate`.
-    A sampling method reaches the band's communicator and static data as ``tod_samples.band_comm``
-    and ``tod_samples.experiment_data``, and the other steps as ``tod_samples.<step>``.
+    A sampling method reaches the band's communicator and static data as `tod_samples.band_comm`
+    and `tod_samples.experiment_data`, and the other steps as `tod_samples.<step>`.
 
     Every step exists for every band. A step that can be switched off as a whole (including one
-    only some experiments use, like HFI demodulation) has ``cfg.enabled``; when that is False, its
-    constructor returns right after reading the settings, so it holds only ``cfg``, its users check
-    ``cfg.enabled`` first, and it writes and reads nothing. Gain, noise and data selection always
+    only some experiments use, like HFI demodulation) has `cfg.enabled`; when that is False, its
+    constructor returns right after reading the settings, so it holds only `cfg`, its users check
+    `cfg.enabled` first, and it writes and reads nothing. Gain, noise and data selection always
     build their state, since it is used even when their sampling is off.
 
     Adding a step:
@@ -143,8 +144,8 @@ class TODStep:
 
         Args:
             experiment_data: The band's static TOD on this rank (shapes, detectors, noise model).
-            params: The full parameter file.
-            my_band: The band's block of the parameter file.
+            params: The resolved parameters.
+            my_band: The band's block of the resolved parameters.
             band_comm: The ranks that hold the band's scans.
             chain: The Gibbs chain (1 or 2) the state belongs to.
         """

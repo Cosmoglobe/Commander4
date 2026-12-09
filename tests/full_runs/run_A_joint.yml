@@ -48,60 +48,11 @@ output:
       jump_events: false
       glitch_events: false
 
-tod_processing:
-  mapmaker: "bin"
-  cg_mapmaker:
-    max_iter: 20
-    err_tol: 1.0e-8
-  jump_detection:
-    enabled: false
-  glitches:
-    enabled: false
-  abs_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: orbital_dipole
-    downsample_time: 1.0
-  rel_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: sky
-    downsample_time: 1.0
-  temporal_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: sky
-    downsample_time: 2.0
-  corr_noise:
-    enabled: true
-    from_iter: 1
-    sample_psd_params: true
-    sample_sigma0: true
-    sigma0_method: pairwise
-    sigma0_decimation: 1
-    nomono: false
-    onlymono: false
-    psd_fit_nu_min: 0.0
-    psd_fit_nu_max: 4.0
-    psd_bin: false
-    use_dct: false
-    cg:
-      max_iter: 30
-      err_tol: 1.0e-4
-  far_beam_deconvolution:
-    enabled: false
-  data_selection:
-    enabled: true
-    from_iter: 2
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
 
 compsep:
-  enabled: true
   double_precision: false
   cg_sampling_groups:
     cmb_amps:
-      enabled: true
       comps: [cmb]
       bands: "all"
       optimize: false
@@ -110,7 +61,6 @@ compsep:
       err_tol: 0.0
       preconditioner: JointPreconditioner
     foreground_amps:
-      enabled: true
       comps: [dust, sync]
       bands: "all"
       optimize: true
@@ -120,7 +70,6 @@ compsep:
       preconditioner: JointPreconditioner
   mcmc_sampling_groups:
     dust_beta:
-      enabled: true
       sample:
         dust:
           beta: {proposal_sigma: 0.02, bounds: [1.0, 2.5], prior_mean: 1.55, prior_rms: 0.2}
@@ -128,17 +77,12 @@ compsep:
       numstep: 1
   bands:
     Band030:
-      get_from: SimSat
-      enabled: true
-      polarization: "IQU"
+      get_from: tod
     Band100:
-      get_from: SimSat
-      enabled: true
-      polarization: "IQU"
+      get_from: tod
     # An nside-8 map among nside-16 bands: the CG solver gets bands at two resolutions.
     Band353:
       get_from: "file"
-      enabled: true
       eval_nside: 8
       add_signal_fraction_to_rms: 0.001
       signal_map:
@@ -157,52 +101,101 @@ compsep:
 # noise steps see a sensible sky from iteration 1.
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
-      init_from: "sim_debug/truth_cmb.fits"
-      units: "uK_RJ"
+    polarization: "IQU"
+    lmax: 47
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    init_from: "sim_debug/truth_cmb.fits"
+    units: "uK_RJ"
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]
-      Cl_prior_l_pivot: 20
-      beta: 1.60
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_dust.fits"
+    polarization: "IQU"
+    lmax: 47
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]
+      l_pivot: 20
+    beta: 1.60
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_dust.fits"
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: null
-      beta: -3.1
-      nu_ref: 30
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_sync.fits"
+    polarization: "IQU"
+    lmax: 47
+    beta: -3.1
+    nu_ref: 30
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_sync.fits"
 
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232
-    mapmaker: "bin"
     sparse_maps: true
+
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0
+    psd_fit_nu_max: 4.0
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 20
+        err_tol: 1.0e-8
+      jump_detection:
+        enabled: false
+      glitches:
+        enabled: false
+      abs_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: orbital_dipole
+        downsample_time: 1.0
+      rel_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: sky
+        downsample_time: 1.0
+      temporal_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: sky
+        downsample_time: 2.0
+      sigma0:
+        enabled: true
+        method: pairwise
+        decimation: 1
+      corr_noise:
+        enabled: true
+        from_iter: 1
+        sample_psd_params: true
+        monopole: keep
+        psd_bin: false
+        use_dct: false
+        cg:
+          max_iter: 30
+          err_tol: 1.0e-4
+      far_beam_deconvolution:
+        enabled: false
+      data_selection:
+        enabled: true
+        from_iter: 2
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       # Start gains 3 % away from the truth (1.0), so the gain steps have something to do.
       Band030:
-        enabled: true
         band_weight: 1
         eval_nside: 16
         fwhm: 300.0
@@ -217,9 +210,9 @@ experiments:
           d030c: {gain: 1.03}
           d030d: {gain: 1.03}
       Band100:
-        enabled: true
         band_weight: 1
-        mapmaker: "CG"
+        tod_processing:
+          mapmaker: "CG"
         eval_nside: 16
         fwhm: 240.0
         freq: 100.0

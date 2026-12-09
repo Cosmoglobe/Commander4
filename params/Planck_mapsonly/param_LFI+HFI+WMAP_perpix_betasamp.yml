@@ -51,11 +51,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -67,7 +62,6 @@ compsep:
   # each spectral-index proposal.
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
 
       # comps: [cmb, sync, dust, ff]
       # comps: [cmb, sync, dust]
@@ -79,7 +73,6 @@ compsep:
   # both the indices and all amplitudes. `numstep` MH steps are taken per Gibbs sweep.
   mcmc_sampling_groups:
     sample_spectral_indices:
-      enabled: true
       # The components the group samples, and the parameter of each. `proposal_sigma` is the
       # step length in beta. `bounds` are hard limits (a proposal outside is rejected).
       # `prior_mean` and `prior_rms` are an optional Gaussian prior (omit both for a flat prior).
@@ -104,7 +97,6 @@ compsep:
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -120,80 +112,58 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "maps_WMAP.yml"
+    ? !include "maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "maps_LFI_nside512.yml"
+    ? !include "maps_LFI_nside512.yml"
 
     ###### HFI MAPS ######
-    !import "maps_HFI_nside512.yml"
+    ? !include "maps_HFI_nside512.yml"
 
 # ----------------------------------------
 # COMPONENTS
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      # Optional mean mu of the Gaussian amplitude prior a ~ N(mu, S), as a FITS sky map (C3's
-      # COMP_AMP_PRIOR_MAP). Read once at startup and converted exactly like an `init_from` map --
-      # same `units` conversion at nu_ref, same l = 3*nside-1 truncation, same iterative inverse
-      # SHT -- then enters the CG right-hand side as S^{-1/2} mu. Omitted means a zero-mean prior.
-      # amp_prior_mean_map: "/path/to/cmb_prior_mean.fits"
-      lmax: 1024
+    polarization: "IQU"
+    lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: 1.56
-      T: 20
-      nu_ref: 545
-      lmax: 1024
+    polarization: "IQU"
+    beta: 1.56
+    T: 20
+    nu_ref: 545
+    lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: -3.1
-      nu_ref: 30
-      lmax: 512
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 512
 
   ff:
-    enabled: true
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      T: 7000
-      nu_ref: 40
-      lmax: 512
+    polarization: "I"
+    T: 7000
+    nu_ref: 40
+    lmax: 512
 
-  radsources:
-    enabled: False
+  radsources: !disable
     component_class: "RadioSources"
-    params:
-      polarization: "I"
-      template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
-      nu_ref: 30.0  # Ghz
+    polarization: "I"
+    template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
+    nu_ref: 30.0  # Ghz
 
-  sdust:
-    enabled: False
+  sdust: !disable
     component_class: "SpinningDust"
-    params:
-      polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
-      nu_peak: 25.3  # Ghz
-      nu_ref: 22.0  # Ghz
-      lmax: 1000
+    polarization: "I"
+    template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
+    nu_peak: 25.3  # Ghz
+    nu_ref: 22.0  # Ghz
+    lmax: 1000
 
 # ----------------------------------------
 # EXPERIMENTS

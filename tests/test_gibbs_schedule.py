@@ -51,8 +51,8 @@ def test_chain_iteration_and_rank_select_independent_streams() -> None:
     assert len({tuple(draw) for draw in draws}) == 4
 
 
-def test_default_root_seed_matches_explicit_1995() -> None:
-    default = _first_draws(Bunch(gibbs=Bunch()), _mpi_info(), chain=1, iteration=1)
-    explicit = _first_draws(Bunch(gibbs=Bunch(seed=1995)), _mpi_info(), chain=1, iteration=1)
+def test_the_default_root_seed_is_1995() -> None:
+    from commander4.parameters.resolve import params_from_dict
+    from param_fakes import BASE
 
-    np.testing.assert_array_equal(default, explicit)
+    assert params_from_dict(BASE).gibbs.seed == 1995

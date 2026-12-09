@@ -14,23 +14,26 @@ from pixell.bunch import Bunch
 
 from commander4.file_io import paths
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
+from param_fakes import BASE
 
 
-def _params(output_dir: str) -> Bunch:
-    params = Bunch(output=Bunch(dir=output_dir, chains=Bunch(write=[1], maps_nside=2)))
-    params.parameter_file_as_string = "parameters"
+def _params(output_dir: str, **cmb_params) -> Bunch:
+    """The resolved parameters of a run writing to `output_dir`, with one CMB component whose
+    `params` block holds `cmb_params` (none without them)."""
+    components = {"cmb": {"component_class": "CMB", **cmb_params}} if cmb_params else {}
+    params = params_from_dict({**BASE, "output": {"dir": output_dir, "chains": {"maps_nside": 2}},
+                               "components": components, "compsep": {"double_precision": True}})
+    params.resolved_text, params.code_version = "parameters", "test"
     return params
 
 
 def _comp_list(lmax: int = 4) -> CompList:
     """One IQU CMB component with a power-law C(l) prior, at a small lmax."""
-    cmb = Bunch(enabled=True, component_class="CMB",
-                params=Bunch(lmax=lmax, polarization="IQU", 
-                             Cl_prior_amplitude=1e3,
-                             Cl_prior_beta=-0.5, nu_ref=100.0))
-    return CompList.init_from_params(Bunch(
-        components=Bunch(cmb=cmb), compsep=Bunch(bands=Bunch(), double_precision=True)))
+    return CompList.init_from_params(_params("output", lmax=lmax, polarization="IQU",
+                                             Cl_prior=dict(amplitude=1e3, beta=-0.5),
+                                             nu_ref=100.0))
 
 
 def _write(tmp_path, diagnostics=None, band_frequencies=None, lmax=4) -> str:
@@ -74,14 +77,10 @@ def test_the_cl_prior_parameters_are_recorded(tmp_path) -> None:
 
 
 def test_a_disabled_cl_prior_writes_nothing(tmp_path) -> None:
-    """`Cl_prior_amplitude: null` is C3's `CL_TYPE none`, which writes no prior at all."""
-    params = _params(str(tmp_path))
+    """`Cl_prior.amplitude: null` is C3's `CL_TYPE none`, which writes no prior at all."""
+    params = _params(str(tmp_path), lmax=2, polarization="I", nu_ref=100.0)
     paths.create_output_dirs(params.output)
-    cmb = Bunch(enabled=True, component_class="CMB",
-                params=Bunch(lmax=2, polarization="I", 
-                             Cl_prior_amplitude=None, nu_ref=100.0))
-    comp_list = CompList.init_from_params(Bunch(
-        components=Bunch(cmb=cmb), compsep=Bunch(bands=Bunch(), double_precision=True)))
+    comp_list = CompList.init_from_params(params)
     write_compsep_chain_to_file(comp_list, params, chain=1, iter=1)
 
     path = os.path.join(paths.subdir(params, paths.CHAINS_COMPSEP), "chain01_iter0001.h5")

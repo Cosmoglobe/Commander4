@@ -44,8 +44,11 @@ test = ["pytest", "pytest-xdist", "coverage", "pytest-cov"]
 [project.scripts]
 commander4 = "commander4.cli:main"
 c4-plot-chain = "commander4.standalone_tools.plot_chain:main"
+c4-check-params = "commander4.standalone_tools.check_params:main"
+c4-suggest-threads = "commander4.standalone_tools.suggest_threads:main"
+c4-resolve-params = "commander4.standalone_tools.resolve_params:main"
+c4-explain-param = "commander4.standalone_tools.explain_param:main"
 c4-diff-params = "commander4.standalone_tools.diff_params:main"
-c4-validate-params = "commander4.standalone_tools.validate_params:main"
 c4-generate-stubs = "commander4.standalone_tools.generate_stubs:main"
 c4-cmb-realizations = "commander4.standalone_tools.constrained_cmb_realizations:main"
 c4-simgen = "simgen.__main__:main"

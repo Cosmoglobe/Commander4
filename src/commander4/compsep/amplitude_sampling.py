@@ -16,8 +16,7 @@ from commander4 import sky
 from commander4.compsep.cg_solver import CGAmplitudeSolver
 from commander4.compsep.perpix_solver import solve_compsep_perpix
 from commander4.data_models.band_map import BandMap
-from commander4.parameters.schema import (SPLIT_POLS, enabled_compsep_polbands, names_or_all,
-                                          read_settings)
+from commander4.parameters.bands import SPLIT_POLS, enabled_compsep_polbands, names_or_all
 from commander4.mpi.setup import MPIInfo
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import DiffuseComponent
@@ -30,24 +29,11 @@ class AmplitudeGroup:
     """One amplitude sampling group of the parameter file, set up for this CompSep rank."""
     name: str
     solver: str                          # "CG" or "per_pixel", from the section the group is in.
-    cfg: Bunch                           # The group's block of the parameter file, with defaults
-                                         # and "all" replaced by the names.
+    cfg: Bunch                           # The group's block of the parameters.
+    comps: list[str]                     # The components it solves for, "all" made into names,
+    bands: list[str]                     # and the bands it fits to.
     solver_ranks: dict[str, list[int]]   # The CompSep ranks that solve it: {"I": [..], "QU": [..]}.
     solver_comm: MPI.Comm | None         # This rank's solve; MPI.COMM_NULL if it does not solve.
-
-    # The settings of a group in `compsep.cg_sampling_groups`.
-    CG_DEFAULTS = {"enabled": True,
-                   "comps": None,                            # Component names; None/"all" -> all.
-                   "bands": None,                            # Band names; None/"all" -> all.
-                   "optimize": False,                        # The posterior maximum, not a draw.
-                   "max_iter": 200,                          # CG iterations of the I solve,
-                   "max_iter_pol": 200,                      # and of the QU solve.
-                   "err_tol": 1.0e-8,                        # Stop at this `DistributedCG.err`.
-                   "preconditioner": "JointPreconditioner"}  # A class in preconditioners.py.
-    # The settings of a group in `compsep.per_pixel_sampling_groups`.
-    PER_PIXEL_DEFAULTS = {"enabled": True,
-                          "comps": None,                     # Component names; None/"all" -> all.
-                          "bands": None}                     # Band names; None/"all" -> all.
 
     @classmethod
     def init_from_params(cls, params: Bunch, section: str, name: str,
@@ -59,16 +45,13 @@ class AmplitudeGroup:
         `solver_comm` is None.
         """
         solver = "CG" if section == "cg_sampling_groups" else "per_pixel"
-        cfg = read_settings(params, name, (f"compsep.{section}",),
-                            cls.CG_DEFAULTS if solver == "CG" else cls.PER_PIXEL_DEFAULTS)
-        comp_names = [comp for comp in params.components if params.components[comp].enabled]
-        band_names = [band for band in params.compsep.bands if params.compsep.bands[band].enabled]
-        cfg.comps = names_or_all(cfg.comps, comp_names, f"{section}.{name}.comps")
-        cfg.bands = names_or_all(cfg.bands, band_names, f"{section}.{name}.bands")
+        cfg = params.compsep[section][name]
+        comps = names_or_all(cfg.comps, list(params.components), f"{section}.{name}.comps")
+        bands = names_or_all(cfg.bands, list(params.compsep.bands), f"{section}.{name}.bands")
         if solver == "per_pixel":
             # The per-pixel solver fits component maps pixel by pixel, so it has no model of point
             # sources.
-            for comp_name in cfg.comps:
+            for comp_name in comps:
                 component_class = getattr(sky, params.components[comp_name].component_class)
                 if not issubclass(component_class, DiffuseComponent):
                     raise ValueError(f"'{section}.{name}.comps' names {comp_name!r}, a "
@@ -79,10 +62,10 @@ class AmplitudeGroup:
         solver_ranks = {}
         polbands = enabled_compsep_polbands(params)
         for pol in ("I", "QU"):
-            has_comps = any(pol in SPLIT_POLS[params.components[comp].params.polarization]
-                            for comp in cfg.comps)
+            has_comps = any(pol in SPLIT_POLS[params.components[comp].polarization]
+                            for comp in comps)
             solver_ranks[pol] = [rank for rank, polband in enumerate(polbands) if has_comps
-                                 and polband.pol == pol and polband.band_name in cfg.bands]
+                                 and polband.pol == pol and polband.band_name in bands]
         # The communicator is split from `pol_comm`, which holds the ranks of one polarization, so
         # the I and QU parts of a group are two separate solves.
         solver_comm = None
@@ -90,8 +73,8 @@ class AmplitudeGroup:
             is_solver = mpi_info.compsep.rank in solver_ranks[mpi_info.compsep.pol]
             solver_comm = mpi_info.compsep.pol_comm.Split(0 if is_solver else MPI.UNDEFINED,
                                                           key=mpi_info.compsep.rank)
-        return cls(name=name, solver=solver, cfg=cfg, solver_ranks=solver_ranks,
-                   solver_comm=solver_comm)
+        return cls(name=name, solver=solver, cfg=cfg, comps=comps, bands=bands,
+                   solver_ranks=solver_ranks, solver_comm=solver_comm)
 
 
 def sample_amplitudes(mpi_info: MPIInfo, group: AmplitudeGroup, band_map: BandMap,
@@ -100,7 +83,7 @@ def sample_amplitudes(mpi_info: MPIInfo, group: AmplitudeGroup, band_map: BandMa
 
     Returns:
         The CG convergence history of each polarization that was solved, as
-        ``{"I": {...}, "QU": {...}}``, on every rank. Empty for the per-pixel method.
+        `{"I": {...}, "QU": {...}}`, on every rank. Empty for the per-pixel method.
     """
     compsep = mpi_info.compsep
     if not group.solver_ranks["I"] and not group.solver_ranks["QU"]:
@@ -111,13 +94,13 @@ def sample_amplitudes(mpi_info: MPIInfo, group: AmplitudeGroup, band_map: BandMa
     cg_stats: dict = {}
     if compsep.rank in group.solver_ranks[compsep.pol]:
         active_sublist = CompList([comp for comp in comp_list if comp.pol == compsep.pol
-                                   and comp.comp_name in group.cfg.comps])
+                                   and comp.comp_name in group.comps])
         # The group is solved conditioned on the components it does not name (C3's
         # `compute_residual`): their sky at this band is subtracted from the band map, and the
         # solvers fit the group's components to what is left. The shallow copy shares the noise
         # map and the band settings with `band_map`; only its sky map is new.
         fixed_comps = CompList([comp for comp in comp_list if comp.pol == compsep.pol
-                                and comp.comp_name not in group.cfg.comps])
+                                and comp.comp_name not in group.comps])
         residual_map = band_map
         if len(fixed_comps) > 0:
             fixed_sky = fixed_comps.get_sky_at_band(band_map)

@@ -1,6 +1,6 @@
-# Parameter file for performing a full TOD processing + CG compsep on the Akari TOD data with
-# auxiliary maps (Haslam + WMAP + HFI). Analysis performed at native resolutions.
-# By default not all detectors are included, but they are just commented out.
+# Parameter file for TOD processing alone (no component separation: there is no sampling group)
+# of the AKARI 90 um band. The WMAP and Planck HFI maps under `compsep.bands` are only read when
+# a sampling group is added.
 
 # ----------------------------------------
 # GIBBS
@@ -49,189 +49,168 @@ output:
       orbital_dipole_maps: False
       corr_noise_maps: True
       sky_model_maps: True
-      residual_maps: True   # maps/res: binned TOD residual (C3 tod_<freq>_res). One extra
-                            # map accumulator per mapmaker.
-      hit_maps: True        # maps/nhit: per-pixel count of unflagged samples.
-      cov_maps: False       # maps/cov: the 6 unique elements of P^T N^-1 P, of which only the
-                            # inverse diagonal survives as maps/rms. Six full-sky float64 maps.
-      chisq_map: False       # chisq/map in the compsep chain (C3 chisq_<postfix>.fits).
-      compsep_residual_maps: False  # residuals/<band>_<pol>: full-resolution per-band residuals
-                            # (C3 res_<band>_<postfix>.fits). Gathers every band map onto the
-                            # compsep master, so it is memory-heavy.
-      ncorr_tods: False   # DEBUG ONLY: full per-sample n_corr TODs (very large data).
-
-# ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  abs_gain:
-    enabled: True
-    from_iter: 2
-    calibrate_against: sky # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  rel_gain:
-    enabled: False
-    from_iter: 2
-    calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  temporal_gain:
-    enabled: False
-    from_iter: 2
-    calibrate_against: sky       # "orbital_dipole" | "sky" | "sky_no_dipole"; per-band overridable.
-    downsample_time: 1.0   # [s] Averaging chunk duration for gain-calibration TODs (0 = off).
-
-  corr_noise:
-    enabled: False
-    from_iter: 2
-    sample_psd_params: False     # Resample noise-model params (needs corr_noise.enabled).
-    sample_sigma0: False            # Re-estimate sigma0 from the n_corr-subtracted residual.
-    nomono: False                 # Project the per-scan monopole out of n_corr (Fortran "nomono").
-    onlymono: False               # Model the correlated noise as only the per-scan offset.
-    sigma0_decimation: 1          # Block-average factor for the sigma0 estimator.
-    psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
-    psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
-    psd_bin: False                # Fit every Fourier mode (False) or mode-weighted binned PSD.
-    sigma0_method: pairwise     # White-noise estimator: 'pairwise' (first-difference) or 'binned_psd'.
-    cg:
-      max_iter: 60                # Max CG iterations; 0 -> skip CG, use stationary fallback.
-      err_tol: 1.0e-4             # Correlated-noise CG convergence tolerance.
-
-  cg_mapmaker:
-    max_iter: 60
-    err_tol: 1.0e-10
+      residual_maps: True
+      hit_maps: True
+      cov_maps: False
+      chisq_map: False
+      compsep_residual_maps: False
+      ncorr_tods: False
 # ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
   double_precision: false
 
-  # CG amplitude sampling groups: each is a conditional constrained realization of its
-  # components' amplitudes, conditioning on the components it does not list.
   cg_sampling_groups:
-    sample_amps_CG:
-      enabled: false
+    sample_amps_CG: !disable
       comps: "all"
       bands: "all"
-      optimize: false   # constrained realization (was the sample_amplitudes default)
+      optimize: false
       max_iter: 100
       max_iter_pol: 100
       err_tol: 0.0  # No stopping criterium.
       preconditioner: JointPreconditioner
 
-  mcmc_sampling_groups: {}
-
   bands:
     ### TOD BANDS ###
     # These are bands received from the TOD processing, and listed under `experiments`.
-    AKARI065:
-      get_from: Akari
-      enabled: false
+    AKARI065: !disable
+      get_from: tod
       polarization: "I"
 
     AKARI090:
-      get_from: Akari
-      enabled: true
-      polarization: "I"
+      get_from: tod
 
     ### MAP BANDS ###
     # These are map-only bands, read directly from file.
     ###### WMAP MAPS ######
-    !import "../Planck_mapsonly/maps_WMAP.yml"
+    ? !include "../Planck_mapsonly/maps_WMAP.yml"
 
     ###### HFI MAPS ######
-    !import "../Planck_mapsonly/maps_HFI.yml"
+    ? !include "../Planck_mapsonly/maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "I"
-      init_from: "/mn/stornext/d23/cmbco/globe/planck/maps/map_planck_100-1_npipe_02048_fullres_full_T.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      lmax: 1024
+    polarization: "I"
+    init_from: "/mn/stornext/d23/cmbco/globe/planck/maps/map_planck_100-1_npipe_02048_fullres_full_T.fits"
+    lmax: 1024
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "I"
-      init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: 1.56
-      T: 20
-      nu_ref: [857, 353]  # [I, QU]
-      units: "uK_RJ"
-      lmax: 1024
+    polarization: "I"
+    init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_dust_amp_BP8.1_v1.fits"
+    beta: 1.56
+    T: 20
+    nu_ref: [857, 353]  # [I, QU]
+    units: "uK_RJ"
+    lmax: 1024
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "I"
-      init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: -3.1
-      nu_ref: [0.408, 30]  # [I, QU]
-      units: "uK_RJ"
-      lmax: 512
+    polarization: "I"
+    init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_synch_amp_BP8.1_v1.fits"
+    beta: -3.1
+    nu_ref: [0.408, 30]  # [I, QU]
+    units: "uK_RJ"
+    lmax: 512
 
   ff:
-    enabled: true
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_ff_amp_BP8.1_v1.fits"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      T: 7000
-      nu_ref: 40
-      units: "uK_RJ"
-      lmax: 512
+    polarization: "I"
+    init_from: "/mn/stornext/d23/cmbco/hfi/common/data/init_ff_amp_BP8.1_v1.fits"
+    T: 7000
+    nu_ref: 40
+    units: "uK_RJ"
+    lmax: 512
 
-  radsources:
-    enabled: False
+  radsources: !disable
     component_class: "RadioSources"
-    params:
-      polarization: "I"
-      template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
-      nu_ref: 30.0  # Ghz
+    polarization: "I"
+    template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/init_radio_BP8.11.dat"
+    nu_ref: 30.0  # Ghz
 
-  sdust:
-    enabled: False
+  sdust: !disable
     component_class: "SpinningDust"
-    params:
-      polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
-      nu_peak: 25.3  # Ghz
-      nu_ref: 22.0  # Ghz
-      lmax: 1000
+    polarization: "I"
+    template_path: "/mn/stornext/d5/data/duncanwa/WMAP/data/spdust2_cnm.dat"
+    nu_peak: 25.3  # Ghz
+    nu_ref: 22.0  # Ghz
+    lmax: 1000
 
 # ----------------------------------------
 # EXPERIMENTS
 # ----------------------------------------
 experiments:
   Akari:
-    enabled: true
-    mapmaker: "CG"
     experiment_id: "akari"  # Decides expected data format, what TOD reader is used, etc.
     bad_data_bitmask: 2097149 #0b1111111111111111111111111111101
-    min_unmasked_fraction: 0.05  # Read-time cut: drop detector-scans with less unflagged data.
+    min_unmasked_fraction: 0.05
+
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0           # Min frequency (Hz) for noise-PSD parameter fitting.
+    psd_fit_nu_max: 2.0           # Max frequency (Hz) for noise-PSD parameter fitting.
+
+    tod_processing:
+      mapmaker: "CG"
+      abs_gain:
+        enabled: True
+        from_iter: 2
+        calibrate_against: sky
+        downsample_time: 1.0
+
+      rel_gain:
+        enabled: False
+        from_iter: 2
+        calibrate_against: sky
+        downsample_time: 1.0
+
+      temporal_gain:
+        enabled: False
+        from_iter: 2
+        calibrate_against: sky
+        downsample_time: 1.0
+
+      sigma0:
+        enabled: False
+        method: pairwise
+        decimation: 1
+      corr_noise:
+        enabled: False
+        from_iter: 2
+        sample_psd_params: False
+        monopole: keep
+        psd_bin: False
+        cg:
+          max_iter: 60
+          err_tol: 1.0e-4
+
+      cg_mapmaker:
+        max_iter: 60
+        err_tol: 1.0e-10
+
     bands:
-      AKARI065:
-        enabled: false
+      AKARI065: !disable
         band_weight: 64
         eval_nside: 512
         fwhm: 0.6166 # [arcmin]
         freq: 4996 # [GHz]
         band_unit: "MJy/sr"
         polarization: "I"
-        processing_mask: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+        # A C3 bit map, which C4 refuses until it is converted into a 0/1 map per step.
+        processing_masks:
+          gain: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+          ncorr: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
+          jump: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_065_v1_n4096.fits"
         filelist: "/mn/stornext/d23/cmbco/globe/akari/tod/eirik_newhdf/v7/n4096/filelist_065.txt"
         detectors:
           AKARI_065-01: {}
@@ -276,14 +255,17 @@ experiments:
           AKARI_065-40: {}
             #bandpass_shift: 0.28  # Ghz
       AKARI090:
-        enabled: true
         band_weight: 64
         eval_nside: 512
         fwhm: 1 # [arcmin]
         freq: 2141 # [GHz]
         band_unit: "MJy/sr"
         polarization: "I"
-        processing_mask: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+        # A C3 bit map, which C4 refuses until it is converted into a 0/1 map per step.
+        processing_masks:
+          gain: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+          ncorr: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
+          jump: "/mn/stornext/d23/cmbco/globe/akari/mask/bitmask_akari_090_v1_n4096.fits"
         filelist: "/mn/stornext/d23/cmbco/globe/akari/tod/eirik_newhdf/v7/n4096/filelist_090.txt"
         detectors:
           AKARI_090-01: {}

@@ -18,9 +18,7 @@ from pixell.bunch import Bunch
 
 from commander4.diagnostics import plotting
 from commander4.file_io import paths
-from commander4.parameters.bunch import as_bunch_recursive
-from commander4.sky.comp_list import CompList
-from commander4.sky.component import Component
+from commander4.parameters.resolve import as_bunch_recursive
 
 
 CHAIN_ITER_RE = re.compile(r"chain(?P<chain>\d+)_iter(?P<iter>\d+)\.h5$")
@@ -107,7 +105,11 @@ def _decode_h5_value(value):
 
 
 def _load_params_from_chain(run_dir: str) -> Bunch | None:
-    """Load the embedded parameter file from the first readable chain file."""
+    """The parameters the run used, read as written from the first readable chain file.
+
+    They are not checked against this version of C4: a key that a plot needs and the record lacks
+    fails where it is read.
+    """
     patterns = [
         os.path.join(run_dir, paths.CHAINS_BANDS, "*.h5"),
         os.path.join(run_dir, paths.CHAINS_COMPSEP, "*.h5"),
@@ -119,15 +121,16 @@ def _load_params_from_chain(run_dir: str) -> Bunch | None:
                     if "metadata/parameter_file_as_string" not in handle:
                         continue
                     raw_yaml = _decode_h5_value(handle["metadata/parameter_file_as_string"][()])
+                    version = "an unknown version"  # No code version in chains before 2026-12.
+                    if "metadata/code_version" in handle:
+                        version = _decode_h5_value(handle["metadata/code_version"][()])
                 if not raw_yaml:
                     continue
-                params_dict = yaml.safe_load(raw_yaml)
+                params = as_bunch_recursive(yaml.safe_load(raw_yaml))
             except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
                 LOGGER.debug("Could not read parameters from %s: %s", path, error)
                 continue
-            params = as_bunch_recursive(params_dict)
-            params.parameter_file_as_string = yaml.dump(params_dict)
-            params.parameter_file_binary_yaml = raw_yaml
+            LOGGER.info("Parameters read from %s, written by C4 %s.", path, version)
             return params
     return None
 
@@ -139,17 +142,12 @@ def _extract_chain_iter(filename: str) -> tuple[int | None, int | None]:
     return int(match.group("chain")), int(match.group("iter"))
 
 
-def _build_component_list(params: Bunch) -> list[Component]:
-    """Build the same component polarization views used by the live CompSep pipeline."""
-    return list(CompList.init_from_params(params))
-
-
 def _match_band_info(
     filename: str,
     params: Bunch | None,
 ) -> tuple[str | None, str | None, Bunch | None]:
     """Match a band-chain file name to its embedded experiment parameters."""
-    if params is None or "experiments" not in params:
+    if params is None:
         return None, None, None
     for exp_name in params.experiments:
         experiment = params.experiments[exp_name]

@@ -11,7 +11,13 @@ follows Commander3 wherever C4's design allows it.
 | `chain_status: new` | `CHAIN_STATUS = new` | Start at iteration 1. Existing chain files are overwritten as the run reaches them, with a warning (C3 deletes the old chain file). |
 | `chain_status: append` | `CHAIN_STATUS = append` | Continue the chains in `output.dir` after their newest complete iteration. If there is none, start new chains, so the same parameter file can be resubmitted until the chains are done. |
 | `init_chain: "<dir>"` | `INIT_CHAIN = file:iter` | Start new chains from another run's newest complete iteration; `"<dir>:<iter>"` picks one. Used when no append happens. |
-| component `init_from` | `COMP_INIT_FROM_HDF` | A FITS map or a `chains_compsep/` file for one component. Beats `init_chain`, but not an appended chain's own saved state. `init_from: null` keeps the parameter-file start. |
+| component `init_from` | `COMP_INPUT_AMP_MAP`, `COMP_INIT_FROM_HDF` | A FITS map or a `chains_compsep/` file for one component. Used when the chain the run starts from (its own saved state, or `init_chain`) does not hold the component, and for a new chain. Not set: zero amplitudes. |
+
+A component starts from, in this order: the chain the run starts from, if it holds the component;
+else its `init_from`; else zero amplitudes and the values of the parameter file. This is C3's
+default (`COMP_INIT_FROM_HDF = default`, which takes `INIT_CHAIN` over `COMP_INPUT_AMP_MAP`). C3
+differs in one case: a chain file named in `COMP_INIT_FROM_HDF` wins over `INIT_CHAIN` for that
+component, and `none` skips the chain. In C4 the chain the run starts from always wins.
 
 Seeds are set per (chain, iteration, rank), so an appended run with the same number of ranks uses
 the same random numbers as an unbroken run.
@@ -52,14 +58,15 @@ restores and rebuilds its own state.
 
 `file_io/chain_restart.py` decides this once, on the world master, from file names alone:
 
-1. The parts this run reads: one per enabled TOD band, plus the sky if CompSep runs.
+1. The parts this run reads: one per TOD band, plus the sky if CompSep runs.
 2. A saved iteration is complete when every part the source run wrote exists for every chain it
    wrote. The newest complete iteration is used, or the one `init_chain` names.
 3. A chain the source run never wrote (normally chain 2, since `output.chains.write: [1]` saves
    disk) starts from the state of a written chain. Its own history was never saved, so nothing
    is lost.
 4. A part the source run never wrote at all, such as a band added since, or the sky of a TOD-only
-   run, starts from the parameter file, with a warning.
+   run, starts from the parameter file, with a warning. A component the source sky lacks starts
+   from its `init_from`, else from zero amplitudes.
 
 Chain files are written as `<name>.tmp` and renamed once complete. A file with its final name is
 therefore always complete, and C3's "drop the last sample, it may be corrupt" is not needed.

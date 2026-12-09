@@ -15,9 +15,9 @@ class DetectorTOD:
     This class is intended as a "data container", while the user-interaction should happen
     through the TODView class (`see tod/view.py`).
 
-    The pointing information is stored in a ``PixelPointing`` or
-    ``DetectorBoresightPointing`` object and exposed via ``get_pix()``,
-    ``get_psi()``, and ``get_pix_psi()``. The TOD array, evaluation nside,
+    The pointing information is stored in a `PixelPointing` or
+    `DetectorBoresightPointing` object and exposed via `get_pix()`,
+    `get_psi()`, and `get_pix_psi()`. The TOD array, evaluation nside,
     data nside, and sampling frequency are stored as plain public attributes.
 
     Attributes:
@@ -37,8 +37,7 @@ class DetectorTOD:
         pointing: PixelPointing | DetectorBoresightPointing,
         sampling_rate_hz: float,
         orbital_velocity_m_per_s: NDArray[np.floating] | None,
-        default_proc_mask: NDArray[np.bool_] | None,
-        specific_proc_masks: dict,
+        proc_masks: dict[str, NDArray[np.bool_]],
         flag: NDArray[np.integer] | HuffmanCompressedArray | None = None,
         bad_data_bitmask: int | None = None,
         init_scalars: NDArray | None = None,
@@ -52,14 +51,12 @@ class DetectorTOD:
             det_idx_fullband: Unique detector-index among all the detectors on the relevant band.
             tod: Calibrated time samples, as a 1-D floating-point array or compressed.
             pointing: Pointing representation for this detector. Must be a
-                ``PixelPointing`` or ``DetectorBoresightPointing`` instance.
+                `PixelPointing` or `DetectorBoresightPointing` instance.
             sampling_rate_hz: Sampling frequency in Hz.
             orbital_velocity_m_per_s: Spacecraft orbital velocity in metres per second, or None.
-            default_proc_mask: Default processing-mask HEALPix map (boolean), or None if the band
-                defines none. Used unless a sampling step requests a name in specific_proc_masks.
-            specific_proc_masks: Mapping of operation name -> processing-mask HEALPix map for bands
-                that define per-operation masks (empty dict if none).
-            flag: Flag samples, as an integer array or compressed. None means no flags; ``flag``
+            proc_masks: The band's processing-mask HEALPix maps (boolean, True = use the pixel),
+                by step: "gain", "ncorr" or "jump". A step without one uses the whole sky.
+            flag: Flag samples, as an integer array or compressed. None means no flags; `flag`
                 then returns all zeros.
             bad_data_bitmask: Bitmask applied to flags to identify excluded samples. None means
                 no bad-data cut.
@@ -119,10 +116,8 @@ class DetectorTOD:
         else:
             self.orbital_velocity_m_per_s = None
         # Band-level processing-mask HEALPix maps (shared references across the band's detectors;
-        # TODView projects them onto this detector's pointing on demand). The default mask is used
-        # unless a sampling step requests a name present in specific_proc_masks.
-        self.default_proc_mask = default_proc_mask
-        self.specific_proc_masks = specific_proc_masks
+        # TODView projects them onto this detector's pointing on demand).
+        self.proc_masks = proc_masks
         self.polang = polang
 
 

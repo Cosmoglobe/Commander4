@@ -188,22 +188,22 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
                             noise_model: NoisePSD, fsamp: float, rng: np.random.Generator, *,
                             cg_err_tol: float,
                             cg_max_iter: int, sample_params: bool, sample_sigma0: bool = True,
-                            sigma0_method: str = "pairwise",
-                            nomono: bool = False, onlymono: bool = False, sigma0_dec: int = 1,
-                            psd_bin: bool = False, use_dct: bool = False) -> Bunch:
+                            sigma0_method: str = "pairwise", monopole: str = "keep",
+                            sigma0_dec: int = 1, psd_bin: bool = False,
+                            use_dct: bool = False) -> Bunch:
     """ Draw a correlated-noise realization for one detector-scan and optionally resample sigma0 and
         the noise-model parameters. The inverse correlated-noise spectrum is supplied by
         *noise_model*, so any NoisePSD subclass (parameters of any length) can be plugged in.
 
         Masked gaps are inpainted in-place in *tod* (linear slope + white noise). The filled values
-        seed the CG warm-start and, when the masked CG is skipped (``cg_max_iter=0``) or rejected,
+        seed the CG warm-start and, when the masked CG is skipped (`cg_max_iter=0`) or rejected,
         define the stationary (full-mask) Wiener fallback solution.
 
     Args:
         tod: Sky-subtracted TOD for one detector-scan. Modified in-place by gap inpainting.
         mask: Boolean validity mask (True = valid sample).
-        noise_params: Current noise parameters; ``noise_params[0]`` is sigma0 (used for the CG).
-        noise_model: NoisePSD model providing ``compute_inv_corr_spectrum`` and ``sample_params``.
+        noise_params: Current noise parameters; `noise_params[0]` is sigma0 (used for the CG).
+        noise_model: NoisePSD model providing `compute_inv_corr_spectrum` and `sample_params`.
         fsamp: Sampling rate of the TOD (Hz).
         rng: Random generator for the gap inpainting, the realization, and the PSD parameters.
         cg_err_tol: CG convergence tolerance (relative residual).
@@ -211,22 +211,22 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
             skipped and the stationary (full-mask) Wiener solution is returned directly.
         sample_params: Whether to resample the noise-model parameters (fknee, alpha, ...).
         sample_sigma0: Whether to re-estimate sigma0 (noise_params[0]).
-        sigma0_method: White-noise estimator: ``'pairwise'`` (first-difference of the
-            n_corr-subtracted residual, after the draw) or ``'binned_psd'`` (bottom of the binned
+        sigma0_method: White-noise estimator: `'pairwise'` (first-difference of the
+            n_corr-subtracted residual, after the draw) or `'binned_psd'` (bottom of the binned
             PSD of the signal-subtracted residual, *before* the draw, following Commander3 ordering
             so that the refreshed sigma0 feeds C_corr_inv and the CG).
-        nomono: If True, project the per-scan monopole out of the residual and of n_corr (Fortran
-            ``nomono``); otherwise the DC is left in n_corr.
-        onlymono: If True, model the correlated noise as only the per-scan offset, skipping the CG
-            and parameter sampling (Fortran ``onlymono``). Takes precedence over ``nomono``.
+        monopole: What happens to the mean of the scan. `'keep'`: it stays in n_corr.
+            `'remove'`: removed from residual and of n_corr, stays in the maps (C3's `nomono`).
+            `'only'`: n_corr is modelled as the mean alone, without the CG and the parameter
+            sampling (C3's `onlymono`).
         sigma0_dec: Decimation (block-average) factor for the pairwise sigma0 estimator.
         psd_bin: Whether the PSD-parameter fit uses a (mode-count-weighted) binned periodogram.
         use_dct: Evaluate the mirrored Fourier filter as a length-nsamp DCT rather than a
             length-2*nsamp FFT. Mathematically identical, roughly twice as fast.
     Returns:
-        Bunch with fields ``n_corr`` (realization), ``noise_params`` (with updated sigma0 and/or
-        parameters), ``residual`` (CG residual; 0 when no masked CG ran), ``niter`` (CG iterations),
-        ``converged`` (bool), and ``high_var`` (variance sanity check failed).
+        Bunch with fields `n_corr` (realization), `noise_params` (with updated sigma0 and/or
+        parameters), `residual` (CG residual; 0 when no masked CG ran), `niter` (CG iterations),
+        `converged` (bool), and `high_var` (variance sanity check failed).
     """
     if sigma0_method not in SIGMA0_METHODS:
         raise ValueError(f"sigma0_method must be one of {SIGMA0_METHODS}, got {sigma0_method!r}.")
@@ -242,7 +242,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
         sigma0 = float(noise_params[0])
 
         # "Only monopole" mode: model the correlated noise as just the per-scan offset.
-        if onlymono:
+        if monopole == "only":
             mono = float(np.mean(tod[mask])) if mask.any() else 0.0
             n_corr = np.full(Ntod, mono, dtype=tod.dtype)
             if sample_sigma0 and sigma0_method == "pairwise":
@@ -253,7 +253,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
         C_corr_inv = noise_model.compute_inv_corr_spectrum(freq, noise_params)
         # Inpaint masked regions: seeds the CG warm-start and feeds the stationary fallback solve.
         fill_all_masked(tod, mask, sigma0, rng)
-        if nomono and mask.any():
+        if monopole == "remove" and mask.any():
             tod = tod - np.mean(tod[mask])  # Solve for a mean-zero correlated noise component.
 
     with benchmark("ncorr-tod-samp"):
@@ -274,7 +274,7 @@ def sample_correlated_noise(tod: NDArray, mask: NDArray[np.bool_], noise_params:
                 n_corr, _, _, _ = corr_noise_realization_with_gaps(
                     tod, np.ones_like(mask), sigma0, C_corr_inv, rng, use_dct=use_dct)
 
-        if nomono and mask.any():
+        if monopole == "remove" and mask.any():
             n_corr = n_corr - np.mean(n_corr[mask])
 
     # Re-estimate sigma0 (pairwise) from the fully-cleaned residual (after subtracting n_corr).

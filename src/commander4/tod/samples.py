@@ -57,7 +57,7 @@ class TODSamples:
         nscans, ndet = experiment_data.nscans, experiment_data.ndet
         # Explicit int64 so a rank that holds no scans still yields an int64 array.
         self.scan_ids = np.array([scan.scan_id for scan in experiment_data.scans], dtype=np.int64)
-        # Ordered per-band detector names. Their position is the ``idet`` axis shared by every
+        # Ordered per-band detector names. Their position is the `idet` axis shared by every
         # per-detector array (rel_gain, noise_params, temporal_gain, accept, tod_ps_*, jumps), so
         # writing them to the chain lets a reader map each array column back to a physical
         # detector. Identical across all ranks of a band (taken from the band's detector list).
@@ -100,7 +100,7 @@ class TODSamples:
         """Collect every per-band chain array onto the band master, keyed by dataset path.
 
         Collective over `band_comm`. Returns the datasets the band master writes to the band chain
-        file, or ``None`` on the other ranks and on iterations whose chain output is skipped
+        file, or `None` on the other ranks and on iterations whose chain output is skipped
         (`params.output.chains`). The write gate is applied here, before the gathers, so that all
         ranks leave together; `write_band_chain_to_file` only decides about the maps.
         """

@@ -14,7 +14,6 @@ from pixell.bunch import Bunch
 
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart
-from commander4.parameters.schema import resolve_param
 from commander4.data_models.band_map import BandMap
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import DistributedMap, PixelDomain
@@ -45,12 +44,12 @@ def init_tod_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart) \
         experiment_data (DetectorGroupTOD): The TOD data for the band of this process.
         tod_samples_by_chain (dict[int, TODSamples]): Each chain's samples, by chain number.
     """
-    my_experiment = params.experiments[mpi_info.band.experiment_name]
-    my_band = my_experiment.bands[mpi_info.band.band_name]
+    experiment_name = mpi_info.band.experiment_name
+    my_band = params.experiments[experiment_name].bands[mpi_info.band.band_name]
     band_comm = mpi_info.band.comm
 
     t0 = time.time()
-    experiment_data = read_tods_from_file(band_comm, params, my_experiment, my_band)
+    experiment_data = read_tods_from_file(band_comm, params, experiment_name, my_band)
     mpi_info.tod.comm.Barrier()
     if mpi_info.tod.rank == 0:
         logger.summary(f"TOD: Finished reading all files in {time.time()-t0:.1f}s.")
@@ -71,12 +70,9 @@ def init_tod_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart) \
     # If we're using dense per-rank maps nothing of note is done here.
     # If we're using sparse maps we here pre-calculate the global->local pixel hash table. This
     # table needs only the pixels hit, so it can be calculated prior to the main Gibbs loop.
-    sparse_maps = resolve_param(params, "sparse_maps",
-                                (f"experiments.{experiment_data.experiment_name}",),
-                                default=True, legal_types=bool)
     experiment_data.pixel_domain = PixelDomain.from_view(
         TODView(experiment_data, tod_samples_by_chain[1]), band_comm,
-        "sparse" if sparse_maps else "full", experiment_data.nside)
+        "sparse" if my_band.sparse_maps else "full", experiment_data.nside)
     return experiment_data, tod_samples_by_chain
 
 
@@ -88,7 +84,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
     """Run one TOD iteration for one band and chain, updating `tod_samples` in place.
 
     The function states the scientific order directly. Each step decides from its own settings
-    (``step.cfg``) whether it runs in this iteration. Correlated noise, sigma0, diagnostics, and
+    (`step.cfg`) whether it runs in this iteration. Correlated noise, sigma0, diagnostics, and
     data-selection vetoes run inside the mapmaking scan loop (`tod2map`) because they operate on
     one focused detector-scan and must occur at exact positions relative to map accumulation. For
     HFI, sigma0 is also estimated once right after demodulation.
@@ -134,7 +130,7 @@ def process_tod(mpi_info: MPIInfo, experiment_data: DetectorGroupTOD, tod_sample
         hfi.sample(tod_samples, band_sky.local, rng)
         # sigma0 again, from the demodulated TOD, so that the steps below use this iteration's
         # value. The mapmaking loop estimates it once more. [C3: process_HFI_tod]
-        if noise.cfg.sample_sigma0:
+        if noise.sigma0_cfg.enabled:
             scan_view = TODView(experiment_data, tod_samples, compsep_output=band_sky.local)
             for view in scan_view.iter_focused(accepted_only=True):
                 noise.sample_sigma0(view)

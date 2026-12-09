@@ -9,20 +9,20 @@ file, so the maps appear when both `bands` and `maps` fire; the writer applies t
 only covers the per-kind schedule.
 """
 import pytest
-from pixell.bunch import Bunch
 
 from commander4.file_io.chain_writer import CHAIN_KINDS, should_write_chain
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BASE
 
 
 def _params(interval=None):
-    chains = Bunch(write=[1])
-    if interval is not None:
-        chains.interval = interval
-    return Bunch(output=Bunch(chains=chains))
+    """The resolved parameters with `output.chains.interval` as given (None: not written)."""
+    chains = {} if interval is None else {"interval": interval}
+    return params_from_dict({**BASE, "output": {**BASE["output"], "chains": chains}})
 
 
 def test_each_output_takes_its_own_interval():
-    params = _params(Bunch(bands=2, compsep=3, maps=6))
+    params = _params({"bands": 2, "compsep": 3, "maps": 6})
     written = {kind: [i for i in range(1, 8) if should_write_chain(params, kind, i)]
                for kind in CHAIN_KINDS}
     assert written["bands"] == [1, 3, 5, 7]
@@ -32,7 +32,7 @@ def test_each_output_takes_its_own_interval():
 
 def test_a_missing_entry_means_every_iteration():
     """Only the output you name is thinned; the other two keep writing every iteration."""
-    params = _params(Bunch(maps=5))
+    params = _params({"maps": 5})
     assert [i for i in range(1, 12) if should_write_chain(params, "maps", i)] == [1, 6, 11]
     assert all(should_write_chain(params, "bands", i) for i in range(1, 12))
     assert all(should_write_chain(params, "compsep", i) for i in range(1, 12))
@@ -46,19 +46,11 @@ def test_an_absent_interval_block_means_every_iteration():
 
 def test_a_scalar_interval_is_refused():
     """A bare `interval: 2` says nothing about *which* output to thin, so it cannot be applied."""
-    params = _params(2)
-    with pytest.raises(ValueError, match="block of per-output entries"):
-        should_write_chain(params, "maps", 1)
+    with pytest.raises(ValueError, match="interval' must be a block of parameters"):
+        _params(2)
 
 
 def test_unknown_interval_keys_are_refused():
     """A key no writer reads would thin nothing at all, which must not pass silently."""
-    params = _params(Bunch(tod=1, compsep=1, datamaps=5))
-    with pytest.raises(ValueError, match="unknown entries"):
-        should_write_chain(params, "maps", 1)
-
-
-def test_an_unknown_output_name_is_refused():
-    params = _params(Bunch(bands=1))
-    with pytest.raises(ValueError, match="Unknown chain kind"):
-        should_write_chain(params, "plots", 1)
+    with pytest.raises(ValueError, match="Unknown parameter 'output.chains.interval.tod"):
+        _params({"tod": 1, "compsep": 1, "datamaps": 5})

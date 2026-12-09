@@ -64,7 +64,7 @@ def _band_and_samples(tod: np.ndarray, flag: np.ndarray, pix: np.ndarray, gain: 
     detector = DetectorTOD(
         name="det", det_idx_fullband=0, tod=tod, pointing=pointing, sampling_rate_hz=10.0,
         orbital_velocity_m_per_s=np.zeros(3, dtype=np.float32),
-        default_proc_mask=np.ones(12, dtype=bool), specific_proc_masks={}, flag=flag,
+        proc_masks={}, flag=flag,
         bad_data_bitmask=1,
     )
     band = DetectorGroupTOD([ScanTOD([detector], 0.0, 1)], "EXP", "BAND", 1, 100.0, 10.0, 10.0, 1,

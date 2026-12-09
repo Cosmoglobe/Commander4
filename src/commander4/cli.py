@@ -7,8 +7,9 @@ Splits the world communicator into TOD-processing and component-separation sides
 Gibbs loop that alternates between them, with two chains always in flight.
 """
 import os
-import yaml
 import faulthandler
+import importlib.metadata
+import subprocess
 from argparse import ArgumentParser
 from mpi4py import MPI
 import cProfile
@@ -23,19 +24,40 @@ from commander4.diagnostics import log
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart, resolve_chain_start
 from commander4.mpi.setup import MPIInfo, init_mpi
-from commander4.parameters.schema import validate_param_schema
 
 logger = logging.getLogger(__name__)
 
 
-def parse_command_line() -> str:
-    """Return the parameter-file path selected on the command line."""
+def parse_command_line():
+    """Return the command-line arguments: the parameter file, and values that override it."""
     parser = ArgumentParser(prog="commander4")
     parser.add_argument(
         "-p", "--parameter-file", "--parameter_file", required=True,
         help="Path to a Commander4 YAML parameter file.",
     )
-    return parser.parse_args().parameter_file
+    parser.add_argument(
+        "--set", action="append", default=[], metavar="PATH=VALUE",
+        help="Set one parameter, e.g. --set gibbs.num_iterations=2. Wins over the file.",
+    )
+    return parser.parse_args()
+
+
+def code_version() -> str:
+    """The git commit of the C4 source in use, or else the version of the installed package.
+
+    "(dirty)" is added when tracked files have uncommitted changes, so the commit alone does not
+    give the code that ran. Call it on one rank only: it starts `git` processes.
+    """
+    try:
+        git = ["git", "-C", os.path.dirname(__file__)]
+        result = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True)
+        if result.returncode == 0:
+            changes = subprocess.run(git + ["status", "--porcelain", "--untracked-files=no"],
+                                     capture_output=True, text=True).stdout
+            return f"git {result.stdout.strip()}" + (" (dirty)" if changes.strip() else "")
+    except OSError:  # No git on this machine.
+        pass
+    return f"version {importlib.metadata.version('commander4')}"
 
 
 def gibbs_schedule(first_iteration: int, num_iterations: int) -> list[tuple[int, int]]:
@@ -50,8 +72,7 @@ def make_iteration_rng(params: Bunch, mpi_info: MPIInfo, chain: int, iteration: 
     """Return the random generator for one chain, iteration, and rank.
     """
     import numpy as np
-    root_seed = int(params.gibbs.seed) if "seed" in params.gibbs else 1995
-    return np.random.default_rng([root_seed, chain, iteration, mpi_info.world.rank])
+    return np.random.default_rng([params.gibbs.seed, chain, iteration, mpi_info.world.rank])
 
 
 def run_tod_side(mpi_info: MPIInfo, params: Bunch, start: ChainStart) -> None:
@@ -135,7 +156,7 @@ def run_compsep_side(mpi_info: MPIInfo, params: Bunch, start: ChainStart) -> Non
                      f"{chain}, iter {iteration} (waiting+receiving = {time.time()-t0:.1f}s).")
 
 
-def run_commander4(params: Bunch, params_dict: dict):
+def run_commander4(params: Bunch):
     """Set up MPI and the chain start, then run this rank's side (TOD or CompSep) of the Gibbs loop.
 
     Commander4 splits the Gibbs chain in two: (i) TOD processing and (ii) component separation.
@@ -144,8 +165,7 @@ def run_commander4(params: Bunch, params_dict: dict):
     are always working on one of the two chains, and swapping them back and forth.
 
     Args:
-        params: The Commander4 parameter file, as a 'Bunch' object.
-        params_dict: The exact same parameter file, but as a dictionary.
+        params: The resolved parameters (see `parameters/resolve.py`): every key is present.
     """
     if MPI.COMM_WORLD.Get_rank() == 0:
         logger.summary(f"Run date: {date.today().isoformat()}.")
@@ -153,11 +173,14 @@ def run_commander4(params: Bunch, params_dict: dict):
     # Perform initial MPI setup, assigning each MPI rank to the TOD or CompSep side and to a band.
     mpi_info = init_mpi(params)
 
+    # Rank 0 checks the sampling groups while the other ranks wait for the chain start below, so
+    # that a mistake stops the run before any data is read. Not before `init_mpi`: the CompSep
+    # code imports numba, which reads its thread count once, from the environment `init_mpi` sets.
+    if mpi_info.world.rank == 0 and mpi_info.world.has_compsep:
+        from commander4.compsep.processing import read_sampling_groups
+        read_sampling_groups(params)
+
     if mpi_info.world.rank == 0:
-        # Print the entire parameter file to log.
-        if logger.isEnabledFor(logging.DEBUG):  # Avoiding the yaml.dump if debug is off.
-            logger.debug("### PARAMETERS ###\n%s", yaml.dump(
-                params_dict, allow_unicode=True, default_flow_style=False))
         # Print Commander4 text. Color chosen from hashed username.
         logger.summary(f"\033[{((5+sum(ord(char) for char in getpass.getuser()))%6) + 91}m" + r"""
            ______                                          __             __ __
@@ -183,12 +206,7 @@ def run_commander4(params: Bunch, params_dict: dict):
     if mpi_info.world.rank == 0:
         logger.summary(f"TOD side enabled: {tod_active}.")
         logger.summary(f"CompSep side enabled: {compsep_active}.")
-        component_names: list[str] = []
-        for component_name in params.components:
-            component = params.components[component_name]
-            if "enabled" not in component or component.enabled:
-                component_names.append(component_name)
-        logger.summary(f"Enabled sky components: {', '.join(component_names)}.")
+        logger.summary(f"Sky components: {', '.join(params.components)}.")
 
     if mpi_info.world.side == "tod":
         run_tod_side(mpi_info, params, start)
@@ -212,35 +230,57 @@ def main() -> None:
         # 0 creates it once; this startup broadcast happens while MPI is still healthy.
         run_id = world_comm.bcast(log.make_run_id() if world_rank == 0 else None, root=0)
 
-        # Rank 0 reads the parameter file and broadcasts the resolved dictionary.
-        from commander4.parameters.parse import load_params, params_from_dict
-        parameter_file = parse_command_line()
+        # Rank 0 reads the parameter file and its includes as one tree (`load_params`), checks it
+        # against the registry and completes it with the defaults (`resolve_params`), before any
+        # data is read. The other ranks receive the finished tree.
+        from commander4.parameters.bands import check_run
+        from commander4.parameters.document import dump_resolved
+        from commander4.parameters.parse import load_params
+        from commander4.parameters.resolve import as_bunch_recursive, resolve_params
+        args = parse_command_line()
+        params_dict, resolved_text, version = None, None, None
+        # The loggers need the parameters, so warnings about them wait in this list until they
+        # exist. They also go at the top of params_resolved.yml.
+        start_warnings = []
         if world_rank == 0:
-            params, params_dict, _ = load_params(parameter_file)
-            validate_param_schema(params_dict)
-        else:
-            params_dict = None
-        params_dict = world_comm.bcast(params_dict, root=0)
-        params = params_from_dict(params_dict)
+            params_dict = resolve_params(load_params(args.parameter_file, tuple(args.set),
+                                                     start_warnings), start_warnings)
+            check_run(as_bunch_recursive(params_dict))
+            version = code_version()
+            resolved_text = (f"# Commander4 {version}, run {run_id}\n"
+                             f"# Every parameter value in force.\n"
+                             + "".join(f"# {line}\n" for warning in start_warnings
+                                       for line in f"Warning: {warning}".splitlines())
+                             + dump_resolved(params_dict))
+        params = as_bunch_recursive(world_comm.bcast(params_dict, root=0))
+        # The record of the run: written to the output directory below, and to every chain file.
+        params.resolved_text = world_comm.bcast(resolved_text, root=0)
+        params.code_version = world_comm.bcast(version, root=0)
 
         output_dir = paths.resolve_output_dir(params.output)
         traceback_dir = os.path.join(output_dir, paths.LOGS)
         log_file = None
-        if "file" in params.output.logging:
+        if params.output.logging.file.level.lower() != "off":
             log_file = paths.log_file_path(params.output, run_id)
         if world_rank == 0:
             paths.create_output_dirs(params.output)
+            with open(os.path.join(output_dir, "params_resolved.yml"), "w") as file:
+                file.write(params.resolved_text + "\n")
         world_comm.Barrier()
         log.init_loggers(params.output.logging, log_file, world_rank=world_rank)
         if world_rank == 0:
             # SUMMARY is retained in normal production logs and lets users match a Slurm job's
             # output to its fatal report without relying only on directory or job names.
             logger.summary(f"Run ID: {run_id}.")
+            logger.info(f"Parameter file dumped to: "
+                        f"{os.path.join(output_dir, 'params_resolved.yml')}.")
+            for warning in start_warnings:
+                logger.warning(warning)
 
         if params.output.profiling:
             profiler = cProfile.Profile()
             profiler.enable()
-        ret = run_commander4(params, params_dict)
+        ret = run_commander4(params)
         if params.output.profiling:
             profiler.disable()
             stats = pstats.Stats(profiler).sort_stats('tottime')

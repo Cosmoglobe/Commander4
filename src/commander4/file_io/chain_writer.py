@@ -75,25 +75,10 @@ def _to_band_unit(value: NDArray, kind: str, band_unit_factor: float) -> NDArray
 def should_write_chain(params: Bunch, kind: str, iter: int) -> bool:
     """Whether the chain output `kind` (one of `CHAIN_KINDS`) is written on iteration `iter`.
 
-    `iter` counts from 1. The interval is `output.chains.interval.<kind>`, by default 1 (every
-    iteration). The maps appear only on iterations where both `bands` and `maps` fire, so keep
-    `maps` a multiple of `bands`.
+    `iter` counts from 1. The interval is `output.chains.interval.<kind>`. The maps appear only on
+    iterations where both `bands` and `maps` fire, so keep `maps` a multiple of `bands`.
     """
-    if kind not in CHAIN_KINDS:
-        raise ValueError(f"Unknown chain kind {kind!r}; expected one of {list(CHAIN_KINDS)}.")
-    if "interval" not in params.output.chains:
-        return True
-    interval = params.output.chains.interval
-    if not isinstance(interval, Bunch):
-        raise ValueError(f"'output.chains.interval' must be a block of per-output entries, not a "
-                         f"single number (got {interval!r}). Legal keys are {list(CHAIN_KINDS)}; "
-                         f"any may be omitted, defaulting to 1 (every iteration).")
-    unknown = [key for key in interval if key not in CHAIN_KINDS]
-    if unknown:
-        raise ValueError(f"'output.chains.interval' has unknown entries {unknown}. Legal keys are "
-                         f"{list(CHAIN_KINDS)}: 'bands' and 'compsep' thin a whole file, 'maps' "
-                         f"thins the maps group inside the band file.")
-    return (iter - 1) % int(interval[kind]) == 0 if kind in interval else True
+    return (iter - 1) % params.output.chains.interval[kind] == 0
 
 
 @benchmark("filewrite-band")
@@ -108,8 +93,7 @@ def write_band_chain_to_file(params: Bunch, chain: int, iter: int, exp_name: str
     `MAP_KINDS`). The scalar `map_fwhm_arcmin` in `maps_to_file` becomes file metadata: the beam of
     `observed_sky` and `rms` (native, or `compsep.common_res_fwhm`).
     """
-    chains = params.output.chains
-    nside_out = getattr(chains, "maps_nside", "native")
+    nside_out = params.output.chains.maps_nside
     chain_file = paths.band_chain_file(paths.resolve_output_dir(params.output), exp_name,
                                        band_name, chain, iter)
 
@@ -119,7 +103,10 @@ def write_band_chain_to_file(params: Bunch, chain: int, iter: int, exp_name: str
 
     with h5py.File(chain_file + ".tmp", "w") as file:
         file["metadata/datetime"] = datetime.datetime.now().isoformat()
-        file["metadata/parameter_file_as_string"] = params.parameter_file_as_string
+        # The record of the run: every parameter value in force with its origin (the text of
+        # `params_resolved.yml`, itself a complete parameter file), and the code version.
+        file["metadata/parameter_file_as_string"] = params.resolved_text
+        file["metadata/code_version"] = params.code_version
         if write_maps and map_fwhm_arcmin is not None:
             file["metadata/map_fwhm_arcmin"] = map_fwhm_arcmin
         for key, value in tod_arrays.items():
@@ -167,7 +154,8 @@ def write_compsep_chain_to_file(comp_list: CompList, params: Bunch, chain: int, 
     chain_file = paths.compsep_chain_file(paths.resolve_output_dir(params.output), chain, iter)
     with h5py.File(chain_file + ".tmp", "w") as file:
         file["metadata/datetime"] = datetime.datetime.now().isoformat()
-        file["metadata/parameter_file_as_string"] = params.parameter_file_as_string
+        file["metadata/parameter_file_as_string"] = params.resolved_text
+        file["metadata/code_version"] = params.code_version
         _write_nested(file, diagnostics or {})
         comp_list.write_chain(file, band_frequencies or {})
     os.replace(chain_file + ".tmp", chain_file)

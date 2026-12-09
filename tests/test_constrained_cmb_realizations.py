@@ -14,9 +14,12 @@ from astropy.io import fits
 from scipy.special import sph_harm_y
 
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
-from commander4.parameters.bunch import as_bunch_recursive
+from commander4.parameters.document import dump_resolved
+from commander4.parameters.resolve import params_from_dict, resolve_params
+from commander4.parameters.spec.compsep import MAP_UNITS
+from param_fakes import BAND, BASE
 from commander4.standalone_tools import constrained_cmb_realizations as cr
-from commander4.units import SUPPORTED_BAND_UNITS, rj_to_band_unit_factor
+from commander4.units import rj_to_band_unit_factor
 
 
 @pytest.mark.parametrize("nsides", [[4], [2, 4, 8]])
@@ -136,17 +139,17 @@ def test_cli_uses_component_lmax(
     """Carry the component cutoff and optional mask taper through chain loading and sampling."""
     monkeypatch.setattr(cr, "nthreads", 1)
     params = {
-        "components": {"cmb": {"enabled": True, "component_class": "CMB", "params": {
+        **BASE,
+        "components": {"cmb": {"component_class": "CMB",
             "polarization": "I", "lmax": lmax,
-            "Cl_prior_amplitude": None,
-        }}},
+            "Cl_prior": {"amplitude": None}}},
         "compsep": {"double_precision": True},
-        "experiments": {"Sim": {"bands": {"Band100": {"freq": 100.0}}}},
+        "experiments": {"Sim": {**BAND, "bands": {"Band100": {"freq": 100.0}}}},
     }
     (tmp_path / "chains_compsep").mkdir()
     (tmp_path / "chains_bands").mkdir()
     with h5py.File(tmp_path / "chains_compsep/chain01_iter0001.h5", "w") as handle:
-        handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+        handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
         handle["comps/cmb/alms"] = np.zeros((1, hp.Alm.getsize(lmax)), dtype=complex)
         handle["comps/cmb/sed/nu_ref"] = 1.0
         handle["comps/cmb/amp_fwhm_arcmin"] = 0.0
@@ -433,19 +436,18 @@ def test_cli_reuses_setup_across_iterations_and_realizations(
     for band in range(len(nsides)):
         bands[f"Band{band}"] = {"freq": 70.0 + 30.0*band}
     params = {
+        **BASE,
         "components": {
-            "cmb": {"enabled": True, "component_class": "CMB", "params": {
+            "cmb": {"component_class": "CMB",
                 "polarization": "I", "lmax": lmax,
-                "Cl_prior_amplitude": None,
-            }},
-            "dust": {"enabled": True, "component_class": "ThermalDust", "params": {
+                "Cl_prior": {"amplitude": None}},
+            "dust": {"component_class": "ThermalDust",
                 "polarization": "I", "lmax": lmax,
-                "Cl_prior_amplitude": None,
-                "nu_ref": 100.0, "beta": 1.54, "T": 20.0,
-            }},
+                "Cl_prior": {"amplitude": None},
+                "nu_ref": 100.0, "beta": 1.54, "T": 20.0},
         },
         "compsep": {"double_precision": True},
-        "experiments": {"Sim": {"bands": bands}},
+        "experiments": {"Sim": {**BAND, "bands": bands}},
     }
     (tmp_path / "chains_compsep").mkdir()
     (tmp_path / "chains_bands").mkdir()
@@ -454,7 +456,7 @@ def test_cli_reuses_setup_across_iterations_and_realizations(
         dust = np.zeros((1, hp.Alm.getsize(lmax)), dtype=complex)
         dust[0, 0] = 2*iteration*np.sqrt(4*np.pi)
         with h5py.File(compsep_path, "w") as handle:
-            handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+            handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
             handle["comps/cmb/alms"] = np.zeros_like(dust)
             handle["comps/dust/alms"] = dust
             handle["comps/cmb/sed/nu_ref"] = 1.0
@@ -580,7 +582,7 @@ def test_invalid_batch_options_are_rejected(options: list[str], monkeypatch: pyt
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("stored_unit", [*SUPPORTED_BAND_UNITS, "mixed"])
+@pytest.mark.parametrize("stored_unit", [*MAP_UNITS, "mixed"])
 def test_cli_uses_thermodynamic_units_throughout(
     stored_unit: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -590,19 +592,18 @@ def test_cli_uses_thermodynamic_units_throughout(
     npix = hp.nside2npix(nside)
     cmb_ref = 217.0  # A reference far from the RJ limit also exposes spectrum-unit errors.
     params = {
+        **BASE,
         "components": {
-            "cmb": {"enabled": True, "component_class": "CMB", "params": {
+            "cmb": {"component_class": "CMB",
                 "polarization": "I", "lmax": lmax, "nu_ref": cmb_ref,
-                "Cl_prior_amplitude": None,
-            }},
-            "dust": {"enabled": True, "component_class": "ThermalDust", "params": {
+                "Cl_prior": {"amplitude": None}},
+            "dust": {"component_class": "ThermalDust",
                 "polarization": "I", "lmax": lmax,
                 "nu_ref": 353.0, "beta": 1.54, "T": 20.0,
-                "Cl_prior_amplitude": None,
-            }},
+                "Cl_prior": {"amplitude": None}},
         },
         "compsep": {"double_precision": True},
-        "experiments": {"Sim": {"bands": {
+        "experiments": {"Sim": {**BAND, "bands": {
             "Band100": {"freq": 100.0}, "Band353": {"freq": 353.0},
         }}},
     }
@@ -616,7 +617,7 @@ def test_cli_uses_thermodynamic_units_throughout(
     dust_alm[0] = 50.0
     dust_alm[hp.Alm.getidx(lmax, 4, 2)] = 10.0 + 5.0j
     with h5py.File(chain_path, "w") as handle:
-        handle["metadata/parameter_file_as_string"] = yaml.safe_dump(params)
+        handle["metadata/parameter_file_as_string"] = dump_resolved(resolve_params(params))
         handle["comps/cmb/alms"] = cmb_alm[None, :] / rj_to_band_unit_factor(cmb_ref, "uK_CMB")
         handle["comps/dust/alms"] = dust_alm[None, :]
         handle["comps/cmb/sed/nu_ref"] = cmb_ref
@@ -625,7 +626,7 @@ def test_cli_uses_thermodynamic_units_throughout(
         handle["comps/dust/sed/T"] = 20.0
         handle["comps/dust/sed/nu_ref"] = 353.0
         handle["comps/dust/amp_fwhm_arcmin"] = 0.0
-    components = cr._build_intensity_components(as_bunch_recursive(params), str(chain_path))
+    components = cr._build_intensity_components(params_from_dict(params), str(chain_path))
     foregrounds = cr.CompList([comp for comp in components if not isinstance(comp, cr.CMB)])
     signal_maps = []
     ivar_maps = []
@@ -708,14 +709,13 @@ def saved_component_sample(request: pytest.FixtureRequest, tmp_path: Path) -> tu
         ("dust", "ThermalDust", {"nu_ref": 353.0, "beta": 1.54, "T": 20.0}),
         ("sync", "Synchrotron", {"nu_ref": 30.0, "beta": -3.1}),
     ]:
-        components[name] = {"enabled": True, "component_class": component_class, "params": {
+        components[name] = {"component_class": component_class,
             "polarization": request.param, "lmax": lmax,
-            "Cl_prior_amplitude": None, **sed,
-        }}
-    config = {"components": components, "compsep": {"double_precision": True},
+            "Cl_prior": {"amplitude": None}, **sed}
+    config = {**BASE, "components": components, "compsep": {"double_precision": True},
               "output": {"dir": str(tmp_path), "chains": {"write": [1]}}}
-    params = as_bunch_recursive(config)
-    params.parameter_file_as_string = yaml.safe_dump(config)
+    params = params_from_dict(config)
+    params.resolved_text, params.code_version = yaml.safe_dump(config), "test"
     (tmp_path / "chains_compsep").mkdir()
     comp_list = cr.CompList.init_from_params(params)
     intrinsic = {}
@@ -812,3 +812,13 @@ def test_missing_component_state_is_rejected(saved_component_sample: tuple, data
         del handle[f"comps/dust/{dataset}"]
     with pytest.raises(ValueError, match=f"Missing component state.*comps/dust/{dataset}"):
         cr._build_intensity_components(params, chain_path)
+
+
+def test_parameters_from_an_older_parameter_format_are_read_as_written(tmp_path: Path):
+    """A key that this version of C4 does not know is kept, and a chain without a code version
+    is read too."""
+    (tmp_path / "chains_compsep").mkdir()
+    with h5py.File(tmp_path / "chains_compsep" / "chain01_iter0001.h5", "w") as handle:
+        handle["metadata/parameter_file_as_string"] = "not_a_parameter_any_more: {a: 1}\n"
+
+    assert cr._load_params_from_chain(str(tmp_path)).not_a_parameter_any_more.a == 1

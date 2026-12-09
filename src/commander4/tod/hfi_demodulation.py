@@ -140,13 +140,13 @@ class HFIModulation(TODStep):
 
         Before demodulation, one detector-scan follows
 
-        ``d[p] = baseline[parity] + sign[parity] * (gain * sky[p] + pulses[p] + ...) + noise[p]``,
+        `d[p] = baseline[parity] + sign[parity] * (gain * sky[p] + pulses[p] + ...) + noise[p]`,
 
-        where the signs are ``(+phase, -phase)`` for Python's even/odd indices. The residual is the
+        where the signs are `(+phase, -phase)` for Python's even/odd indices. The residual is the
         demodulated TOD with every model removed except the baselines, so each sample holds
-        ``sign[parity] * baseline[parity] + noise``. With independent white noise, each baseline
-        has posterior mean ``sign[parity]`` times the masked residual mean of its parity, and
-        posterior standard deviation ``sigma0/sqrt(number of samples)``.
+        `sign[parity] * baseline[parity] + noise`. With independent white noise, each baseline
+        has posterior mean `sign[parity]` times the masked residual mean of its parity, and
+        posterior standard deviation `sigma0/sqrt(number of samples)`.
 
         Returns:
             Running sums over this rank's accepted detector-scans, for the log line in `sample`:

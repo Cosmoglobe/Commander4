@@ -24,7 +24,7 @@ from commander4.data_models.band import Band
 from commander4.data_models.band_map import BandMap
 from commander4.sky.component import Component
 from commander4.sky.diffuse_components import DiffuseComponent
-from commander4.parameters.schema import SPLIT_POLS
+from commander4.parameters.bands import SPLIT_POLS
 from commander4.math_utils.arithmetic import inplace_scale_add, inplace_add_scaled_vec
 from commander4.math_utils.sht import alm_to_map
 
@@ -52,7 +52,7 @@ class CompList:
 
     @classmethod
     def init_from_params(cls, params: Bunch) -> CompList:
-        """The views of every enabled component under `components` in the parameter file.
+        """The views of every component under `components` in the parameter file.
 
         Every rank gets the same list, whatever part of it the rank solves. A view that no rank
         solves (such as the QU view in a run without polarized bands) keeps its starting value.
@@ -60,17 +60,8 @@ class CompList:
         comp_list = []
         for comp_name in params.components:
             component = params.components[comp_name]
-            if not component.enabled:
-                continue
-            component_cls = getattr(sky, component.component_class, None)
-            if not isinstance(component_cls, type) or not issubclass(component_cls, Component):
-                raise ValueError(f"Unknown component_class {component.component_class!r} for "
-                                 f"component {comp_name!r}.")
-            if ("polarization" not in component.params
-                    or component.params.polarization not in SPLIT_POLS):
-                raise ValueError(f"'components.{comp_name}.params.polarization' must be "
-                                 f"one of {list(SPLIT_POLS)}.")
-            for pol in SPLIT_POLS[component.params.polarization]:
+            component_cls = getattr(sky, component.component_class)
+            for pol in SPLIT_POLS[component.polarization]:
                 comp_list.append(component_cls(params, comp_name, pol))
         return cls(comp_list)
 

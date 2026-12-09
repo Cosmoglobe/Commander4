@@ -17,8 +17,8 @@ class DistributedCG:
 
     `lhs` applies A, and `precond` the preconditioner. Every rank calls `lhs`, which does the MPI
     communication, but only the master gets its result and does the rest of the iteration. Call
-    `step()` until ``err`` is small enough, and read the solution from ``x``. ``err`` is
-    ``(r . precond(r)) / (b . precond(b))``, the squared preconditioned residual relative to that
+    `step()` until `err` is small enough, and read the solution from `x`. `err` is
+    `(r . precond(r)) / (b . precond(b))`, the squared preconditioned residual relative to that
     of the right-hand side, as in C3. It means the same with and without a starting guess.
     """
     def __init__(self, lhs, b, is_master: bool, x0=None, precond=identity_preconditioner,
@@ -73,9 +73,9 @@ class DistributedCG:
             self.p = self.r
 
     def step(self):
-        """Take one CG step, which updates ``x``, ``i`` and ``err``.
+        """Take one CG step, which updates `x`, `i` and `err`.
 
-        ``err`` becomes exactly 0 when the residual is zero to machine precision. The solution
+        `err` becomes exactly 0 when the residual is zero to machine precision. The solution
         cannot improve after that, and further steps change nothing.
         """
         # Full vectors: p, Ap, x, r, z. Ap and z not in memory at the

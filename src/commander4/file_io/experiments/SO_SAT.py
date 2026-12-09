@@ -1,10 +1,8 @@
-"""TOD reader for the Simons Observatory Small Aperture Telescopes (``experiment_id: SO_SAT``)."""
-import numpy as np
+"""TOD reader for the Simons Observatory Small Aperture Telescopes (`experiment_id: SO_SAT`)."""
 from mpi4py import MPI
 from pixell.bunch import Bunch
 
 from commander4.file_io.experiments.base_reader import TODReader
-from commander4.tod.noise.psd import NoisePSDOof
 
 
 class SOSATReader(TODReader):
@@ -12,11 +10,9 @@ class SOSATReader(TODReader):
 
     `ScanBoresightPointing` rebuilds each detector's pixels and angles from these. The LAT files
     instead carry each detector's pointing directly.
+
+    The instrument's values (flag bits, noise priors, bands, detectors) are in
+    `params/instruments/so_sat.yml`, which a run file includes.
     """
-    def __init__(self, band_comm: MPI.Comm, params: Bunch, experiment: Bunch, band: Bunch):
-        super().__init__(band_comm, params, experiment, band,
-                         boresight_pointing=True,
-                         noise_model=NoisePSDOof(P_active_mean=[np.nan, 0.1, -5.0],
-                                                 P_uni=[[np.nan, np.nan],  # sigma0
-                                                        [0.01, 100.0],     # fknee
-                                                        [-5.0, 0.0]]))     # alpha
+    def __init__(self, band_comm: MPI.Comm, experiment_name: str, band: Bunch):
+        super().__init__(band_comm, experiment_name, band, boresight_pointing=True)

@@ -19,7 +19,6 @@ from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.band_map import BandMap
 from commander4.tod.samples import TODSamples
 from commander4.diagnostics.performance import benchmark, log_memory
-from commander4.parameters.schema import resolve_param
 from commander4.tod.mapmaking.binned import BinnedMapmaker
 from commander4.tod.mapmaking.cg import CGMapmaker
 from commander4.tod.mapmaking.output import finalize_band_maps
@@ -53,12 +52,9 @@ def tod2map(experiment_data: DetectorGroupTOD, tod_samples: TODSamples, compsep_
     band_comm = tod_samples.band_comm
     noise, selection = tod_samples.noise, tod_samples.selection
     far_sidelobes = tod_samples.far_sidelobes
-    exp, band = experiment_data.experiment_name, experiment_data.band_name
-    # The band's own mapmaker, else the experiment's, else the common one.
-    mapmaker = resolve_param(params, "mapmaker", (f"experiments.{exp}.bands.{band}",
-                                                  f"experiments.{exp}", "tod_processing"),
-                             legal_values=("CG", "bin"))
-    use_cg = mapmaker == "CG"
+    band_params = params.experiments[experiment_data.experiment_name].bands[
+        experiment_data.band_name]
+    use_cg = band_params.tod_processing.mapmaker == "CG"
     include = params.output.chains.include
     corr_noise_active = noise.cfg.enabled and iteration >= noise.cfg.from_iter
     _, selection_active = selection.status(iteration, noise.cfg)
@@ -74,11 +70,11 @@ def tod2map(experiment_data: DetectorGroupTOD, tod_samples: TODSamples, compsep_
         map_names.append("orbdipole")
     if corr_noise_active and include.corr_noise_maps:
         map_names.append("corrnoise")
-    if sidelobe_active and getattr(include, "sidelobe_maps", False):
+    if sidelobe_active and include.sidelobe_maps:
         map_names.append("sidelobe")
-    if getattr(include, "residual_maps", False):
+    if include.residual_maps:
         map_names.append("res")
-    count_hits = getattr(include, "hit_maps", False)
+    count_hits = include.hit_maps
     with benchmark("setup"):
         binned = BinnedMapmaker(experiment_data.pixel_domain, pols, map_names,
                                 count_hits=count_hits)
@@ -110,7 +106,7 @@ def tod2map(experiment_data: DetectorGroupTOD, tod_samples: TODSamples, compsep_
         n_corr_est = None
         if corr_noise_active:
             n_corr_est = noise.sample_scan(view, rng)
-        elif noise.cfg.sample_sigma0:
+        elif noise.sigma0_cfg.enabled:
             # No correlated noise this iteration: estimate sigma0 alone.
             noise.sample_sigma0(view)
         # Too few valid samples under the ncorr mask give sigma0 = inf. Reject it.

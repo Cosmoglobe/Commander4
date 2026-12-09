@@ -51,11 +51,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}  # No TOD processing
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -68,14 +63,12 @@ compsep:
   # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
   per_pixel_sampling_groups:
     sample_amps_perpix:
-      enabled: true
       comps: all
       bands: all
 
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -91,56 +84,44 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "maps_WMAP.yml"
+    ? !include "maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "maps_LFI_nside512.yml"
+    ? !include "maps_LFI_nside512.yml"
 
     ###### HFI MAPS ######
-    !import "maps_HFI_nside512.yml"
+    ? !include "maps_HFI_nside512.yml"
 
 # ----------------------------------------
 # COMPONENTS
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      lmax: 2048
+    polarization: "IQU"
+    lmax: 2048
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: 1.56
-      T: 20
-      nu_ref: 545.0
-      lmax: 4096
+    polarization: "IQU"
+    beta: 1.56
+    T: 20
+    nu_ref: 545.0
+    lmax: 4096
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: -3.1
-      nu_ref: 30
-      lmax: 1024
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 1024
 
-  ff:
-    enabled: false
+  ff: !disable
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      T: 7000
-      nu_ref: 40
-      lmax: 1024
+    polarization: "I"
+    T: 7000
+    nu_ref: 40
+    lmax: 1024
 
 # ----------------------------------------
 # EXPERIMENTS

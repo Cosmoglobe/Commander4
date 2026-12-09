@@ -1,18 +1,18 @@
 """Sky components (swappable) and the per-band sky-model builder.
 
-Each ``SkyComponent`` produces a beam-smoothed, band-resolution sky map (uK_RJ, the Stokes channels
+Each `SkyComponent` produces a beam-smoothed, band-resolution sky map (uK_RJ, the Stokes channels
 of the band's polarization) for a given band:
 
     band_map(band) -> ndarray (npol, npix_eval)
 
 Frequency scaling reuses Commander4's component SED classes
-(``commander4.sky.component``), so the simulated sky's spectral behaviour is *by
+(`commander4.sky.component`), so the simulated sky's spectral behaviour is *by
 construction* the model the main code assumes. Spatial templates come from PySM3 presets (or a FITS
 map) for foregrounds and a CAMB realization for the CMB, the same pattern as
-``commander4.simulations.inplace_litebird_sim``, generalized and de-hard-coded.
+`commander4.simulations.inplace_litebird_sim`, generalized and de-hard-coded.
 
-Add a new component by mapping its ``component_class`` to a ``SkyComponent`` subclass in
-``_COMPONENT_BUILDERS``.
+Add a new component by mapping its `component_class` to a `SkyComponent` subclass in
+`_COMPONENT_BUILDERS`.
 """
 import logging
 import os
@@ -23,6 +23,8 @@ from numpy.typing import NDArray
 from pixell.bunch import Bunch
 
 import commander4.sky as c4comp
+from commander4.parameters.resolve import as_bunch_recursive, fill_defaults
+from commander4.parameters.spec.components import COMPONENT_PARAMS
 from simgen.config import bget
 
 logger = logging.getLogger(__name__)
@@ -38,30 +40,31 @@ _POL_ROWS = {"I": [0], "QU": [1, 2], "IQU": [0, 1, 2]}
 
 
 def _scalar_nu_ref(comp_params: Bunch) -> float:
-    """Single reference frequency (the I value if ``nu_ref`` is an ``[I, QU]`` pair)."""
+    """Single reference frequency (the I value if `nu_ref` is an `[I, QU]` pair)."""
     nu_ref = comp_params.nu_ref
     return float(nu_ref[0] if isinstance(nu_ref, (list, tuple)) else nu_ref)
 
 
 def _build_c4_component(comp_cfg: Bunch, global_params: Bunch):
-    """Instantiate the matching Commander4 component (used only for its ``get_sed``).
+    """Instantiate the matching Commander4 component (used only for its `get_sed`).
 
-    The C4 component gets the settings of the sim's ``components`` block that its class knows
-    (``cls.DEFAULTS``); the block also holds settings of the simulator itself, such as
-    ``template``. The SED parameters (beta/T/nu_ref) must be supplied by the user. A missing
-    ``polarization`` is IQU, and a missing ``lmax``, or ``lmax: "full"``, is 2.5*nside.
+    The C4 component gets the settings of the sim's `components` block that C4's registry knows
+    for its class, with the registry's defaults for the rest; the block also holds settings of the
+    simulator itself, such as `template`. The SED parameters (beta/T/nu_ref) must be supplied by
+    the user. A missing `polarization` is IQU, and a missing `lmax`, or `lmax: "full"`, is
+    2.5*nside.
     """
-    cls = getattr(c4comp, comp_cfg.component_class)
-    cp = Bunch(polarization="IQU", lmax="full")
-    for key, val in comp_cfg.params.items():
-        if key in cls.DEFAULTS:
-            cp[key] = val
-    if cp.lmax == "full":
-        cp.lmax = (global_params.nside * 5) // 2
-    double_precision = bget(global_params, "double_precision", False)
-    c4_params = Bunch(components=Bunch({comp_cfg._name: Bunch(params=cp)}),
-                      compsep=Bunch(double_precision=double_precision))
-    return cls(c4_params, comp_cfg._name, "I")
+    spec = COMPONENT_PARAMS[comp_cfg.component_class]
+    cp = {"polarization": "IQU", "lmax": "full"}
+    cp.update({key: val for key, val in comp_cfg.items() if key in spec})
+    if cp["lmax"] == "full":
+        cp["lmax"] = (global_params.nside * 5) // 2
+    path = ("components", comp_cfg._name)
+    c4_params = as_bunch_recursive({
+        "components": {comp_cfg._name: {"component_class": comp_cfg.component_class,
+                                        **fill_defaults(cp, spec, path)}},
+        "compsep": {"double_precision": bget(global_params, "double_precision", False)}})
+    return getattr(c4comp, comp_cfg.component_class)(c4_params, comp_cfg._name, "I")
 
 
 def _select_pol(iqu_map: NDArray, polarization: str) -> NDArray:
@@ -79,14 +82,14 @@ class SkyComponent(ABC):
 
     @abstractmethod
     def band_map(self, band) -> NDArray[np.floating]:
-        """Beam-smoothed (npol, npix_eval) map for ``band``, in the band's unit (uK_RJ)."""
+        """Beam-smoothed (npol, npix_eval) map for `band`, in the band's unit (uK_RJ)."""
 
     def truth_map(self, nside: int) -> NDArray[np.floating]:
-        """This component's input *amplitude*: the (3, npix) IQU sky at its own ``nu_ref``.
+        """This component's input *amplitude*: the (3, npix) IQU sky at its own `nu_ref`.
 
-        Unsmoothed and in the run's sky unit, so that ``truth_map(nside) * get_sed(nu)``, smoothed
-        by the band beam, reproduces ``band_map``. That is exactly the quantity a Commander4
-        ``DiffuseComponent`` carries in its alms (see ``write_component_truth_maps``).
+        Unsmoothed and in the run's sky unit, so that `truth_map(nside) * get_sed(nu)`, smoothed
+        by the band beam, reproduces `band_map`. That is exactly the quantity a Commander4
+        `DiffuseComponent` carries in its alms (see `write_component_truth_maps`).
         """
         raise NotImplementedError(
             f"Sky component {type(self).__name__} does not define truth_map; either implement it "
@@ -114,13 +117,13 @@ class DiffuseComponent(SkyComponent):
 
     The IQU template is realized once at the component's reference frequency and turned into alms;
     for each band they are beam-smoothed, synthesized at the band nside (see `_synthesize`) and
-    multiplied by the C4 ``get_sed(band.freq)``.
+    multiplied by the C4 `get_sed(band.freq)`.
     """
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
         self.c4 = _build_c4_component(comp_cfg, global_params)
-        self.nu_ref = _scalar_nu_ref(comp_cfg.params)
-        self.template_cfg = bget(comp_cfg.params, "template", Bunch())
+        self.nu_ref = _scalar_nu_ref(comp_cfg)
+        self.template_cfg = bget(comp_cfg, "template", Bunch())
         self.units = bget(global_params, "units", "uK_RJ")
         self._template_iqu: NDArray | None = None   # (3, npix_base), uK_RJ, unsmoothed
         self._alms: NDArray | None = None           # (3, nalm), TEB alms of the template
@@ -165,7 +168,7 @@ class DiffuseComponent(SkyComponent):
 class CMBComponent(SkyComponent):
     """CMB realization from CAMB (optionally plus the solar dipole), scaled to each band.
 
-    The realization is drawn once in uK_CMB at the configured ``seed``; per band it is beam-smoothed
+    The realization is drawn once in uK_CMB at the configured `seed`; per band it is beam-smoothed
     and converted from uK_CMB to the band unit at the band frequency (the CMB SED).
     """
     _DEFAULT_COSMO = dict(H0=67.5, ombh2=0.022, omch2=0.122, mnu=0.06, omk=0.0,
@@ -173,16 +176,16 @@ class CMBComponent(SkyComponent):
 
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
-        self.lmax = bget(comp_cfg.params, "lmax", 3 * global_params.nside - 1)
+        self.lmax = bget(comp_cfg, "lmax", 3 * global_params.nside - 1)
         if self.lmax == "full":
             self.lmax = (global_params.nside * 5) // 2
         # Commander4's CMB stores its amplitude in uK_RJ referenced to `nu_ref` (default 1 GHz,
         # where uK_RJ ~= uK_CMB), and its SED is the thermodynamic-to-RJ ratio relative to it.
-        self.nu_ref = float(bget(comp_cfg.params, "nu_ref", 1.0))
+        self.nu_ref = float(bget(comp_cfg, "nu_ref", 1.0))
         self.units = bget(global_params, "units", "uK_RJ")
         self.seed = int(bget(global_params, "seed", 0))
-        self.solar_dipole = bool(bget(comp_cfg.params, "solar_dipole", False))
-        self.cosmo = {**self._DEFAULT_COSMO, **bget(comp_cfg.params, "cosmology", {})}
+        self.solar_dipole = bool(bget(comp_cfg, "solar_dipole", False))
+        self.cosmo = {**self._DEFAULT_COSMO, **bget(comp_cfg, "cosmology", {})}
         self._alms: NDArray | None = None   # (3, nalm), uK_CMB
 
     def _build_alms(self) -> NDArray:
@@ -232,11 +235,11 @@ class CMBComponent(SkyComponent):
 class GriddedPointSources(SkyComponent):
     """Synthetic sky: equal-amplitude point sources on a regular (lon, lat) grid.
 
-    Sources are placed at the nodes of a regular grid (``nlon`` x ``nlat``) spanning ``lon_range_deg``
-    x ``lat_range_deg`` (Galactic), each with the same intensity ``amplitude`` (in the band unit,
+    Sources are placed at the nodes of a regular grid (`nlon` x `nlat`) spanning `lon_range_deg`
+    x `lat_range_deg` (Galactic), each with the same intensity `amplitude` (in the band unit,
     before beam smoothing). The map is intensity-only (Q/U stay zero). By default the amplitude is
-    frequency-independent ("same amplitude" in every band); a power-law SED ``(nu/nu_ref)^beta`` can
-    be enabled with a non-zero ``beta``.
+    frequency-independent ("same amplitude" in every band); a power-law SED `(nu/nu_ref)^beta` can
+    be enabled with a non-zero `beta`.
 
     Params:
         amplitude: per-source intensity in the band unit (pre-smoothing pixel value).
@@ -246,15 +249,14 @@ class GriddedPointSources(SkyComponent):
     """
     def __init__(self, comp_cfg: Bunch, global_params: Bunch):
         super().__init__(comp_cfg, global_params)
-        p = comp_cfg.params
-        self.amplitude = float(bget(p, "amplitude", 1.0e3))
-        self.nlon = int(bget(p, "nlon", 12))
-        self.nlat = int(bget(p, "nlat", 6))
-        self.lon_range = bget(p, "lon_range_deg", [0.0, 360.0])
-        self.lat_range = bget(p, "lat_range_deg", [-80.0, 80.0])
-        self.beta = float(bget(p, "beta", 0.0))
-        self.nu_ref = float(bget(p, "nu_ref", 100.0))
-        self.polarization = bget(p, "polarization", "I")
+        self.amplitude = float(bget(comp_cfg, "amplitude", 1.0e3))
+        self.nlon = int(bget(comp_cfg, "nlon", 12))
+        self.nlat = int(bget(comp_cfg, "nlat", 6))
+        self.lon_range = bget(comp_cfg, "lon_range_deg", [0.0, 360.0])
+        self.lat_range = bget(comp_cfg, "lat_range_deg", [-80.0, 80.0])
+        self.beta = float(bget(comp_cfg, "beta", 0.0))
+        self.nu_ref = float(bget(comp_cfg, "nu_ref", 100.0))
+        self.polarization = bget(comp_cfg, "polarization", "I")
 
     def _source_pixels(self, nside: int) -> NDArray[np.integer]:
         # Avoid placing a duplicate source at both 0 and 360 deg when the grid spans the full circle.
@@ -326,10 +328,10 @@ _COMPONENT_BUILDERS: dict[str, type[SkyComponent]] = {
 
 
 def build_components(params: Bunch) -> list[SkyComponent]:
-    """Instantiate enabled sky components from the (C4-style) top-level ``components`` block."""
+    """Instantiate enabled sky components from the (C4-style) top-level `components` block."""
     components = []
     for _, comp_cfg in params.components.items():
-        if not bget(comp_cfg, "enabled", False):
+        if not bget(comp_cfg, "enabled", True):
             continue
         cls = _COMPONENT_BUILDERS.get(comp_cfg.component_class)
         if cls is None:
@@ -342,13 +344,13 @@ def build_components(params: Bunch) -> list[SkyComponent]:
 
 def write_component_truth_maps(output_dir: str, components: list[SkyComponent],
                                nside: int, units: str) -> None:
-    """Write each component's input amplitude map to ``<output_dir>/truth_<name>.fits``.
+    """Write each component's input amplitude map to `<output_dir>/truth_<name>.fits`.
 
     The map is the component's *amplitude*, not its contribution to any band: the unsmoothed IQU
     sky at the component's own reference frequency, in the run's sky unit. That is exactly what a
-    Commander4 ``DiffuseComponent`` holds in its alms, so the file can be handed straight back to
-    the matching component as ``init_from`` (start the chain at the truth) or as
-    ``amp_prior_mean_map`` (the mean mu of the Gaussian amplitude prior). It is also what a
+    Commander4 `DiffuseComponent` holds in its alms, so the file can be handed straight back to
+    the matching component as `init_from` (start the chain at the truth) or as
+    `amp_prior_mean_map` (the mean mu of the Gaussian amplitude prior). It is also what a
     recovered component map has to be compared against. Beams and the per-band SED scaling are
     applied by Commander4's mixing operator, so neither is baked in here.
 
@@ -371,7 +373,7 @@ def write_component_truth_maps(output_dir: str, components: list[SkyComponent],
 
 
 def write_source_catalogue(output_dir: str, comp: SkyComponent, nside: int) -> None:
-    """Write a point-source component's source list to ``<output_dir>/catalogue_<name>.dat``.
+    """Write a point-source component's source list to `<output_dir>/catalogue_<name>.dat`.
 
     The format is the whitespace-separated table Commander4's `RadioSources.read_dat_to_bunch`
     expects: comment lines, of which the last one before the data names the columns. Point it at
@@ -395,8 +397,8 @@ def build_band_sky_maps(params: Bunch, bands: list,
                         truth_map_dir: str | None = None) -> dict[str, NDArray[np.floating]]:
     """Build the summed (npol, npix_eval) sky map for every band. Call on one rank, then broadcast.
 
-    When ``truth_map_dir`` is given, each component's input amplitude map is also written there
-    (see ``write_component_truth_maps``); this happens here because it is where the constructed
+    When `truth_map_dir` is given, each component's input amplitude map is also written there
+    (see `write_component_truth_maps`); this happens here because it is where the constructed
     components live, and rebuilding them would mean re-running PySM3/CAMB.
     """
     components = build_components(params)
@@ -416,9 +418,9 @@ def build_band_sky_maps(params: Bunch, bands: list,
 
 def compute_orbital_dipole(vsun: NDArray, pix: NDArray, nside: int, freq: float,
                            units: str) -> NDArray[np.floating]:
-    """Relativistic orbital dipole along ``pix`` for velocity ``vsun`` (m/s, Galactic), in ``units``.
+    """Relativistic orbital dipole along `pix` for velocity `vsun` (m/s, Galactic), in `units`.
 
-    Ported from ``inplace_litebird_sim.get_orbital_dipole``: amplitude is computed in K_CMB then
+    Ported from `inplace_litebird_sim.get_orbital_dipole`: amplitude is computed in K_CMB then
     converted to the band unit at the band frequency.
     """
     import ducc0

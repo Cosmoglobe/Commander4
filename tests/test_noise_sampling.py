@@ -13,8 +13,16 @@ from commander4.tod.noise.psd import NoisePSD2Oof, NoisePSDOof, NoisePSDWhite
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.noise.sample_ncorr import (sample_correlated_noise,
                                                     corr_noise_realization_with_gaps)
+from commander4.parameters.resolve import params_from_dict
 from commander4.tod.noise.sampling import Noise
+from param_fakes import BAND, BASE
 from tod_step_fakes import make_step
+
+
+def _band_params(**tod_processing) -> Bunch:
+    """Parameters with band BAND of experiment EXP, with the `tod_processing` blocks given."""
+    return params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {
+        "BAND": {"tod_processing": tod_processing}}}}})
 
 
 def _synth_noise_from_psd(P: np.ndarray, ntod: int, seed: int) -> np.ndarray:
@@ -112,17 +120,19 @@ def test_the_white_model_starts_from_the_file_sigma0_and_refuses_correlated_nois
     """The files hold (gain, sigma0, fknee, alpha); the white model keeps sigma0 only. Without a
     correlated-noise spectrum, nothing would constrain n_corr."""
     det = SimpleNamespace(det_idx_fullband=0, init_scalars=np.array([2.0, 3.0, 0.1, -1.5]))
-    band = SimpleNamespace(nscans=1, ndet=1, band_name="BAND", noise_model=NoisePSDWhite(),
+    band = SimpleNamespace(nscans=1, ndet=1, experiment_name="EXP", band_name="BAND",
+                           noise_model=NoisePSDWhite(),
                            iter_detector_scans=lambda: iter([(0, det)]))
-    noise = Noise(band, Bunch(tod_processing=Bunch()), Bunch(), MPI.COMM_SELF, 1)
+    my_band = _band_params().experiments.EXP.bands.BAND
+    noise = Noise(band, None, my_band, MPI.COMM_SELF, 1)
     np.testing.assert_array_equal(noise.noise_params, [[[3.0]]])
+    my_band = _band_params(corr_noise={"enabled": True}).experiments.EXP.bands.BAND
     with pytest.raises(ValueError, match="corr_noise.enabled"):
-        Noise(band, Bunch(tod_processing=Bunch(corr_noise=Bunch(enabled=True))), Bunch(),
-              MPI.COMM_SELF, 1)
+        Noise(band, None, my_band, MPI.COMM_SELF, 1)
 
 
 def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
-    """`Noise.sample_sigma0` uses `corr_noise.sigma0_decimation`, as C3's HFI routine does (2).
+    """`Noise.sample_sigma0` uses `sigma0.decimation`, as C3's HFI routine does (2).
 
     The TOD is white noise of unit rms averaged over neighbouring pairs of samples, which removes
     the power at the Nyquist frequency. The pairwise estimate on the samples gives 1/sqrt(2). On
@@ -132,7 +142,7 @@ def test_sigma0_without_n_corr_block_averages_by_the_decimation_setting():
     white = np.random.default_rng(5).normal(0.0, 1.0, 40001)
     tod = (white[1:] + white[:-1])/np.sqrt(2)
     mask = np.ones(tod.size, dtype=bool)
-    noise = make_step(Noise, settings={"corr_noise": {"sigma0_decimation": 2}})
+    noise = make_step(Noise, settings={"sigma0": {"enabled": True, "decimation": 2}})
     noise.noise_params = np.zeros((1, 1, 1))
     view = SimpleNamespace(iscan=0, idet=0, fsamp=1.0, get_tod=lambda: tod,
                            get_mask=lambda proc_mask_type: mask)
@@ -443,10 +453,9 @@ class TestNoisePSD2Oof:
     def test_fit_range_from_the_parameter_file_sets_every_sampled_window(self):
         """The shared fit limits must reach all four sampled parameters, not just fknee/alpha."""
         m = NoisePSD2Oof()
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch()))),
-                       tod_processing=Bunch(corr_noise=Bunch(
-                           enabled=True, psd_fit_nu_min=0.5, psd_fit_nu_max=4.0)))
-        m.apply_param_file(params, "EXP", "B")
+        params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {
+            "BAND": {"psd_fit_nu_min": 0.5, "psd_fit_nu_max": 4.0}}}}})
+        m.apply_param_file(params.experiments.EXP.bands.BAND)
         np.testing.assert_array_equal(m.nu_fit[1:], np.tile([0.5, 4.0], (4, 1)))
         assert np.all(np.isnan(m.nu_fit[0]))   # the sigma0 row is left alone
 
@@ -605,13 +614,12 @@ class TestSampleCorrelatedNoise:
     @pytest.mark.parametrize("psd_bin", [False, True])
     def test_configured_model_window_reaches_psd_sampling(self, psd_bin: bool) -> None:
         """The production sampler must respect reader-applied limits on both sides of the band."""
-        params = Bunch(experiments=Bunch(EXP=Bunch(bands=Bunch(B=Bunch()))),
-                       tod_processing=Bunch(corr_noise=Bunch(
-                           enabled=True, sample_psd_params=True, sample_sigma0=False,
-                           psd_bin=psd_bin, psd_fit_nu_min=1.0, psd_fit_nu_max=2.0)))
-        config = make_step(Noise, settings=params.tod_processing).cfg
-        model = NoisePSDOof()
-        model.apply_param_file(params, "EXP", "B")
+        # sigma0 off: its estimate would see the lines that the fit window must leave out.
+        settings = {"corr_noise": {"enabled": True, "sample_psd_params": True, "psd_bin": psd_bin},
+                    "sigma0": {"enabled": False}}
+        noise = make_step(Noise, settings=settings)
+        config = noise.cfg
+        model = NoisePSDOof(nu_fit=[[np.nan, np.nan], [1.0, 2.0], [1.0, 2.0]])
         tod = np.random.default_rng(4).normal(size=4096)
         time = np.arange(tod.size) / 8.0
         contaminated = tod + 100 * np.cos(2 * np.pi * 0.5 * time)
@@ -622,7 +630,7 @@ class TestSampleCorrelatedNoise:
             result = sample_correlated_noise(
                 residual.copy(), np.ones(tod.size, dtype=bool), np.array([1.0, 0.1, -1.5]),
                 model, 8.0, rng, cg_err_tol=config.cg.err_tol, cg_max_iter=config.cg.max_iter,
-                sample_params=config.sample_psd_params, sample_sigma0=config.sample_sigma0,
+                sample_params=config.sample_psd_params, sample_sigma0=noise.sigma0_cfg.enabled,
                 psd_bin=config.psd_bin)
             results.append(result.noise_params)
         np.testing.assert_allclose(results[0], results[1], rtol=1e-9, atol=1e-11)
@@ -650,28 +658,16 @@ class TestSampleCorrelatedNoise:
         mask[2000:2050] = False
         params = np.array([sigma0, 0.3, -1.8])
 
-        rng = np.random.default_rng(5)
-        keep = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False)
-        rng = np.random.default_rng(5)
-        remove = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                         cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                         nomono=True)
-        rng = np.random.default_rng(5)
-        only = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                       onlymono=True)
-        # Default leaves the offset in n_corr; nomono projects it out; onlymono returns the offset.
-        assert np.mean(keep.n_corr[mask]) == pytest.approx(offset, abs=0.3)
-        assert np.mean(remove.n_corr[mask]) == pytest.approx(0.0, abs=1e-6)
-        assert np.allclose(only.n_corr, np.mean((base + offset)[mask]))
-        assert only.niter == 0
-        # onlymono takes precedence when both are set (contradictory; the caller logs an error).
-        rng = np.random.default_rng(5)
-        both = sample_correlated_noise((base + offset).copy(), mask, params.copy(), m, fsamp, rng,
-                                       cg_err_tol=1e-6, cg_max_iter=50, sample_params=False,
-                                       nomono=True, onlymono=True)
-        assert np.allclose(both.n_corr, only.n_corr) and both.niter == 0
+        results = {}
+        for monopole in ("keep", "remove", "only"):
+            results[monopole] = sample_correlated_noise(
+                (base + offset).copy(), mask, params.copy(), m, fsamp, np.random.default_rng(5),
+                cg_err_tol=1e-6, cg_max_iter=50, sample_params=False, monopole=monopole)
+        # keep leaves the offset in n_corr; remove projects it out; only returns the offset.
+        assert np.mean(results["keep"].n_corr[mask]) == pytest.approx(offset, abs=0.3)
+        assert np.mean(results["remove"].n_corr[mask]) == pytest.approx(0.0, abs=1e-6)
+        assert np.allclose(results["only"].n_corr, np.mean((base + offset)[mask]))
+        assert results["only"].niter == 0
 
     def test_invalid_method_names_raise(self):
         m = NoisePSDOof()

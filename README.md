@@ -46,20 +46,26 @@ Commander4 has to be run with MPI, and a parameter file has to be indicated usin
 ```
 mpirun -n 28 commander4 -p params/Planck_mapsonly/param_LFI+HFI+WMAP.yml
 ```
-The number of MPI ranks **must match the parameter file**. To quickly check how many MPI ranks you must use for any given parameter file, you can run `c4-validate-params path/to/params.yml`. The number of ranks needed is split among component separation (which always requires 1 rank per I- and QU-band specified in the `compsep` section of the parameter file) and TOD processing (where any number of ranks can be allocated in the `experiments` section of the parameter file).
+The number of MPI ranks **must match the parameter file**. To quickly check how many MPI ranks you must use for any given parameter file, you can run `c4-check-params path/to/params.yml`. The number of ranks needed is split among component separation (which always requires 1 rank per I- and QU-band specified in the `compsep` section of the parameter file) and TOD processing (where any number of ranks can be allocated in the `experiments` section of the parameter file).
 
 Note that Commander4 cannot be run as a standalone script (e.g. python src/commander4/cli.py). It must be installed, and is then run as a binary. Note also that the binary should be called directly, and running `python commander4` will not work.
 
-There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [5. Standalone Tools](#5-standalone-tools).
+There exist several standalone helper modules in Commander4 that can be useful for simulations, plotting, parameter file parsing. See [4. Standalone tools](#4-standalone-tools).
 
 ### 2.1 Parameter file
-See [params/param_explanation.yml](params/param_explanation.yml) for an exhaustive overview of the parameter file layout.
+See [params/param_reference.yml](params/param_reference.yml) for every parameter, with its default and its explanation. `c4-explain-param <path>` prints one of them, e.g. `c4-explain-param experiments.<name>.tod_processing.mapmaker`. To add a parameter, see [docs/parameter_files.md](docs/parameter_files.md).
 
-A parameter file is seven top-level blocks, each named after the part of the program that reads them: `gibbs`, `resources`, `output`, `components`, `experiments`, `tod_processing` and `compsep`.
+At start, a run writes `<output_dir>/params_resolved.yml`: every parameter with the value in force, marked `# default` where it equals its default. A value that follows from others when it is not set, such as a band's `lmax`, stays `null` there: the code computes it where it is used. It is itself a complete parameter file. Its first lines repeat the warnings the parameters gave at start, which are also in the log. `c4-resolve-params path/to/params.yml` prints it without starting a run. A value given on the command line wins over the file: `commander4 -p params.yml --set gibbs.num_iterations=2`.
 
-The MPI task counts are **derived**, not stated: component separation takes one task per enabled `compsep.bands` view (one for I, one for QU), and every other task goes to TOD processing, with at least one per enabled band. The TOD tasks are split between the bands in proportion to each band's `band_weight`: by default (`"auto"`) its number of detector-samples (ntod × detectors, from the filelists), or a number set on every band. Any `mpirun -n` that leaves each band at least one task works.
+A parameter file is six top-level blocks, each named after the part of the program that reads them: `gibbs`, `resources`, `output`, `components`, `experiments` and `compsep`. What the TOD side does with a band is its `tod_processing` block. Any key of a band, `tod_processing` included, may be written on its experiment instead, and then holds for all bands of the experiment; a band's own value wins, key by key through nested blocks. Every parameter is listed in the registry under `src/commander4/parameters/spec/`, and a run stops at start on a key the registry does not know.
 
-Parameter files can include other parameter files using `!import 'path/to/file.yml'`. The path is relative to the relevant file, unless it is absolute. `~` and environment variables such as `$HOME` are expanded, as in a shell. Note that the exact content of the imported file is inserted at the exact location of the import, and at the relevant indentation level.
+The MPI task counts are **derived**, not stated: component separation takes one task per `compsep.bands` view (one for I, one for QU), and every other task goes to TOD processing, with at least one per band. Without any sampling group under `compsep`, the run is TOD-only and takes no CompSep tasks. The TOD tasks are split between the bands in proportion to each band's `band_weight`: by default (`"auto"`) its number of detector-samples (ntod × detectors, from the filelists), or a number set on every band. Any `mpirun -n` that leaves each band at least one task works.
+
+Parameter files can include other parameter files with a line `? !include 'path/to/file.yml'`. The include works as if the file were pasted at the line: its keys join the block the line stands in, at the place of the line. The `? ` makes the line valid YAML, so editors and YAML tools can read the file. The path is relative to the file that holds the line, unless it is absolute. `~` and environment variables such as `$HOME` are expanded, as in a shell. A key may be written again after an include: two blocks merge key by key, and the later value replaces the earlier one. So to replace an included value, write the key below the `? !include` line. A block that changes its type (`model`, `component_class` or `get_from`) replaces the earlier block as a whole. A key written twice in the same block of one file is an error, since it is usually a copied block whose name was not changed. A block whose lines are all commented out keeps the block it would replace. At start, a warning lists every value that a later one replaced, and the file of the later value. `--set` values come last. `<key>: !disable` deletes that key and everything below it, as if it had never been written; it also deletes a value that came from an included file above it. This is how to leave out an experiment, a band, a component, a sampling group or a CompSep band, which have no `enabled` key. Written after a key whose block is still below it, `!disable` keeps the block in the file but out of the run, and deleting the tag brings it back. A band may also `!disable` a key written on its experiment. Mapmaking always runs and sigma0 is estimated unless switched off; every other TOD step is off unless its `enabled` is true. YAML tags other than `!include` and `!disable` are an error.
+
+What is the same in every run of an instrument is in its own file under `params/instruments/`: the reader, the flag bits, the noise priors and fit range, the bands and the detectors. A run file includes it in the experiment block, and adds or replaces what belongs to the run. A file included in an experiment may not set `tod_processing`: what the TOD side does is a choice of the run, so it is always written in a run file. A run file may include a shared base run file at its top, and replace some of its values. A band's own value wins over its experiment's, wherever each is written, also when the band's value comes from the instrument file. A value on an experiment that every band replaces therefore has no effect, and gives a warning at start. To avoid the trap, an instrument file sets a key either on the experiment or on every band, never both, and never on only some bands. This is a rule for the instrument files, not a check: a run file may change a value for some bands.
+
+A CompSep band (`compsep.bands.<name>`) either takes the map TOD processing makes of the experiment band of the same name (`get_from: tod`), with that band's polarization unless `polarization` is set; or reads a map from disk (`get_from: file`), and then describes it: `polarization`, `freq`, `fwhm` and `signal_map`.
 
 ### 2.2 Output
 A run writes everything below the single directory named by `output.dir`, which it creates:
@@ -68,6 +74,7 @@ A run writes everything below the single directory named by `output.dir`, which 
 <output_dir>/chains_bands/      # per-band TOD samples and output maps
 <output_dir>/chains_compsep/    # sky components and the fit against the band maps
 <output_dir>/plots/             # figures
+<output_dir>/params_resolved.yml  # every parameter value in force, defaults marked
 ```
 
 A log with the name `logs/run-<run-id>.log` is placed in the logs directory each run, where `<rund-id>` is a unique string starting with the current date-time. A similar failure log is also written if the program crashes.
@@ -196,7 +203,9 @@ src/commander4/
   file_io/             # Everything that touches disk: chain writing, map reading, and:
     experiments/       #   TOD readers: base_reader.py reads the standard scan files. Each other
                        #   module is named after an `experiment_id` and subclasses it.
-  parameters/          # Parameter-file parsing (parse.py) and scoped lookup + validation (schema.py).
+  parameters/          # Parameter files: the registry of all parameters (spec/), reading the files
+                       #   (parse.py), checks and defaults (resolve.py), which bands run (bands.py),
+                       #   and the text made from the registry (document.py).
   mpi/                 # Communicator setup, and the transfer of maps and sky models between the two sides.
   math_utils/          # SHTs, alm helpers, FFTs, in-place array arithmetic, the CG iteration.
   diagnostics/         # Logging, performance profiling, and the plots written alongside a chain.
@@ -220,7 +229,7 @@ Commander4 uses Python's logging system instead of `print`. A record has the for
 16:32:06 - rank   1 - tod.samples - INFO - Band Band44GHz, chain 2: continuing from run/chains_bands/LFI_Band44GHz_chain02_iter0010.h5.
 ```
 
-The console handler writes to `stderr`, while the file handler writes to `<output_dir>/logs/run-<run-id>.log`. Console and file levels are configured independently under `output.logging`. Each level also includes every level below it in this table:
+The console handler writes to `stderr`, while the file handler writes to `<output_dir>/logs/run-<run-id>.log`. Console and file levels are configured independently under `output.logging`, and `off` switches one off. Each level also includes every level below it in this table:
 | Level | Contents |
 |---|---|
 | `DEBUG` | Developer and per-rank diagnostics. |
@@ -291,42 +300,8 @@ class MyClass:
         self._calculate_something_internal()
 ```
 
-#### Type hints and docstrings.
-Functions should have type hints for all their function arguments and return type.
-
-All functions should have at least a one-line docstring. The Google docstring convension is used:
-- Argument types as type hints instead of in the docstring.
-- A one-line summary directly after the `"""` of the function as a command ("Do that"), not descriptive ("Does this").
-- Un-indented by 4 compared to the above, an optional extended explanation of the function in descriptive present tense ("This happens").
-- Use `Args:` and `Returns:` to describe arguments and return types.
-- Specify Numpy array dimensions as e.g. `(nsamp, nfreq)` when a specific array shape is expected.
-Example:
-```Python
-from numpy.typing import NDArray
-
-def project_to_plane(points: NDArray, normal: NDArray, offset: float = 0.0,
-                     normalize_input: bool = True, ) -> tuple[NDarray, NDArray]:
-    """Project 3-D points onto a plane.
-
-    The plane is defined by a normal vector and a scalar offset. Each point is moved along
-    the normal until it lies on the plane. The signed distance travelled is returned
-    alongside projected points, so the operation can be undone.
-
-    Points already on the plane are returned unchanged, with a distance of exactly zero.
-
-    Args:
-        points: (n_points, 3) Cartesian coordinates to project.
-        normal: (3,) Vector perpendicular to the plane. Need not be a unit vector unless
-            normalize_input is False.
-        offset: Signed distance from the origin to the plane, measured along the unit normal.
-        normalize_input: If True, scale normal to unit length first. Set to False only when
-            the caller has already done this, to avoid the redundant square root.
-
-    Returns:
-        A tuple of two arrays. The first is (n_points, 3), the projected points. The second
-        is (n_points,), the signed distance each point moved, positive along the normal.
-    """
-```
+#### Type hints, docstrings and comments
+See [docs/code_documentation.md](docs/code_documentation.md). In short: type hints on every function argument and return type, and at least a one-line docstring on every function and class.
 
 # 4. Standalone tools
 ### 4.1 List of standalone tools
@@ -334,11 +309,17 @@ Commander4 comes with some tools that all follow the `c4-[tool-name]` pattern. T
 ```bash
 mpirun -n 4 c4-simgen -p simgen/params/param_default.yml  # Generate simulated TOD scan files.
 
-c4-validate-params path/to/param.yml  # Gives you some info about the param-file, including how many MPI ranks it needs.
+c4-check-params path/to/param.yml  # Checks a parameter file as a run would at start, and prints how many MPI ranks it needs.
+
+c4-explain-param gibbs.seed  # Prints the default and explanation of one parameter. Without a path: of all of them.
+
+c4-resolve-params path/to/param.yml  # Prints every value the run would use, defaults marked.
+
+c4-suggest-threads path/to/param.yml  # Suggests a thread count for each CompSep rank.
 
 c4-plot-chain path/to/output-dir/  # Produces a ton of plots from a given chain.
 
-c4-diff-params path/to/param1.yml path/to/param2.yml  # Prints the difference between two parameter files.
+c4-diff-params path/to/param1.yml path/to/param2.yml  # Prints the differences between the parameters of two runs (parameter or chain files).
 
 c4-cmb-realizations path/to/output-dir/  # Generate constrained CMB realizations from saved band maps and components.
 
@@ -350,9 +331,9 @@ c4-generate-stubs  # Manually re-generate the stubs that are automatically durin
 See [`simgen/README.md`](simgen/README.md) for the simulator's parameter format and output layout.
 
 ### 4.3 Parameter file validation
-Run `c4-validate-params path/to/param.yml` to get:
-- The smallest number of MPI ranks the file can run with (`mpirun -n ...`): one per TOD band, plus the CompSep ranks.
-- Info about what distribution of threads is optimal for the component separation. If you know how many nodes and cores per node you plan to dedicate to component separation, you can run `c4-validate-params params.yml --compsep-threads-per-node 384 --compsep-nodes 2` to get a proposed distribution, which can be pasted directly into the parameter file.
+Run `c4-check-params path/to/param.yml` to check a file without starting a run. It prints the smallest number of MPI ranks the file can run with (`mpirun -n ...`): one per TOD band, plus the CompSep ranks. With `--check-paths` it also checks that the input files exist; a relative path is taken from the current directory, as in a run.
+
+Run `c4-suggest-threads path/to/param.yml` for a distribution of threads over the CompSep ranks, in proportion to their work. If you know how many nodes and cores per node you plan to dedicate to component separation, `c4-suggest-threads params.yml --compsep-threads-per-node 384 --compsep-nodes 2` gives a distribution for them, which can be pasted directly into the parameter file.
 
 ### 4.4 Chain plotting
 `c4-plot-chain` creates a whole bunch of plots, both sky maps and various TOD plots, and places them in the chains folder.
@@ -379,8 +360,8 @@ Commander4 reads Commander3's filelists, `scan_id "path" weight theta phi`, opti
 
 # 5. Benchmarking and optimization
 ### 5.1 cProfile
-Setting `output.profile = True` in the parameter file will place a `cProfile` wrapper around the main Commander4 call.
-This will dump one stats file per rank to `[output.dir]/stats/` at the end of the entire run.
+Setting `output.profiling: true` in the parameter file will place a `cProfile` wrapper around the main Commander4 call.
+This will dump one stats file per rank to `<output_dir>/logs/stats-<rank>` at the end of the entire run.
 
 ### 5.2 The internal benchmarking tool
 The script `src/commander4/diagnostics/performance.py` exposes a couple of benchmarking functions the code uses internally.

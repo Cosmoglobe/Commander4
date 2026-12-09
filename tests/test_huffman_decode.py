@@ -66,8 +66,7 @@ def test_flags_decode_from_wrapped_uint8_differences() -> None:
     pointing = PixelPointing(np.zeros(ntod, np.int64), np.zeros(ntod), 1, 1, ntod, ntod)
     det = DetectorTOD(
         name="d0", det_idx_fullband=0, tod=np.zeros(ntod, np.float32), pointing=pointing,
-        sampling_rate_hz=1.0, orbital_velocity_m_per_s=None, default_proc_mask=None,
-        specific_proc_masks={},
+        sampling_rate_hz=1.0, orbital_velocity_m_per_s=None, proc_masks={},
         flag=HuffmanCompressedArray(
             huffman_compress_array(differences, sym_codes, sym_lengths), tree, symb, ntod),
         bad_data_bitmask=0xFFFFFFFF,

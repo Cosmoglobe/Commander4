@@ -36,7 +36,6 @@ class RadioSources(PointSourcesComponent):
     `template_path` table.
     """
 
-    DEFAULTS = {**PointSourcesComponent.DEFAULTS, "template_path": None, "nu_ref": None}
     amplitude_unit = "mJy"
     # The spectral indices `alpha_arr` come from the table, so the chain does not store them.
     sed_param_names = ("nu_ref",)

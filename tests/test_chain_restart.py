@@ -10,15 +10,20 @@ from pixell.bunch import Bunch
 
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import resolve_chain_start
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 
 ALL_PARTS = ("Exp_B1", "Exp_B2", "compsep")
 
 
 def _params(output_dir, **gibbs) -> Bunch:
     """A run with two TOD bands, `Exp_B1` and `Exp_B2`, writing to `output_dir`."""
-    bands = Bunch(B1=Bunch(enabled=True), B2=Bunch(enabled=True))
-    return Bunch(output=Bunch(dir=str(output_dir)), gibbs=Bunch(num_iterations=10, **gibbs),
-                 experiments=Bunch(Exp=Bunch(enabled=True, bands=bands)))
+    return params_from_dict({**BASE, "output": {"dir": str(output_dir)},
+                             "gibbs": {"num_iterations": 10, **gibbs},
+                             "experiments": {"Exp": {**BAND, "bands": {
+                                 "B1": {"detectors": {"d1": {}}},
+                                 "B2": {"detectors": {"d1": {}}},
+                             }}}})
 
 
 def _save(run_dir, chains, iterations, parts=ALL_PARTS) -> None:

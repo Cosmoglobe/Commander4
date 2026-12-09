@@ -1,0 +1,869 @@
+# Every parameter of a Commander4 parameter file, with its default and its explanation. REQUIRED
+# marks a parameter without a default, and <name> a name of your choice. Written by
+# `c4-explain-param` from the registry in src/commander4/parameters/spec/: change the registry,
+# not this file.
+
+# The Gibbs chains. Commander4 always runs two chains, because the TOD side and the CompSep side
+# each work on one of them at any time.
+gibbs:
+  # Total length of the chains. A run that appends to saved chains samples only the iterations that
+  # are missing.
+  num_iterations: REQUIRED
+  # Master random seed. The same seed, parameters and number of MPI ranks give the same chain, also
+  # when a run is continued.
+  seed: 1995
+  # new: start at iteration 1 and overwrite existing chain files. append: continue the chains in
+  # output.dir after their newest complete iteration (new chains, with a warning, if there is none).
+  # One of: new, append.
+  chain_status: new
+  # Start new chains from the newest complete iteration of this run directory; '<dir>:<iteration>'
+  # picks one. It wins over a component's own init_from.
+  init_chain: null
+
+# Thread counts. The number of MPI tasks per band is derived from the bands.
+resources:
+
+  tod:
+    # Threads per TOD rank.
+    num_threads: 1
+
+  compsep:
+    # Threads per CompSep rank: one number, or a list with one number per rank. `c4-suggest-threads`
+    # suggests a list.
+    num_threads: 1
+
+# Everything the run writes, to disk and to the console.
+output:
+  # Output directory. Created if missing.
+  dir: REQUIRED
+
+  # Each level includes everything above it in this list: debug < verbose < info < summary < warning
+  # < error < critical. The log file is <dir>/logs/run-<run-id>.log.
+  logging:
+
+    console:
+      # Level of the console log. One of: debug, verbose, info, summary, warning, error, critical,
+      # off.
+      level: info
+
+    file:
+      # Level of the log file; off writes none. One of: debug, verbose, info, summary, warning,
+      # error, critical, off.
+      level: debug
+  # Run cProfile on every rank and write the results to logs/.
+  profiling: false
+
+  plots:
+    # Write diagnostic figures to plots/ during the run. Read only by the constrained-CMB loop
+    # scripts in compsep/; a normal run writes no figures, and c4-plot-chain plots its chains.
+    enabled: false
+
+  chains:
+    # Which of the two chains are written: [1], [2] or [1, 2].
+    write: [1]
+
+    # Write every n-th iteration. `maps` thins only the maps/ group inside the band file, which is
+    # by far the largest output; keep it a multiple of `bands`.
+    interval:
+      # For the band chain files.
+      bands: 1
+      # For the CompSep chain files.
+      compsep: 1
+      # For the maps inside the band chain files.
+      maps: 1
+    # Resolution the maps are written at: 'native' (each band's eval_nside) or an nside, to which
+    # finer maps are degraded.
+    maps_nside: native
+    # Resolution of the CompSep chi-squared map.
+    nside_chisq: 256
+
+    # Optional datasets. Each costs memory, disk or both.
+    include:
+      # maps/orbdipole: the binned orbital dipole.
+      orbital_dipole_maps: false
+      # maps/corrnoise: the binned correlated-noise draw.
+      corr_noise_maps: false
+      # maps/skymodel: the sky model the iteration ran against.
+      sky_model_maps: false
+      # maps/res: binned TOD residual (data minus sky, dipole, n_corr and sidelobes).
+      residual_maps: false
+      # maps/sidelobe: the binned far-sidelobe pickup. Needs far_beam_deconvolution.
+      sidelobe_maps: false
+      # maps/nhit: number of unflagged samples per pixel.
+      hit_maps: false
+      # maps/cov: the 6 unique elements of P^T N^-1 P per pixel.
+      cov_maps: false
+      # chi2/map in the CompSep chain, at nside_chisq.
+      chisq_map: false
+      # residuals/<band>_<pol> in the CompSep chain, at full resolution. Gathers every band map on
+      # one rank.
+      compsep_residual_maps: false
+      # tod_ps_*: binned power spectra of the raw, residual and n_corr TODs of every detector-scan
+      # (2 kB each).
+      tod_power_spectra: true
+      # DEBUG: every correlated-noise TOD, per sample. Very large.
+      ncorr_tods: false
+      # DEBUG: every residual TOD, per sample. Very large.
+      residual_tods: false
+      # DEBUG: location and size of every jump.
+      jump_events: false
+      # DEBUG: the glitch events and template shapes.
+      glitch_events: false
+
+# What the component-separation side does with the band maps. Without any sampling group the run is
+# TOD-only, against the fixed initial sky model.
+compsep:
+  # Work in double precision: the alms of the diffuse components and the solvers. The band maps are
+  # always single precision. Doubles the memory of the components.
+  double_precision: false
+  # Smooth every band (signal and rms) to this resolution [arcmin] before solving. 0: off. Needed by
+  # the per-pixel solver unless all input maps already share one FWHM.
+  common_res_fwhm: 0.0
+
+  # Amplitude sampling with the global CG solver. Groups run in the order written.
+  cg_sampling_groups:
+
+    <name>:
+      # The components whose amplitudes the group solves for: a list of names under `components`, or
+      # 'all'. The others are held fixed and subtracted from the band maps first.
+      comps: all
+      # The bands the group fits to: a list of names under `compsep.bands`, or 'all'.
+      bands: all
+      # false: draw a sample (a constrained realization). true: return the posterior maximum, whose
+      # power is biased low.
+      optimize: false
+      # Largest number of CG iterations of the intensity solve.
+      max_iter: 200
+      # Largest number of CG iterations of the polarization solve.
+      max_iter_pol: 200
+      # The CG stops when the squared preconditioned residual, relative to that of the right-hand
+      # side, is below this. 0 always runs max_iter iterations. Each solve starts from the current
+      # amplitudes, as in C3.
+      err_tol: 1.0e-08
+      # The preconditioner of the CG. The others leave parts of JointPreconditioner out, for testing
+      # what each part contributes. One of: JointPreconditioner, DiagonalJointPreconditioner,
+      # BeamOnlyPreconditioner, MixingMatrixPreconditioner, NoPreconditioner.
+      preconditioner: JointPreconditioner
+
+  # Amplitude sampling pixel by pixel. Needs one nside and one beam for all bands (common_res_fwhm).
+  # Cannot be combined with CG groups.
+  per_pixel_sampling_groups:
+
+    <name>:
+      # The components the group solves for: a list of names under `components`, or 'all'.
+      comps: all
+      # The bands the group fits to: a list of names under `compsep.bands`, or 'all'.
+      bands: all
+
+  # Metropolis-Hastings sampling of spectral indices. The order is that of C3: all amplitude groups,
+  # the MCMC groups, and then all amplitude groups again.
+  mcmc_sampling_groups:
+
+    <name>:
+
+      # The components the group samples, by name, and for each the parameters it samples. Only the
+      # spectral index `beta` can be sampled yet. All parameters of the group are proposed together,
+      # and accepted or rejected together. The start value is the component's own `beta`; a beta
+      # that no group names stays fixed.
+      sample:
+
+        <name>:
+
+          beta:
+            # Step length of the Gaussian proposal.
+            proposal_sigma: REQUIRED
+            # Hard [lowest, highest] limits. A proposal outside them is rejected without a solve.
+            # Not set: no limits.
+            bounds: null
+            # Mean of a Gaussian prior. Not set, with prior_rms: a flat prior inside the bounds.
+            prior_mean: null
+            # Standard deviation of that prior.
+            prior_rms: null
+      # Amplitude groups (CG or per-pixel), by name, that are solved again inside each accept/reject
+      # step. Empty: the amplitudes stay fixed.
+      update_amplitude_groups: []
+      # Metropolis-Hastings steps per Gibbs iteration.
+      numstep: 1
+      # The bands whose chi-squared decides accept or reject: a list of names under `compsep.bands`,
+      # or 'all'.
+      chisq_bands: all
+      # A HEALPix mask (keep where > 0.5) that limits that chi-squared to a part of the sky. It does
+      # not enter the amplitude solve.
+      chisq_mask: null
+
+  # The bands CompSep sees, by name. `get_from: tod` takes the map of the experiment band with the
+  # same name; `get_from: file` reads a map from disk.
+  bands:
+
+    <name>:
+      # tod: the map that TOD processing makes of the experiment band with this name. file: a map
+      # file, which the other keys describe. One of: tod, file.
+      get_from: tod
+      # Which Stokes parameters CompSep uses: I, QU or IQU. Not set: those of the experiment band.
+      # An IQU band takes two CompSep ranks. One of: I, QU, IQU.
+      polarization: null
+
+    <name>:
+      # tod: the map that TOD processing makes of the experiment band with this name. file: a map
+      # file, which the other keys describe. One of: tod, file.
+      get_from: file
+      # Which Stokes parameters CompSep uses. An IQU band takes two CompSep ranks, an I or QU band
+      # one. One of: I, QU, IQU.
+      polarization: REQUIRED
+      # The resolution CompSep works at. The map is regraded to it. Not set: the resolution of the
+      # map file.
+      eval_nside: null
+      # The highest multipole at which components are compared with this band. Not set: 3*nside - 1.
+      lmax: null
+
+      signal_map:
+        # The FITS file.
+        path: REQUIRED
+        # The FITS column names of I, Q and U. Always three entries; null for a column that does not
+        # exist.
+        dataset_names: REQUIRED
+
+      rms_map:
+        # rms: the file holds a standard deviation per pixel. debug_uniform: no file; the rms is the
+        # mean absolute signal everywhere. One of: rms, debug_uniform.
+        type: rms
+        # The FITS file.
+        path: null
+        # The FITS column names of I, Q and U. Always three entries; null for a column that does not
+        # exist.
+        dataset_names: null
+      # Add this fraction of the mean absolute signal to the rms in quadrature.
+      add_signal_fraction_to_rms: 0.0
+      # The Gaussian beam of the map [arcmin].
+      fwhm: REQUIRED
+      # The band centre [GHz]. SEDs are evaluated at this one frequency.
+      freq: REQUIRED
+      # The unit of the file. Not set: the unit in the FITS header. One of: uK_RJ, mK_RJ, K_RJ,
+      # uK_CMB, mK_CMB, K_CMB, MJy/sr.
+      units: null
+      # The HEALPix ordering. Not set: as the FITS header says. One of: RING, NEST.
+      ordering: null
+
+# The sky model: one block per component, under a short name of your choice.
+components:
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: CMB
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
+
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: 0.0
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: 0.0
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: 0
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Reference frequency of the amplitudes [GHz]. At 1 GHz, uK_RJ and uK_CMB are almost the same.
+    # One value, or an [I, QU] pair.
+    nu_ref: 1.0
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: ThermalDust
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
+
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: 0.0
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: 0.0
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: 0
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Emissivity index of the modified blackbody. The start value when an MCMC group samples it.
+    beta: REQUIRED
+    # Dust temperature [K].
+    T: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: Synchrotron
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
+
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: 0.0
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: 0.0
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: 0
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Power-law index in brightness temperature. The start value when an MCMC group samples it.
+    beta: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: FreeFree
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
+
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: 0.0
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: 0.0
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: 0
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # Electron temperature [K].
+    T: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: SpinningDust
+    # The Stokes parameters the component is defined in. One of: I, QU, IQU.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
+    # above are set by the prior alone.
+    lmax: REQUIRED
+
+    # The Gaussian prior on the amplitudes, as a power spectrum (C3's power_law_gauss): D_l =
+    # amplitude * (l/l_pivot)^beta * exp(-l(l+1) sigma^2), with sigma from FWHM. Each value but
+    # l_pivot is one number or an [I, QU] pair.
+    Cl_prior:
+      # D_l at l_pivot, in `units` squared. Not set: no prior on this component (C3's CL_TYPE =
+      # none). One value, or an [I, QU] pair.
+      amplitude: null
+      # Slope of D_l. One value, or an [I, QU] pair.
+      beta: 0.0
+      # Gaussian roll-off of D_l [arcmin]. 0: none. One value, or an [I, QU] pair.
+      FWHM: 0.0
+      # The multipole at which `amplitude` is given.
+      l_pivot: 50
+      # Above this multipole the prior is tapered to zero at lmax (C3's COMP_L_APOD). Not set: lmax,
+      # i.e. no taper. When lmax is above the highest band lmax, set it at or below that, so that
+      # the multipoles no band sees get no full-strength draw. One value, or an [I, QU] pair.
+      l_apod: null
+      # Below this multipole the prior is tightened, which holds the large scales to the prior mean
+      # (C3's COMP_AMP_PRIOR_LMAX). 0: none. Use it with err_tol 0 in the CG group. One value, or an
+      # [I, QU] pair.
+      l_tighten: 0
+    # The unit of the init_from map, the prior mean map and Cl_prior.amplitude (C3's COMP_UNIT). Not
+    # set: uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB, mK_CMB, K_CMB, MJy/sr.
+    units: null
+    # A FITS map of the mean of the amplitude prior (C3's COMP_AMP_PRIOR_MAP). Not set: zero mean.
+    amp_prior_mean_map: null
+    # The tabulated spectrum: a text file with frequency and emissivity columns.
+    template_path: REQUIRED
+    # The table is shifted so that its peak is here [GHz].
+    nu_peak: REQUIRED
+    # Reference frequency of the amplitudes [GHz]. One value, or an [I, QU] pair.
+    nu_ref: REQUIRED
+
+  <name>:
+    # The kind of component, which decides its SED and its other keys. One of: CMB, ThermalDust,
+    # Synchrotron, FreeFree, SpinningDust, RadioSources.
+    component_class: RadioSources
+    # The Stokes parameters the component is defined in. Point sources are intensity only. One of:
+    # I.
+    polarization: REQUIRED
+    # Start the amplitudes from a FITS map or a CompSep chain file, when the chain the run starts
+    # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
+    # Not set: zero amplitudes.
+    init_from: null
+    # The source catalogue: position and flux per source.
+    template_path: REQUIRED
+    # Reference frequency of the catalogue fluxes [GHz].
+    nu_ref: REQUIRED
+
+# The instruments and their data: what is on disk and how to read it.
+experiments:
+
+  # One experiment: a group of bands. Any band key may be written here as well, and then holds for
+  # all bands of the experiment.
+  <name>:
+
+    bands:
+
+      # One band of TOD. Any of these keys may be written on the experiment instead.
+      <name>:
+        # The band's share of the TOD ranks. auto: its number of detector-samples. Set a number on
+        # every band, or on none.
+        band_weight: auto
+        # Effective band centre [GHz]. SEDs are evaluated at this one frequency.
+        freq: REQUIRED
+        # Gaussian beam [arcmin].
+        fwhm: REQUIRED
+        # The Stokes parameters the band map holds. One of: I, QU, IQU.
+        polarization: REQUIRED
+        # Resolution of the band map.
+        eval_nside: REQUIRED
+        # The highest multipole at which components are compared with this band. Not set:
+        # 3*eval_nside - 1.
+        lmax: null
+        # The unit of the gains (the detector `gain` entries and the scan files' `scalars`), and of
+        # the maps in the chain. Internally everything is uK_RJ. One of: uK_RJ, mK_RJ, K_RJ, uK_CMB,
+        # mK_CMB, K_CMB, MJy/sr.
+        band_unit: REQUIRED
+        # The file format, which selects the TOD reader: a module of file_io/experiments/. One of:
+        # general, planck_lfi, planck_hfi, akari, SO_LAT, SO_SAT, litebird_sim_spawndetectors.
+        experiment_id: REQUIRED
+        # HDF5 file with per-detector instrument data (polarization efficiency, sidelobe beams).
+        # Required for planck_hfi.
+        instrument_file: null
+        # Scale factor on the far-sidelobe beams of instrument_file. 1: the beams as they are in the
+        # file. C3 uses 2 for Planck, found by comparison with LevelS and not understood.
+        sidelobe_beam_norm: 1.0
+        # Text file listing the band's scan files, as C3 writes it: scan_id "path" weight theta phi
+        # [ntod].
+        filelist: REQUIRED
+        # First scan ID to read. Not set: from the first.
+        scan_id_start: null
+        # Scan ID to stop before. Not set: to the last.
+        scan_id_stop: null
+        # NumPy file with scan IDs to skip.
+        bad_PIDs_path: null
+        # Flag bits that mark a sample as unusable: a sample is used where (flag & bad_data_bitmask)
+        # == 0.
+        bad_data_bitmask: REQUIRED
+        # Flag bits that mark a jump. Required when jump_detection is enabled.
+        jump_bitmask: null
+        # Read-time cut: drop a detector-scan with less than this fraction of unflagged samples.
+        min_unmasked_fraction: 0.0
+        # Read-time cut: drop a detector-scan whose TOD rms is above this many times the median of
+        # its detector. Not set: no cut.
+        max_rms_ratio: null
+        # Each rank holds only the map pixels its own scans observe.
+        sparse_maps: true
+
+        # The sky mask of each sampling step: a HEALPix map file of 0 and 1 (1: use the pixel). Not
+        # set: the step uses the whole sky. Mapmaking uses the flags alone. A C3 bit map must first
+        # be converted into one 0/1 map per step.
+        processing_masks:
+          # Mask for the gain steps.
+          gain: null
+          # Mask for correlated noise, sigma0 and the HFI baselines.
+          ncorr: null
+          # Mask for the samples a jump's size is measured from.
+          jump: null
+
+        # Hard [min, max] limits of the sampled 1/f parameters. They are the ends of the sampler's
+        # grid, so a true value outside cannot be recovered.
+        noise_prior_bounds:
+          # Limits of the knee frequency [Hz].
+          fknee: REQUIRED
+          # Limits of the slope.
+          alpha: REQUIRED
+
+        # [mean, rms] of the prior on the 1/f parameters. The mean is also the start value. An rms
+        # of .inf gives a flat prior; an rms <= 0 holds the parameter fixed.
+        noise_prior:
+          # Prior on the knee frequency [Hz]. Its rms is in decades.
+          fknee: REQUIRED
+          # Prior on the slope.
+          alpha: REQUIRED
+        # Lower end of the frequency range [Hz] the 1/f parameters are fitted over.
+        psd_fit_nu_min: REQUIRED
+        # Upper end of that range [Hz]. .inf: all frequencies.
+        psd_fit_nu_max: REQUIRED
+        # [sigma0, fknee, alpha] to start from, in detector units. Not set: from the data files,
+        # else from the prior means.
+        initial_noise_params: null
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: none
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: SinglePole
+          # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+          tau_ms: REQUIRED
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: MultiPole
+          # The time constants of the N poles [ms].
+          tau_ms: REQUIRED
+          # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+          # their sum, so that H(0) = 1.
+          amps: REQUIRED
+
+        transfer_function:
+          # The bolometer time response T, deconvolved by the CG mapmaker only. none: no T.
+          # SinglePole, MultiPole: the same T whichever way the signal moves. Asymmetric: one T
+          # while the signal rises (`up`) and one while it falls (`down`). One of: none, SinglePole,
+          # MultiPole, Asymmetric.
+          model: Asymmetric
+
+          up:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: SinglePole
+            # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+            tau_ms: REQUIRED
+
+          up:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: MultiPole
+            # The time constants of the N poles [ms].
+            tau_ms: REQUIRED
+            # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+            # their sum, so that H(0) = 1.
+            amps: REQUIRED
+
+          down:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: SinglePole
+            # The time constant [ms]. H(f) = 1/(1 + 2 pi i f tau).
+            tau_ms: REQUIRED
+
+          down:
+            # The form of T in this direction. One of: SinglePole, MultiPole.
+            model: MultiPole
+            # The time constants of the N poles [ms].
+            tau_ms: REQUIRED
+            # The weights of the first N-1 poles, in the order of tau_ms. The last weight is 1 minus
+            # their sum, so that H(0) = 1.
+            amps: REQUIRED
+          # How rising and falling are told apart, from the time derivative of the sky model. bin:
+          # rising or falling, with a threshold. sigmoid: a smooth blend of the two. One of: bin,
+          # sigmoid.
+          mask_method: bin
+          # bin: the threshold, relative to the largest derivative; a smaller change keeps the
+          # state, so it does not flip near a peak. sigmoid: the steepness, as mask =
+          # sigmoid(epsilon * derivative).
+          epsilon: 0.05
+
+        # The detectors, by their names in the data files. Their order here is the column order of
+        # every per-detector array in the chain.
+        detectors:
+
+          <name>:
+            # Initial gain, in detector units per band_unit. Not set: from the data files.
+            gain: null
+            # Measured bandpass shift [GHz]. Not used yet.
+            bandpass_shift: null
+        # Replace the TOD read from disk with a simulation that keeps the real pointing and flags.
+        replace_tod_with_sim: false
+        # White-noise level of that simulation [uK_CMB sqrt(s)].
+        sigma0_rts: null
+
+        # What the simulation of replace_tod_with_sim contains.
+        sim_params:
+          # Include the CMB.
+          include_CMB: true
+          # Include thermal dust.
+          include_ThermalDust: true
+          # Include synchrotron.
+          include_Synchrotron: true
+          # Include free-free.
+          include_FreeFree: false
+          # Include the orbital dipole.
+          include_OrbitalDipole: true
+          # Include 1/f noise.
+          include_corr_noise: true
+          # Knee frequency of the simulated noise [Hz].
+          corr_noise_fknee: 0.1
+          # Slope of the simulated noise.
+          corr_noise_alpha: -1.0
+
+        # What the TOD side does to the data of this band. Mapmaking always runs, and sigma0 is
+        # estimated unless switched off; every other step is off unless its `enabled` is true. May
+        # be written on the experiment, for all its bands.
+        tod_processing:
+          # bin: the binned mapmaker. CG: the iterative mapmaker, which can deconvolve a bolometer
+          # transfer function. One of: bin, CG.
+          mapmaker: bin
+
+          # Read only when the mapmaker is CG.
+          cg_mapmaker:
+            # Largest number of CG iterations per map.
+            max_iter: 60
+            # The CG stops when the squared relative preconditioned residual is below this.
+            err_tol: 1.0e-08
+
+          # Find sudden steps in the TOD and remove them. A jump is a stretch of samples marked with
+          # the band's `jump_bitmask`, which is then required.
+          jump_detection:
+            # Find and remove jumps.
+            enabled: false
+            # First Gibbs iteration it runs in.
+            from_iter: 1
+            # Valid samples averaged on each side of a jump to measure its size.
+            window: 10
+
+          # Cosmic-ray glitch sampling. PLACEHOLDER: the step runs but finds nothing yet.
+          glitches:
+            # Run the glitch step.
+            enabled: false
+            # First Gibbs iteration it runs in.
+            from_iter: 1
+
+          # The absolute gain: one number per band.
+          abs_gain:
+            # Sample this gain term.
+            enabled: false
+            # First Gibbs iteration it is sampled in.
+            from_iter: 1
+            # The signal the gain is fitted to. orbital_dipole: the dipole from the spacecraft
+            # velocity, which does not depend on the sky model. sky: the current sky model plus the
+            # orbital dipole. sky_no_dipole: the sky model alone. One of: orbital_dipole, sky,
+            # sky_no_dipole.
+            calibrate_against: orbital_dipole
+            # The calibration TODs are averaged in chunks of this length [s]. 0 switches the
+            # averaging off.
+            downsample_time: 1.0
+            # A chunk is used when more than this fraction of its samples is unmasked. Between 0 and
+            # 1. The gain fit uses only the chunks that pass.
+            mask_threshold: 0.5
+            # Weight the gain fit by the white-noise level sigma0 alone, as C3's HFI runs do. Still
+            # unbiased, but noisier, and the gain is drawn too narrow where the 1/f noise is strong.
+            # false: the full noise PSD.
+            white_noise_weights: false
+
+          # The relative gain: one number per detector, summing to zero over the band (BP7, section
+          # 3.4).
+          rel_gain:
+            # Sample this gain term.
+            enabled: false
+            # First Gibbs iteration it is sampled in.
+            from_iter: 1
+            # The signal the gain is fitted to. orbital_dipole: the dipole from the spacecraft
+            # velocity, which does not depend on the sky model. sky: the current sky model plus the
+            # orbital dipole. sky_no_dipole: the sky model alone. One of: orbital_dipole, sky,
+            # sky_no_dipole.
+            calibrate_against: sky
+            # The calibration TODs are averaged in chunks of this length [s]. 0 switches the
+            # averaging off.
+            downsample_time: 1.0
+            # A chunk is used when more than this fraction of its samples is unmasked. Between 0 and
+            # 1. The gain fit uses only the chunks that pass.
+            mask_threshold: 0.5
+            # Weight the gain fit by the white-noise level sigma0 alone, as C3's HFI runs do. Still
+            # unbiased, but noisier, and the gain is drawn too narrow where the 1/f noise is strong.
+            # false: the full noise PSD.
+            white_noise_weights: false
+
+          # The gain variation of each detector-scan, drawn through a Wiener filter in time (BP7,
+          # section 3.5). The prior on its power spectrum is C3's: 1/P(f) = min((1 + f/1e-6 Hz)^5 /
+          # (sigma0^2 (1 + (f/fknee)^alpha)), 1e12), with sigma0 estimated from the data.
+          temporal_gain:
+            # Sample this gain term.
+            enabled: false
+            # First Gibbs iteration it is sampled in.
+            from_iter: 1
+            # The signal the gain is fitted to. orbital_dipole: the dipole from the spacecraft
+            # velocity, which does not depend on the sky model. sky: the current sky model plus the
+            # orbital dipole. sky_no_dipole: the sky model alone. One of: orbital_dipole, sky,
+            # sky_no_dipole.
+            calibrate_against: sky
+            # The calibration TODs are averaged in chunks of this length [s]. 0 switches the
+            # averaging off.
+            downsample_time: 1.0
+            # A chunk is used when more than this fraction of its samples is unmasked. Between 0 and
+            # 1. The gain fit uses only the chunks that pass.
+            mask_threshold: 0.5
+            # Weight the gain fit by the white-noise level sigma0 alone, as C3's HFI runs do. Still
+            # unbiased, but noisier, and the gain is drawn too narrow where the 1/f noise is strong.
+            # false: the full noise PSD.
+            white_noise_weights: false
+            # Slope of the prior (C3's gain_alpha).
+            prior_alpha: -1.0
+            # Knee of the prior [Hz] (C3's gain_fknee). Not set: one cycle per scan, i.e. 1/(mean
+            # scan length), as C3.
+            prior_fknee: null
+
+          # Estimate the white-noise level sigma0 of every detector-scan from the residual, in every
+          # iteration: inside the correlated-noise draw when that runs, alone otherwise. For HFI
+          # also once more after the demodulation.
+          sigma0:
+            # Estimate sigma0. Off: sigma0 keeps its start value (C3's TOD_FIX_SIGMA0).
+            enabled: true
+            # pairwise: from differences of neighbouring samples. binned_psd: the bottom of the
+            # binned power spectrum. One of: pairwise, binned_psd.
+            method: pairwise
+            # Average the TOD in blocks of this many samples before the pairwise estimate, which
+            # then measures the noise near fsamp/(2*factor) instead of fsamp/2. C3 uses 2 for HFI.
+            decimation: 1
+
+          # Runs inside the mapmaker's scan loop: draws a correlated-noise realization per detector-
+          # scan (arXiv:2011.06024), and samples the 1/f parameters. Their priors and fit range are
+          # instrument facts and live in the band block.
+          corr_noise:
+            # Draw correlated-noise realizations.
+            enabled: false
+            # First Gibbs iteration it runs in.
+            from_iter: 1
+            # Sample fknee and alpha, in the correlated-noise draw. Has no effect when `enabled` is
+            # false.
+            sample_psd_params: false
+            # What happens to the mean of each scan. keep: it stays in n_corr. remove: it is
+            # projected out. only: n_corr is modelled as the mean alone, one offset per scan (C3's
+            # onlymono, used for HFI 353-857 GHz). One of: keep, remove, only.
+            monopole: keep
+            # Fit a binned power spectrum instead of every Fourier mode. Much faster on long scans.
+            psd_bin: false
+            # Evaluate the Fourier filters with a DCT. The same operator at about half the cost.
+            use_dct: false
+
+            cg:
+              # Largest number of CG iterations for one draw. 0 skips the CG and uses a stationary
+              # draw, which is cheaper and worse near gaps.
+              max_iter: 0
+              # The CG stops when the residual norm is below this times the scatter of the right-
+              # hand side times the number of masked samples (C3's criterion).
+              err_tol: 0.0001
+
+          # Convolve the sky model with each detector's far-sidelobe beam and subtract the result
+          # from the TOD. Needs sl/T, sl/E, sl/B in the band's instrument_file, and the binned
+          # mapmaker. The beams are scaled by the band's sidelobe_beam_norm.
+          far_beam_deconvolution:
+            # Subtract the far-sidelobe pickup.
+            enabled: false
+            # First Gibbs iteration it runs in.
+            from_iter: 1
+            # Sky and beam are cut at this multipole before the convolution.
+            lmax: 100
+            # Azimuthal limit of the beam. Drives the memory use hardest.
+            mmax: 100
+            # Accuracy of the ducc0 interpolation.
+            epsilon: 0.0001
+
+          # Reject bad detector-scans from this iteration's diagnostics. A rejection is kept for the
+          # rest of the chain.
+          data_selection:
+            # Apply the cuts.
+            enabled: false
+            # First Gibbs iteration the cuts are applied in.
+            from_iter: 1
+            # Last iteration they are applied in. Not set: no end. C3 selects once, which is
+            # until_iter = 1.
+            until_iter: null
+            # Reject a detector-scan whose chi-squared z-score is above this.
+            chisq_abs_threshold: 10000.0
+            # Reject a detector-scan with less than this fraction of unflagged samples.
+            min_good_fraction: 0.1

@@ -51,10 +51,10 @@ def _read_view_alms_from_fits(comp: DiffuseComponent, fits_path: str) -> NDArray
     """This view's alms from a FITS sky map, or None if the map lacks its polarization.
 
     The map's polarization content is inferred purely from its shape (npol, npix), so the column
-    names do not matter. The map is converted from its ``units`` to the component's amplitude unit
+    names do not matter. The map is converted from its `units` to the component's amplitude unit
     (at the component's reference frequency) before being transformed to alms.
 
-    Shared by the ``init_from`` initial guess and the ``amp_prior_mean_map`` prior mean, since both
+    Shared by the `init_from` initial guess and the `amp_prior_mean_map` prior mean, since both
     are sky maps living in the component's own amplitude space and must be read identically.
     """
     sky_map = np.atleast_2d(hp.read_map(fits_path, field=None))

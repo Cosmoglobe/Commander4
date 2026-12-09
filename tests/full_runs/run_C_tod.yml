@@ -43,109 +43,108 @@ output:
       jump_events: true
       glitch_events: true
 
-tod_processing:
-  mapmaker: "CG"
-  cg_mapmaker:
-    max_iter: 30
-    err_tol: 1.0e-8
-  jump_detection:
-    enabled: true
-    from_iter: 1
-    window: 10
-  glitches:
-    enabled: true
-    from_iter: 1
-  abs_gain:
-    enabled: true
-    from_iter: 1
-    calibrate_against: sky
-    downsample_time: 0.0
-  rel_gain:
-    enabled: true
-    from_iter: 2
-    calibrate_against: sky_no_dipole
-    downsample_time: 1.0
-    mask_threshold: 0.8
-  temporal_gain:
-    enabled: false
-  corr_noise:
-    enabled: true
-    from_iter: 1
-    sample_psd_params: true
-    sample_sigma0: true
-    sigma0_method: binned_psd
-    sigma0_decimation: 2
-    nomono: true
-    onlymono: false
-    psd_fit_nu_min: 0.01
-    psd_fit_nu_max: 4.0
-    psd_bin: true
-    use_dct: true
-    cg:
-      max_iter: 40
-      err_tol: 1.0e-5
-  far_beam_deconvolution:
-    enabled: false
-  data_selection:
-    enabled: true
-    from_iter: 1
-    until_iter: 1
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
 
-compsep:
-  enabled: false
+compsep: {}  # No sampling groups: the run is TOD-only.
 
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: null
-      init_from: "sim_debug/truth_cmb.fits"
-      units: "uK_RJ"
+    polarization: "IQU"
+    lmax: 47
+    init_from: "sim_debug/truth_cmb.fits"
+    units: "uK_RJ"
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: null
-      beta: 1.54
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_dust.fits"
+    polarization: "IQU"
+    lmax: 47
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_dust.fits"
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      lmax: 47
-      Cl_prior_amplitude: null
-      beta: -3.1
-      nu_ref: 30
-      units: "uK_RJ"
-      init_from: "sim_debug/truth_sync.fits"
+    polarization: "IQU"
+    lmax: 47
+    beta: -3.1
+    nu_ref: 30
+    units: "uK_RJ"
+    init_from: "sim_debug/truth_sync.fits"
 
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232
     jump_bitmask: 2
     sparse_maps: false
     min_unmasked_fraction: 0.5
     max_rms_ratio: 6.0
+
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.01
+    psd_fit_nu_max: 4.0
+
+    tod_processing:
+      mapmaker: "CG"
+      cg_mapmaker:
+        max_iter: 30
+        err_tol: 1.0e-8
+      jump_detection:
+        enabled: true
+        from_iter: 1
+        window: 10
+      glitches:
+        enabled: true
+        from_iter: 1
+      abs_gain:
+        enabled: true
+        from_iter: 1
+        calibrate_against: sky
+        downsample_time: 0.0
+      rel_gain:
+        enabled: true
+        from_iter: 2
+        calibrate_against: sky_no_dipole
+        downsample_time: 1.0
+        mask_threshold: 0.8
+      temporal_gain:
+        enabled: false
+      sigma0:
+        enabled: true
+        method: binned_psd
+        decimation: 2
+      corr_noise:
+        enabled: true
+        from_iter: 1
+        sample_psd_params: true
+        monopole: remove
+        psd_bin: true
+        use_dct: true
+        cg:
+          max_iter: 40
+          err_tol: 1.0e-5
+      far_beam_deconvolution:
+        enabled: false
+      data_selection:
+        enabled: true
+        from_iter: 1
+        until_iter: 1
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       Band030:
-        enabled: true
         eval_nside: 16
         fwhm: 300.0
         freq: 30.0
         transfer_function:
+          model: SinglePole
           tau_ms: 20.0
         band_unit: "uK_CMB"
         polarization: "IQU"
@@ -154,8 +153,9 @@ experiments:
           gain: "sim_maps/procmask_gain.fits"
           ncorr: "sim_maps/procmask_ncorr.fits"
         filelist: "sim/Band030/filelist.txt"
-        abs_gain:
-          calibrate_against: "orbital_dipole"
+        tod_processing:
+          abs_gain:
+            calibrate_against: "orbital_dipole"
         detectors:
           d030a: {gain: 1.0}
           d030b: {gain: 1.0}
@@ -163,13 +163,15 @@ experiments:
           d030d: {gain: 1.0}
       # No gain or noise parameters given: both come from the scan files' `scalars`.
       Band100:
-        enabled: true
         eval_nside: 16
         fwhm: 240.0
         freq: 100.0
         band_unit: "uK_RJ"
         polarization: "IQU"
-        processing_mask: "sim_maps/procmask_ncorr.fits"
+        processing_masks:   # The same mask for every step.
+          gain: "sim_maps/procmask_ncorr.fits"
+          ncorr: "sim_maps/procmask_ncorr.fits"
+          jump: "sim_maps/procmask_ncorr.fits"
         scan_id_start: 3
         scan_id_stop: 23
         filelist: "sim/Band100/filelist.txt"

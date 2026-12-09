@@ -14,7 +14,7 @@ resources:
     num_threads: 1
 
   compsep:
-    # Assumes a 384-core node. Adjust with `c4-validate-params` if on a smaller node.
+    # Assumes a 384-core node. Adjust with `c4-suggest-threads` if on a smaller node.
     num_threads: [1, 1, 1, 1, 1, 1, 1, 1, 4, 26, 26, 25, 25, 25, 25, 1, 1, 1, 1, 1, 1, 1, 8, 51, 51, 51, 51]
 
 # ----------------------------------------
@@ -50,11 +50,6 @@ output:
       sky_model_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing: {}  # No TOD processing
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
@@ -62,10 +57,9 @@ compsep:
 
   # Amplitude sampling group: the constrained realization of every component's amplitudes, solved
   # jointly over every band. `all` is also the default for both keys; stated so the file says what
-  # it solves for. The solver controls (max_iter, err_tol, preconditioner) keep their defaults.
+  # it solves for. err_tol 0 means no stopping criterion: the CG always runs max_iter iterations.
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       optimize: false
       max_iter: 100
       max_iter_pol: 100
@@ -80,7 +74,6 @@ compsep:
   # both the indices and all amplitudes. `numstep` MH steps are taken per Gibbs sweep.
   mcmc_sampling_groups:
     sample_spectral_indices:
-      enabled: true
       # The components the group samples, and the parameter of each. `proposal_sigma` is the
       # step length in beta. `bounds` are hard limits (a proposal outside is rejected).
       # `prior_mean` and `prior_rms` are an optional Gaussian prior (omit both for a flat prior).
@@ -105,7 +98,6 @@ compsep:
   bands:
     ###### HASLAM MAPS ######
     Haslam408MHz:
-      enabled: true
       get_from: "file"
       eval_nside: 512
       signal_map:
@@ -121,56 +113,44 @@ compsep:
       units: "uK_CMB"
 
     ###### WMAP MAPS ######
-    !import "maps_WMAP.yml"
+    ? !include "maps_WMAP.yml"
 
     ###### LFI MAPS ######
-    !import "maps_LFI.yml"
+    ? !include "maps_LFI.yml"
 
     ###### HFI MAPS ######
-    !import "maps_HFI.yml"
+    ? !include "maps_HFI.yml"
 
 # ----------------------------------------
 # COMPONENTS
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      lmax: 2048
+    polarization: "IQU"
+    lmax: 2048
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: 1.56
-      T: 20
-      nu_ref: 545.0
-      lmax: 4096
+    polarization: "IQU"
+    beta: 1.56
+    T: 20
+    nu_ref: 545.0
+    lmax: 4096
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      beta: -3.1
-      nu_ref: 30
-      lmax: 1024
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 1024
 
-  ff:
-    enabled: false
+  ff: !disable
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      Cl_prior_amplitude: null  # No amplitude prior.
-      T: 7000
-      nu_ref: 40
-      lmax: 1024
+    polarization: "I"
+    T: 7000
+    nu_ref: 40
+    lmax: 1024
 
 # ----------------------------------------
 # EXPERIMENTS

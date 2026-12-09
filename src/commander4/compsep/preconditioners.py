@@ -181,7 +181,7 @@ class JointPreconditioner:
         """Apply the preconditioner on the master rank; the other ranks return their input.
 
         For each ell, the coefficients of all components and polarizations form a matrix of shape
-        ``(npol*ncomp, ell + 1)``, and one matrix product applies the block to every m.
+        `(npol*ncomp, ell + 1)`, and one matrix product applies the block to every m.
         """
         if not self.is_master:
             return comp_list

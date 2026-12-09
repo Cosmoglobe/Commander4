@@ -17,7 +17,8 @@ general:
   seed: 1234                # CMB seed and root of per-(band, scan, detector) noise seeds.
   output_dir: "cmdr4_sims/simgen_default/"
 
-# Every component has `enabled`, `component_class`, and `params`. The diffuse components use a
+# Every component has `enabled` and `component_class`; its other keys are those of its C4 class,
+# plus simgen's own (`template`, `cosmology`, `solar_dipole`). The diffuse components use a
 # Commander4 SED and a spatial template. A PySM3 template uses `source: pysm3` and `preset`; a FITS
 # template instead uses `{source: fits, path: /path/to/template.fits}`. FITS input may contain I,
 # QU, or IQU rows; missing rows are padded with zeros. `nu_ref` may be scalar or [I, QU], although
@@ -26,87 +27,81 @@ components:
   cmb:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 191              # Integer, or "full" for 5*nside/2.
-      nu_ref: 1.0            # GHz; amplitude-map reference, nearly uK_CMB at this frequency.
-      solar_dipole: true     # Add the static BeyondPlanck solar dipole to the CMB realization.
-      cosmology:             # Optional CAMB overrides; these are simgen's defaults.
-        H0: 67.5
-        ombh2: 0.022
-        omch2: 0.122
-        mnu: 0.06
-        omk: 0.0
-        tau: 0.06
-        As: 2.0e-9
-        ns: 0.965
+    polarization: "IQU"
+    lmax: 191              # Integer, or "full" for 5*nside/2.
+    nu_ref: 1.0            # GHz; amplitude-map reference, nearly uK_CMB at this frequency.
+    solar_dipole: true     # Add the static BeyondPlanck solar dipole to the CMB realization.
+    cosmology:             # Optional CAMB overrides; these are simgen's defaults.
+      H0: 67.5
+      ombh2: 0.022
+      omch2: 0.122
+      mnu: 0.06
+      omk: 0.0
+      tau: 0.06
+      As: 2.0e-9
+      ns: 0.965
 
   dust:
     enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      beta: 1.54
-      T: 20.0                # Modified-blackbody temperature [K].
-      nu_ref: 353.0          # GHz.
-      lmax: 191
-      template:
-        source: "pysm3"      # Alternative: source: "fits", path: "/path/to/dust.fits".
-        preset: "d0"
+    polarization: "IQU"
+    beta: 1.54
+    T: 20.0                # Modified-blackbody temperature [K].
+    nu_ref: 353.0          # GHz.
+    lmax: 191
+    template:
+      source: "pysm3"      # Alternative: source: "fits", path: "/path/to/dust.fits".
+      preset: "d0"
 
   sync:
     enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      beta: -3.1
-      nu_ref: 30.0           # GHz.
-      lmax: 191
-      template:
-        source: "pysm3"      # Alternative: source: "fits", path: "/path/to/sync.fits".
-        preset: "s5"
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30.0           # GHz.
+    lmax: 191
+    template:
+      source: "pysm3"      # Alternative: source: "fits", path: "/path/to/sync.fits".
+      preset: "s5"
 
   ff:
     enabled: true
     component_class: "FreeFree"
-    params:
-      polarization: "I"
-      T: 7000.0              # Electron temperature [K].
-      nu_ref: 40.0           # GHz.
-      lmax: 191
-      template:
-        source: "pysm3"      # Alternative: source: "fits", path: "/path/to/freefree.fits".
-        preset: "f1"
+    polarization: "I"
+    T: 7000.0              # Electron temperature [K].
+    nu_ref: 40.0           # GHz.
+    lmax: 191
+    template:
+      source: "pysm3"      # Alternative: source: "fits", path: "/path/to/freefree.fits".
+      preset: "f1"
 
   # Spinning dust additionally needs the two-column SpDust2 SED table used by Commander4. It is
   # disabled so this reference remains portable; provide the path and enable it to include AME.
   ame:
     enabled: false
     component_class: "SpinningDust"
-    params:
-      polarization: "I"
-      nu_ref: 22.8           # GHz; reference of the template map and of the C4 SED.
-      nu_peak: 25.3          # GHz; desired peak of the shifted SpDust2 spectrum.
-      template_path: "/path/to/spdust2_cnm.dat"
-      lmax: 191
-      template:
-        source: "pysm3"      # Alternative: source: "fits", path: "/path/to/ame.fits".
-        preset: "a1"
+    polarization: "I"
+    nu_ref: 22.8           # GHz; reference of the template map and of the C4 SED.
+    nu_peak: 25.3          # GHz; desired peak of the shifted SpDust2 spectrum.
+    template_path: "/path/to/spdust2_cnm.dat"
+    lmax: 191
+    template:
+      source: "pysm3"      # Alternative: source: "fits", path: "/path/to/ame.fits".
+      preset: "a1"
 
   # A synthetic point-source grid. The truth output includes both a HEALPix map and a Commander4
   # RadioSources catalogue. The power-law SED is (nu/nu_ref)^beta; beta=0 is frequency-flat.
   ptsrc:
     enabled: true
     component_class: "GriddedPointSources"
-    params:
-      polarization: "I"
-      amplitude: 1000.0      # Per-source pixel amplitude at nu_ref in `general.units`.
-      nlon: 12
-      nlat: 6
-      lon_range_deg: [0.0, 360.0]
-      lat_range_deg: [-70.0, 70.0]
-      beta: 0.0
-      nu_ref: 100.0          # GHz.
+    polarization: "I"
+    amplitude: 1000.0      # Per-source pixel amplitude at nu_ref in `general.units`.
+    nlon: 12
+    nlat: 6
+    lon_range_deg: [0.0, 360.0]
+    lat_range_deg: [-70.0, 70.0]
+    beta: 0.0
+    nu_ref: 100.0          # GHz.
 
 simulation:
   # For planck_scan and file pointing, one scan has round(scan_duration_sec*fsamp) samples, rounded
@@ -167,15 +162,16 @@ simulation:
     crosstalk:
       enabled: true
 
-  # Run-wide detector transfer-function default. A single tau_ms or tau_sec gives a single pole.
-  # `enabled: false` selects the identity. A detector may override this block; examples are below.
+  # Run-wide detector transfer function, with the keys of a C4 band's `transfer_function`
+  # (`c4-explain-param experiments.<name>.transfer_function`). `model: none` (or no block) is the
+  # identity. A detector's own block replaces this one; examples are below.
   transfer_function:
-    enabled: true
+    model: SinglePole
     tau_ms: 10.0
-    # Multi-pole alternative (replace tau_ms above):
-    # poles:
-    #   - {amp: 0.6, tau_ms: 10.0}
-    #   - {amp: 0.4, tau_sec: 0.05}
+    # Multi-pole alternative: N time constants, and the weights of the first N-1 poles.
+    # model: MultiPole
+    # tau_ms: [10.0, 50.0]
+    # amps: [0.6]
 
 experiments:
   # Multiple experiment blocks may be supplied. `enabled` defaults to true. Every enabled band in
@@ -213,28 +209,29 @@ experiments:
             fp_offset_deg: [0.0, 0.0]
             sigma0: 95.0
             gain: 1.0
-            tau_ms: 12.0      # Single-pole shorthand; highest transfer-function precedence.
+            transfer_function: {model: SinglePole, tau_ms: 12.0}
           det30_b:
             psi_offset_deg: 45.0
             fp_offset_deg: [0.5, 0.0]
             sigma0_rts: 17.54
             gain: 0.99
-            transfer_function: {enabled: false} # Explicitly opt out of the global response.
+            transfer_function: {model: none}  # Explicitly opt out of the run-wide response.
           det30_c:
             psi_offset_deg: 90.0
             fp_offset_deg: [0.0, 0.5]
-            transfer_function: {enabled: true, tau_sec: 0.015}
+            transfer_function:
+              model: Asymmetric
+              up: {model: SinglePole, tau_ms: 15.0}
+              down: {model: SinglePole, tau_ms: 10.0}
           det30_d:
             psi_offset_deg: 135.0
             fp_offset_deg: [0.5, 0.5]
             transfer_function:
-              enabled: true
-              poles:
-                - {amp: 0.39, tau_ms: 10.5}
-                - {amp: 0.53, tau_ms: 50.0}
-                - {amp: 0.08, tau_ms: 1.0}
+              model: MultiPole
+              tau_ms: [10.5, 50.0, 1.0]
+              amps: [0.39, 0.53]  # The last pole's weight is 1 - 0.39 - 0.53 = 0.08.
 
-      # Detector dictionaries can be included from a YAML file with the same !import mechanism
+      # Detector dictionaries can be included from a YAML file with the same `? !include` mechanism
       # used by Commander4 parameter files. This band also demonstrates a band-level noise
       # override.
       Band100GHz:
@@ -251,7 +248,7 @@ experiments:
           oof: {enabled: false}
         crosstalk: {enabled: true, coupling: 0.02}
         detectors:
-          !import "detectors_example/band100.yml"
+          ? !include "detectors_example/band100.yml"
 
       # Disabled but valid examples of the other polarization modes and an explicit cross-talk
       # matrix. Enabling either creates another simulated band.

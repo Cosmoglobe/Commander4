@@ -50,82 +50,30 @@ output:
       hit_maps: True
 
 # ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  cg_mapmaker:
-    max_iter: 20
-    err_tol: 1.0e-15
-
-  abs_gain:
-    enabled: false           # A patch experiment sees no orbital dipole, so there is no absolute
-    from_iter: 2 # calibrator in this simulation.
-    downsample_time: 1.0
-
-  rel_gain:
-    enabled: false
-    from_iter: 3
-    downsample_time: 1.0
-
-  temporal_gain:
-    enabled: false
-    from_iter: 4
-    downsample_time: 1.0
-
-  corr_noise:
-    enabled: false
-    # Iteration 1 runs against the initial (zero) sky model; wait for component separation to
-    # produce one before letting n_corr near the residual.
-    from_iter: 3
-    sample_psd_params: False
-    sample_sigma0: True
-    nomono: False
-    onlymono: False
-    sigma0_decimation: 1
-    psd_fit_nu_min: 0.0
-    psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
-    psd_bin: False
-    sigma0_method: pairwise
-    cg:
-      max_iter: 60
-      err_tol: 1.0e-5
-
-  data_selection:
-    enabled: true
-    from_iter: 4
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
-
-# ----------------------------------------
 # COMPONENT SEPARATION
 # ----------------------------------------
 compsep:
   double_precision: false
 
   cg_sampling_groups:
-    sample_amps_CG:
-      enabled: false
+    sample_amps_CG: !disable
       comps: [cmb, sync, dust]
       bands: [Band90GHz, Band150GHz, Band220GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 300
       max_iter_pol: 300
       err_tol: 0.0
       preconditioner: JointPreconditioner
 
-  mcmc_sampling_groups: {}
-
   bands:
     Band100GHz:
-      get_from: PatchSat
-      enabled: true
-      polarization: "I"
+      get_from: tod
     # Band150GHz:
-    #   get_from: PatchTel
+    #   get_from: tod
     #   enabled: true
     #   polarization: "IQU"
     # Band220GHz:
-    #   get_from: PatchTel
+    #   get_from: tod
     #   enabled: true
     #   polarization: "IQU"
 
@@ -138,62 +86,110 @@ compsep:
 # simulated truth.
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
-      lmax: 383
+    polarization: "IQU"
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; uK_RJ^2 (~uK_CMB^2 at 1 GHz)
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    lmax: 383
 
   dust:
-    enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-      Cl_prior_l_pivot: 50
-      Cl_prior_FWHM: 10.0                   # arcmin; tames the l ~ 380 modes the 30' beams miss
-      beta: 1.54
-      T: 20
-      nu_ref: 353
-      units: "uK_RJ"
-      lmax: 383
+    polarization: "IQU"
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+      FWHM: 10.0                   # arcmin; tames the l ~ 380 modes the 30' beams miss
+    beta: 1.54
+    T: 20
+    nu_ref: 353
+    units: "uK_RJ"
+    lmax: 383
 
   sync:
-    enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      Cl_prior_amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
-      Cl_prior_l_pivot: 50
-      Cl_prior_FWHM: 30.0                   # arcmin
-      beta: -3.1
-      nu_ref: 30
-      # The mean mu of the Gaussian amplitude prior a ~ N(mu, S), C3's COMP_AMP_PRIOR_MAP. Absent,
-      # mu is zero and the S^-1/2 mu term in the CG right-hand side is short-circuited entirely, so
-      # this is the only place that path runs. A patch is where it shows: outside the observed sky
-      # the solution is set purely by the prior, so it must relax to mu there rather than to zero.
-      # Set to the simulation's own truth map, which makes this a plumbing test (a mu equal to the
-      # truth cannot bias the answer) rather than a statement about how the prior is weighted.
-      amp_prior_mean_map: "../c4_sims/simgen_patch_debug/truth_sync.fits"
-      units: "uK_RJ"
-      lmax: 383
+    polarization: "IQU"
+    Cl_prior:
+      amplitude: [1.0e+8, 1.0e+6]  # D_l at l_pivot [I, QU]; uK_RJ^2 at nu_ref
+      l_pivot: 50
+      FWHM: 30.0                   # arcmin
+    beta: -3.1
+    nu_ref: 30
+    # The mean mu of the Gaussian amplitude prior a ~ N(mu, S), C3's COMP_AMP_PRIOR_MAP. Absent,
+    # mu is zero and the S^-1/2 mu term in the CG right-hand side is short-circuited entirely, so
+    # this is the only place that path runs. A patch is where it shows: outside the observed sky
+    # the solution is set purely by the prior, so it must relax to mu there rather than to zero.
+    # Set to the simulation's own truth map, which makes this a plumbing test (a mu equal to the
+    # truth cannot bias the answer) rather than a statement about how the prior is weighted.
+    amp_prior_mean_map: "../c4_sims/simgen_patch_debug/truth_sync.fits"
+    units: "uK_RJ"
+    lmax: 383
 
 # ----------------------------------------
 # EXPERIMENTS
 # ----------------------------------------
 experiments:
   PatchSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "bin"
     sparse_maps: true              # The feature under test; flip to false for the comparison run.
+
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0
+    psd_fit_nu_max: 15.0    # Nyquist is 15 Hz at fsamp = 30.
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 20
+        err_tol: 1.0e-15
+
+      abs_gain:
+        enabled: false           # A patch experiment sees no orbital dipole, so there is no absolute
+        from_iter: 2 # calibrator in this simulation.
+        downsample_time: 1.0
+
+      rel_gain:
+        enabled: false
+        from_iter: 3
+        downsample_time: 1.0
+
+      temporal_gain:
+        enabled: false
+        from_iter: 4
+        downsample_time: 1.0
+
+      sigma0:
+        enabled: True
+        method: pairwise
+        decimation: 1
+      corr_noise:
+        enabled: false
+        # Iteration 1 runs against the initial (zero) sky model; wait for component separation to
+        # produce one before letting n_corr near the residual.
+        from_iter: 3
+        sample_psd_params: False
+        monopole: keep
+        psd_bin: False
+        cg:
+          max_iter: 60
+          err_tol: 1.0e-5
+
+      data_selection:
+        enabled: true
+        from_iter: 4
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       Band100GHz:
-        enabled: true
         band_weight: 5
         eval_nside: 512
         fwhm: 30.0
@@ -210,8 +206,7 @@ experiments:
           det_c: {gain: 1.0}
           det_d: {gain: 1.0}
 
-      Band150GHz:
-        enabled: false
+      Band150GHz: !disable
         band_weight: 2
         eval_nside: 128
         fwhm: 45.0
@@ -226,8 +221,7 @@ experiments:
           det150_c: {gain: 1.0}
           det150_d: {gain: 1.0}
 
-      Band220GHz:
-        enabled: false
+      Band220GHz: !disable
         band_weight: 2
         eval_nside: 128
         fwhm: 30.0

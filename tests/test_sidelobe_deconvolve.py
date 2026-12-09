@@ -6,9 +6,10 @@ import healpy as hp
 import numpy as np
 import pytest
 from mpi4py import MPI
-from pixell.bunch import Bunch
 
 import commander4.tod.sidelobe_deconvolve as sidelobe
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from tod_step_fakes import make_step
 
 
@@ -72,9 +73,11 @@ def _fake_instrument_file(components: tuple[str, ...]) -> FakeHDF:
 
 
 def _far_sidelobes(pols: str = "IQU") -> sidelobe.FarSidelobes:
-    """An enabled `FarSidelobes` with the default (Commander3) limits, for a band of `pols`."""
+    """An enabled `FarSidelobes` with the default (Commander3) limits and Planck's beam factor 2,
+    for a band of `pols`."""
     far_sidelobes = make_step(sidelobe.FarSidelobes,
-                              settings={"far_beam_deconvolution": {"enabled": True}})
+                              settings={"far_beam_deconvolution": {"enabled": True}},
+                              experiment={"sidelobe_beam_norm": 2.0})
     far_sidelobes.pols = pols
     far_sidelobes.instrument_file = "instrument.h5"
     far_sidelobes.nthreads = 2
@@ -132,7 +135,8 @@ def test_build_matches_commander3_limits(monkeypatch, pols, stored, used) -> Non
         assert mbeam == 0
     assert map2alm_calls[0][0] is sky
     assert map2alm_calls[0][1] == {"lmax": 100, "iter": 0, "pol": pols == "IQU"}
-    # The fake getPlane writes the beam monopole (times beam_norm = 2), summed over components.
+    # The fake getPlane writes the beam monopole (times sidelobe_beam_norm = 2), summed over
+    # components.
     expected_cube = 2.0*sum(("T", "E", "B").index(c) + 1 for c in used)
     assert np.all(projector.cubes[0][:201] == expected_cube)
 
@@ -148,18 +152,21 @@ def test_startup_rejects_a_band_without_intensity_and_a_detector_without_polang(
     """Only when the step is switched on: other bands need neither."""
     det = SimpleNamespace(name="27M", det_idx_fullband=0, polang=None)
     band = SimpleNamespace(pols="IQU", nside=1, instrument_filepath="instrument.h5", ndet=1,
+                           experiment_name="EXP", band_name="B",
                            iter_detector_scans=lambda: [(0, det)])
-    params = Bunch(tod_processing=Bunch(far_beam_deconvolution=Bunch(enabled=enabled)))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"B": {
+        "tod_processing": {"far_beam_deconvolution": {"enabled": enabled}}}}}}})
+    my_band = params.experiments.EXP.bands.B
     if not enabled:
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
         band.pols = "QU"
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
         return
     with pytest.raises(ValueError, match="27M has no polang"):
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
     band.pols = "QU"
     with pytest.raises(ValueError, match="needs an I or I/Q/U band"):
-        sidelobe.FarSidelobes(band, params, None, MPI.COMM_SELF, 1)
+        sidelobe.FarSidelobes(band, params, my_band, MPI.COMM_SELF, 1)
 
 
 def test_build_requires_the_T_beam(monkeypatch) -> None:

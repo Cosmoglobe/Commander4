@@ -21,14 +21,13 @@ components:
   GriddedPointSources:
     enabled: true
     component_class: "GriddedPointSources"
-    params:
-      polarization: "I"
-      amplitude: 1.0e+4      # uK_RJ per source (pre-beam)
-      nlon: 1
-      nlat: 1
-      lon_range_deg: [0.0, 5.0]
-      lat_range_deg: [0.0, 5.0]
-      # beta: 0.0            # optional SED power-law; 0 (default) = same amplitude in every band
+    polarization: "I"
+    amplitude: 1.0e+4      # uK_RJ per source (pre-beam)
+    nlon: 1
+    nlat: 1
+    lon_range_deg: [0.0, 5.0]
+    lat_range_deg: [0.0, 5.0]
+    # beta: 0.0            # optional SED power-law; 0 (default) = same amplitude in every band
 
 simulation:
   nscans: 32               # each scan is one full patch fill; more scans = more repeats (deeper integration)

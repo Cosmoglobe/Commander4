@@ -52,8 +52,8 @@ def backward_rfft(data_f:NDArray, ntod:int, nthreads:int = None) -> NDArray:
 def forward_rfft_mirrored(data: NDArray, nthreads: int = None) -> NDArray:
     """Forward real FFT on a mirrored (reflected) copy of the input.
 
-    The input is mirrored so that ``dt[0:ntod] = data``,
-    ``dt[ntod:2*ntod] = data[::-1]``, giving a length-``2*ntod`` symmetric
+    The input is mirrored so that `dt[0:ntod] = data`,
+    `dt[ntod:2*ntod] = data[::-1]`, giving a length-`2*ntod` symmetric
     array.  This reduces boundary/periodicity artefacts.
 
     Parameters
@@ -66,7 +66,7 @@ def forward_rfft_mirrored(data: NDArray, nthreads: int = None) -> NDArray:
     Returns
     -------
     dv : NDArray (complex)
-        Length ``ntod + 1`` complex Fourier coefficients.
+        Length `ntod + 1` complex Fourier coefficients.
     """
     ntod = len(data)
     dt = np.empty(2 * ntod, dtype=data.dtype)
@@ -80,8 +80,8 @@ def forward_rfft_mirrored(data: NDArray, nthreads: int = None) -> NDArray:
 def backward_rfft_mirrored(data_f: NDArray, ntod: int, nthreads: int = None) -> NDArray:
     """Inverse real FFT returning only the first *ntod* samples.
 
-    The inverse is performed on the full ``2*ntod``-length spectrum and
-    divided by ``2*ntod``.  Only the first *ntod* samples are returned.
+    The inverse is performed on the full `2*ntod`-length spectrum and
+    divided by `2*ntod`.  Only the first *ntod* samples are returned.
 
     Parameters
     ----------

@@ -5,13 +5,13 @@ offset within the mission and its length) to sky pointing for a band's shared bo
 
     compute(sample_offset, ntod) -> PointingChunk(theta, phi, psi, vsun)
 
-``theta``/``phi`` are HEALPix angles (radians, Galactic), ``psi`` is the boresight polarization
-(scan-direction) angle (radians), and ``vsun`` is the spacecraft orbital velocity (m/s, Galactic)
+`theta`/`phi` are HEALPix angles (radians, Galactic), `psi` is the boresight polarization
+(scan-direction) angle (radians), and `vsun` is the spacecraft orbital velocity (m/s, Galactic)
 at the chunk midpoint, used for the orbital dipole. Per-detector pointing is obtained later by
-adding each detector's polarization-angle offset to ``psi`` (the shared-boresight model).
+adding each detector's polarization-angle offset to `psi` (the shared-boresight model).
 
-Add a new strategy by subclassing ``PointingStrategy`` and registering it in
-``POINTING_STRATEGIES``.
+Add a new strategy by subclassing `PointingStrategy` and registering it in
+`POINTING_STRATEGIES`.
 """
 import logging
 from abc import ABC, abstractmethod
@@ -56,8 +56,8 @@ def scan_bearing(theta: NDArray, phi: NDArray) -> NDArray:
 class PointingStrategy(ABC):
     """Base class for a scan strategy: how the boresight moves across the sky over time."""
 
-    # If True, the pipeline calls ``compute`` once per detector, passing that detector's focal-plane
-    # offset as ``det_offset`` so the strategy can give detectors distinct *spatial* pointing (e.g.
+    # If True, the pipeline calls `compute` once per detector, passing that detector's focal-plane
+    # offset as `det_offset` so the strategy can give detectors distinct *spatial* pointing (e.g.
     # RasterScan). The default False keeps the efficient shared-boresight path used by the satellite
     # strategies, where detectors differ only by their polarization-angle offset.
     per_detector_pointing: bool = False
@@ -79,24 +79,24 @@ class PointingStrategy(ABC):
     @abstractmethod
     def compute(self, sample_offset: int, ntod: int,
                 det_offset: tuple[float, float] = (0.0, 0.0)) -> PointingChunk:
-        """Pointing for ``ntod`` samples starting at absolute index ``sample_offset``.
+        """Pointing for `ntod` samples starting at absolute index `sample_offset`.
 
-        ``det_offset`` is a per-detector focal-plane offset ``(xi, eta)`` in radians; strategies
-        with ``per_detector_pointing = True`` use it to spatially offset detectors, others ignore it.
+        `det_offset` is a per-detector focal-plane offset `(xi, eta)` in radians; strategies
+        with `per_detector_pointing = True` use it to spatially offset detectors, others ignore it.
         """
 
 
 class PlanckScan(PointingStrategy):
-    """Analytic Planck-like satellite scanning law (port of ``aux/Planck_pointing_sim.py``).
+    """Analytic Planck-like satellite scanning law (port of `aux/Planck_pointing_sim.py`).
 
     The spin axis points near the anti-Sun direction, precesses about it, and the line of sight
-    sweeps a cone of half-angle ``los_angle`` at ``spin_rate`` rpm. Pointing and the relativistic
+    sweeps a cone of half-angle `los_angle` at `spin_rate` rpm. Pointing and the relativistic
     orbital velocity are computed in the ecliptic frame and rotated to Galactic coordinates. Unlike
     the original, this evaluates an arbitrary time window so scans can be distributed across ranks.
 
     The anti-Sun direction progresses on the physical 365.25-day period by default. Set
-    ``anti_sun_period_days`` to a shorter value to accelerate the large-scale sky sweep; full-sky
-    coverage takes roughly half that period. ``precession_period_days`` and ``spin_angle_tilt``
+    `anti_sun_period_days` to a shorter value to accelerate the large-scale sky sweep; full-sky
+    coverage takes roughly half that period. `precession_period_days` and `spin_angle_tilt`
     independently control the small cone traced by the spin axis around the anti-Sun direction.
     """
     # Physical / scanning constants.
@@ -181,8 +181,8 @@ class FilePointing(PointingStrategy):
     """Load precomputed pointing from an HDF5 file (e.g. a downsampled real scan history).
 
     The file is expected to hold flat per-sample arrays; each chunk reads the slice
-    ``[sample_offset : sample_offset+ntod]``. Dataset names are configurable; ``psi`` defaults to the
-    scan bearing and ``vsun`` to zeros (no orbital dipole) when absent.
+    `[sample_offset : sample_offset+ntod]`. Dataset names are configurable; `psi` defaults to the
+    scan bearing and `vsun` to zeros (no orbital dipole) when absent.
     """
     def __init__(self, params: Bunch, fsamp: float):
         super().__init__(params, fsamp)
@@ -221,18 +221,18 @@ class RasterScan(PointingStrategy):
     teleports back to the start of the row when it reaches the end, steps by one row in the
     perpendicular ("cross-scan") latitude direction, and wraps back to the first row after the last,
     so the whole patch is covered. One scan is exactly one full fill of the patch
-    (``n_rows * samples_per_row`` samples, overriding the duration-based scan length), and each
-    successive scan re-covers the patch from the first row, so ``scan_duration_sec`` is ignored
-    for this strategy. Sample ``i`` maps deterministically to a row and a fractional along-scan
+    (`n_rows * samples_per_row` samples, overriding the duration-based scan length), and each
+    successive scan re-covers the patch from the first row, so `scan_duration_sec` is ignored
+    for this strategy. Sample `i` maps deterministically to a row and a fractional along-scan
     position, so scans distribute trivially across ranks.
 
-    This strategy sets ``per_detector_pointing = True``: each detector is pointed at the patch
-    *shifted by its focal-plane offset* (``det_offset``, radians), so the band's detectors trace
-    mutually offset tracks across the patch (see ``Detector.fp_offset`` / ``fp_offset_deg``). There is
-    no orbital motion, so ``vsun = 0`` (orbital dipole disabled); the polarization angle sweeps
+    This strategy sets `per_detector_pointing = True`: each detector is pointed at the patch
+    *shifted by its focal-plane offset* (`det_offset`, radians), so the band's detectors trace
+    mutually offset tracks across the patch (see `Detector.fp_offset` / `fp_offset_deg`). There is
+    no orbital motion, so `vsun = 0` (orbital dipole disabled); the polarization angle sweeps
     0..pi along each row.
 
-    Params (under ``simulation.pointing``):
+    Params (under `simulation.pointing`):
         patch_center_deg: [lon0, lat0] Galactic centre of the patch (default [0, 0]).
         patch_size_deg:   [width, height] angular extent (default [10, 10]).
         n_rows:           number of cross-scan rows covering the patch height (default 50).
@@ -281,7 +281,7 @@ POINTING_STRATEGIES: dict[str, type[PointingStrategy]] = {
 
 
 def make_pointing(params: Bunch, fsamp: float) -> PointingStrategy:
-    """Instantiate the pointing strategy named by ``params.strategy``."""
+    """Instantiate the pointing strategy named by `params.strategy`."""
     name = params.strategy
     if name not in POINTING_STRATEGIES:
         raise ValueError(f"Unknown pointing strategy {name!r}. "

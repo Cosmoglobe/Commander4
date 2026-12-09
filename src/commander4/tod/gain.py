@@ -21,7 +21,6 @@ from scipy.fft import rfftfreq
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.diagnostics.performance import benchmark, log_memory
 from commander4.math_utils.fft import forward_dct, backward_dct
-from commander4.parameters.schema import read_settings
 from commander4.tod.noise.gap_filling import fill_all_masked
 from commander4.tod.step import ChainArrays, SavedBandSample, TODStep
 from commander4.tod.view import TODView
@@ -35,8 +34,6 @@ logger = logging.getLogger(__name__)
 
 # Gives a warning if asked to calibrate again CMB dipole above this frequency.
 ORBITAL_DIPOLE_MAX_FREQ_GHZ = 400.0
-# The signals a gain term can be fitted against (`calibrate_against`; see `Gain`).
-CALIBRATORS = ("orbital_dipole", "sky", "sky_no_dipole")
 
 
 def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel_gain: NDArray,
@@ -45,13 +42,13 @@ def _solve_relative_gain_system(s_weights: NDArray, r_weights: NDArray, prev_rel
     (BP7 Sec. 3.4).
 
     Solves the bordered linear system over the *active* detectors only, those with calibration
-    weight ``s_weights > 0``. A detector rejected on every scan (or with a vanishing calibrator)
+    weight `s_weights > 0`. A detector rejected on every scan (or with a vanishing calibrator)
     would add an all-zero row and column, and two of them would make the matrix singular. Such
     detectors are left out of the solve and keep their current relative gain.
 
     Args:
-        s_weights: Per-detector ``sum_scans s^T N^-1 s`` (calibration weight), (ndet,).
-        r_weights: Per-detector ``sum_scans s^T N^-1 r``, (ndet,).
+        s_weights: Per-detector `sum_scans s^T N^-1 s` (calibration weight), (ndet,).
+        r_weights: Per-detector `sum_scans s^T N^-1 r`, (ndet,).
         prev_rel_gain: Current relative gains, kept for the excluded detectors, (ndet,).
         rng: Random generator for the fluctuation term.
 
@@ -84,8 +81,8 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
                         rng: np.random.Generator) -> tuple[NDArray, float, float]:
     """Draw one detector's temporal gain for all its scans, in time order (BP7 Sec. 3.5).
 
-    The posterior has inverse covariance ``A + S^-1``. ``A`` is diagonal, holding each scan's
-    calibration weight ``s^T N^-1 s`` (`A_diag`), and ``S`` is the Wiener prior on the power
+    The posterior has inverse covariance `A + S^-1`. `A` is diagonal, holding each scan's
+    calibration weight `s^T N^-1 s` (`A_diag`), and `S` is the Wiener prior on the power
     spectrum of the gain over the scans, each taken to last `scan_duration` seconds. As in C3,
 
         S^-1(f) = min((1 + f/1e-6 Hz)^5 / (sigma0^2 (1 + (f/fknee)^alpha)), 1e12/D^2),
@@ -93,7 +90,7 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
     with f and `fknee` in Hz, D the `band_unit_factor`, and sigma0 the smallest gain uncertainty of
     a scan, estimated from `A_diag`. The series is mirrored at its ends, so the
     prior does not tie the last scan to the first. The draw solves
-    ``(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2`` (eq. 30) by preconditioned CG. Its mean over
+    `(A + S^-1) g = b + A^1/2 eta1 + S^-1/2 eta2` (eq. 30) by preconditioned CG. Its mean over
     the scans with data is removed, and at least one scan must have a weight above zero.
 
     Returns:
@@ -169,8 +166,8 @@ def _draw_temporal_gain(A_diag: NDArray, b: NDArray, alpha: float, fknee: float,
 class Gain(TODStep):
     """The gain of one band's detector-scans on one rank, and the three steps that sample it.
 
-    The gain of detector-scan (iscan, idet) is ``abs_gain + rel_gain[idet] + temporal_gain[iscan,
-    idet]``, in [detector units]/uK_RJ. The terms are kept apart because they are sampled apart,
+    The gain of detector-scan (iscan, idet) is `abs_gain + rel_gain[idet] + temporal_gain[iscan,
+    idet]`, in [detector units]/uK_RJ. The terms are kept apart because they are sampled apart,
     and the relative gains under a constraint on their sum.
 
     Sampled:
@@ -179,21 +176,21 @@ class Gain(TODStep):
         temporal_gain: (nscans, ndet) Gain variation of each detector-scan of this rank.
 
     Attributes:
-        cfg: The settings of the three terms, as ``cfg.abs_gain``, ``cfg.rel_gain`` and
-            ``cfg.temporal_gain``: whether and from which iteration the term is sampled, the
+        cfg: The settings of the three terms, as `cfg.abs_gain`, `cfg.rel_gain` and
+            `cfg.temporal_gain`: whether and from which iteration the term is sampled, the
             calibrator it is sampled against, and the TOD it is sampled from (the averaging time
             in seconds, and the fraction of an averaged block that must be good).
-            ``cfg.temporal_gain`` also holds the slope and knee of its Wiener prior
+            `cfg.temporal_gain` also holds the slope and knee of its Wiener prior
             (`prior_alpha`, `prior_fknee`).
             The calibrator (`calibrate_against`, see `_calibration_sums`) is one of:
-              * ``orbital_dipole``: the CMB dipole from the observer's motion, alone. It is known
+              * `orbital_dipole`: the CMB dipole from the observer's motion, alone. It is known
                 from the spacecraft velocity and the CMB monopole temperature, without the sky
                 model, so it is the only *absolute* calibrator, and the default for the absolute
                 gain.
-              * ``sky``: the whole modelled signal, static sky and orbital dipole. The default for
+              * `sky`: the whole modelled signal, static sky and orbital dipole. The default for
                 the relative and temporal terms, which only track gain *differences* between
                 detectors or scans, so they can use all the signal there is.
-              * ``sky_no_dipole``: the static sky model from component separation, without the
+              * `sky_no_dipole`: the static sky model from component separation, without the
                 dipole.
         gain_prior: (ndet, 3) The temporal-gain Wiener prior each detector was sampled under, as
             (sigma0, fknee in Hz, alpha), Commander3's gain_sigma_0/gain_fknee/gain_alpha. sigma0
@@ -210,33 +207,23 @@ class Gain(TODStep):
         """Read the settings of the three terms, and start from the gains in the parameter file,
         or else in the data files.
 
-        Each term's settings are a block of `tod_processing`, which a band can override setting by
-        setting. The detector `gain` entries of the parameter file come first, then the data files'
-        `init_scalars`. Either is quoted in band_unit, and is split here into the three terms.
+        Each term's settings are a block of the band's `tod_processing`. The detector `gain`
+        entries of the parameter file come first, then the data files' `init_scalars`. Either is
+        quoted in band_unit, and is split here into the three terms.
         """
-        exp, band = experiment_data.experiment_name, experiment_data.band_name
-        self.cfg = Bunch()
-        for term, default_calibrator in (("abs_gain", "orbital_dipole"), ("rel_gain", "sky"),
-                                         ("temporal_gain", "sky")):
-            defaults = {"enabled": False, "from_iter": 1, "calibrate_against": default_calibrator,
-                        "downsample_time": 1.0, "mask_threshold": 0.5, "white_noise_weights": False}
-            if term == "temporal_gain":
-                # The slope and knee frequency [Hz] of the Wiener prior.
-                defaults.update(prior_alpha=-1.0, prior_fknee=None)  # None = 1/[scan-length] Hz
-            cfg = read_settings(params, term, (f"experiments.{exp}.bands.{band}", "tod_processing"),
-                                defaults)
-            if cfg.calibrate_against not in CALIBRATORS:
-                raise ValueError(f"{term}.calibrate_against must be one of {CALIBRATORS}, not "
-                                 f"{cfg.calibrate_against!r}.")
+        tod_processing = my_band.tod_processing
+        self.cfg = Bunch(abs_gain=tod_processing.abs_gain, rel_gain=tod_processing.rel_gain,
+                         temporal_gain=tod_processing.temporal_gain)
+        for term, cfg in self.cfg.items():
             if (cfg.enabled and cfg.calibrate_against == "orbital_dipole"
                     and experiment_data.nu > ORBITAL_DIPOLE_MAX_FREQ_GHZ
                     and band_comm.Get_rank() == 0):
-                logger.warning(f"{term} for band {band} ({experiment_data.nu} GHz) is calibrated "
-                               "against the orbital dipole, but above "
-                               f"{ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the dipole is faint "
-                               "compared with the foregrounds and makes a poor calibrator; "
-                               "consider 'sky', or an externally determined gain for this band.")
-            self.cfg[term] = cfg
+                logger.warning(f"{term} for band {experiment_data.band_name} "
+                               f"({experiment_data.nu} GHz) is calibrated against the orbital "
+                               f"dipole, but above {ORBITAL_DIPOLE_MAX_FREQ_GHZ:.0f} GHz the "
+                               "dipole is faint compared with the foregrounds and makes a poor "
+                               "calibrator; consider 'sky', or an externally determined gain "
+                               "for this band.")
 
         self.nu = experiment_data.nu
         self.band_unit_factor = experiment_data.band_unit_factor
@@ -246,25 +233,20 @@ class Gain(TODStep):
         self.temporal_gain = np.zeros((nscans, ndet))
         self.gain_prior = np.full((ndet, 3), np.nan)
 
-        # Find the first detector in the first scan. Used for checking if default values
-        # are present. Default to None in case there are no scans.
-        rep_det = next((det for _, det in experiment_data.iter_detector_scans()), None)
-
+        # The start gain of each detector: its `gain` in the parameter file, else its scan file's.
         # NaN so detector-scans with no data are excluded from the gain means below.
         all_det_gains = np.full((nscans, ndet), np.nan)
-        if rep_det is not None:
-            if "gain" in my_band.detectors[rep_det.name]:
-                for iscan, det in experiment_data.iter_detector_scans():
-                    all_det_gains[iscan, det.det_idx_fullband] = my_band.detectors[det.name].gain
-            elif rep_det.init_scalars is not None:
-                for iscan, det in experiment_data.iter_detector_scans():
-                    all_det_gains[iscan, det.det_idx_fullband] = det.init_scalars[0]
-            else:
-                raise ValueError("Did not find initial gain value in input files.")
-
-            # Initial gains are quoted in band_unit; convert to internal [det units]/uK_RJ
-            # (gain multiplies by D on read) before decomposing into abs/rel/temporal.
-            all_det_gains *= self.band_unit_factor
+        for iscan, det in experiment_data.iter_detector_scans():
+            gain = my_band.detectors[det.name].gain
+            if gain is None:
+                if det.init_scalars is None:
+                    raise ValueError(f"Detector {det.name} has no start gain: no `gain` in the "
+                                     "parameter file, and none in its scan file.")
+                gain = det.init_scalars[0]
+            all_det_gains[iscan, det.det_idx_fullband] = gain
+        # Start gains are quoted in band_unit; convert to internal [det units]/uK_RJ (gain
+        # multiplies by D on read) before decomposing into abs/rel/temporal.
+        all_det_gains *= self.band_unit_factor
 
         # The absolute gain is the mean over all detector-scans of the band, and a relative gain
         # the mean of one detector minus that. Both are summed over all ranks, so every rank gets
@@ -317,17 +299,17 @@ class Gain(TODStep):
                           rng: np.random.Generator) -> tuple[NDArray, NDArray]:
         """The two sums the gain term `term` is drawn from, for each detector-scan of this rank.
 
-        The model is ``d = g s_total + n``, with ``g = abs_gain + rel_gain + temporal_gain``. For
-        one term, fitted against the calibrator ``s`` (a part of ``s_total``), the residual is
-        ``r = g_term s + n``: the data with every signal removed at the full gain, and the term's
+        The model is `d = g s_total + n`, with `g = abs_gain + rel_gain + temporal_gain`. For
+        one term, fitted against the calibrator `s` (a part of `s_total`), the residual is
+        `r = g_term s + n`: the data with every signal removed at the full gain, and the term's
         own share added back. It is built from the gains as they are now, so each term is drawn
         given the latest draws of the others.
 
         Args:
-            term: "abs_gain", "rel_gain" or "temporal_gain"; its settings are ``self.cfg[term]``.
+            term: "abs_gain", "rel_gain" or "temporal_gain"; its settings are `self.cfg[term]`.
 
         Returns:
-            ``s^T N^-1 s`` and ``s^T N^-1 r``, both (nscans, ndet), 0 for rejected or absent
+            `s^T N^-1 s` and `s^T N^-1 r`, both (nscans, ndet), 0 for rejected or absent
             detector-scans.
         """
         experiment_data = tod_samples.experiment_data
@@ -390,8 +372,8 @@ class Gain(TODStep):
                         iteration: int, rng: np.random.Generator) -> None:
         """Draw the absolute gain g0, one number for the whole band (BP7 eq. 16).
 
-        The posterior is Gaussian, with mean ``sum(s^T N^-1 r) / sum(s^T N^-1 s)`` and standard
-        deviation ``1/sqrt(sum(s^T N^-1 s))``, summed over every detector-scan of the band.
+        The posterior is Gaussian, with mean `sum(s^T N^-1 r) / sum(s^T N^-1 s)` and standard
+        deviation `1/sqrt(sum(s^T N^-1 s))`, summed over every detector-scan of the band.
 
         Args:
             tod_samples: The band's sampled state, which the TOD views read.

@@ -12,13 +12,13 @@ class Band:
     polband's frequency, beam and resolution. The polband's data are in its `BandMap`.
 
     Attributes:
-        alms: Complex spherical-harmonic coefficients, shape ``(npol, nalm)``, with one row (I)
+        alms: Complex spherical-harmonic coefficients, shape `(npol, nalm)`, with one row (I)
             or two (QU).
         lmax (int): Maximum multipole of the alms.
         nu (float): Band centre frequency in GHz.
         fwhm_rad (float): Beam FWHM in radians.
         nside (int): HEALPix nside associated with this band.
-        map: The part of the band that lives in pixel space, shape ``(npol, npix)``: point
+        map: The part of the band that lives in pixel space, shape `(npol, npix)`: point
             sources, which are added as pixels rather than as alms (as in C3). None until a
             point-source component writes to it.
     """

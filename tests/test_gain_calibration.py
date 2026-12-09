@@ -12,6 +12,8 @@ from pixell.bunch import Bunch
 from commander4.data_models.detector_group_tod import DetectorGroupTOD
 from commander4.data_models.pixel_domain import PixelDomain
 from commander4.data_models.scan_tod import ScanTOD
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from commander4.tod.data_selection import DataSelection
 from commander4.tod.glitches.sampling import Glitches
 from commander4.tod.hfi_demodulation import HFIModulation
@@ -28,13 +30,15 @@ def _gain_step(global_blocks: dict | None = None, band_blocks: dict | None = Non
                nu: float = 100.0, rank: int = 0) -> Gain:
     """A `Gain` for band BAND of experiment EXP, on a band rank without scans.
 
-    `global_blocks` and `band_blocks` are the gain blocks of `tod_processing` and of the band's own
-    parameter block (e.g. ``{"abs_gain": {"enabled": True}}``).
+    `global_blocks` and `band_blocks` are the gain blocks of the experiment's `tod_processing` and
+    of the band's own (e.g. ``{"abs_gain": {"enabled": True}}``). The band gets both as a run
+    does.
     """
     experiment = SimpleNamespace(experiment_name="EXP", band_name="BAND", nu=nu, nscans=0, ndet=1,
                                  band_unit_factor=1.0, iter_detector_scans=lambda: iter(()))
-    params = Bunch(tod_processing=Bunch(**(global_blocks or {})),
-                   experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(**(band_blocks or {}))))))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {
+        **BAND, "tod_processing": global_blocks or {},
+        "bands": {"BAND": {"tod_processing": band_blocks or {}}}}}})
     return Gain(experiment, params, params.experiments.EXP.bands.BAND,
                 SimpleNamespace(Get_rank=lambda: rank, allreduce=lambda value: value), 1)
 
@@ -97,14 +101,43 @@ def test_the_initial_gain_split_uses_the_whole_band():
     other_rank = iter([np.array([7.0, 0.0]), np.array([1, 0])])
     band_comm = SimpleNamespace(Get_rank=lambda: 0,
                                 allreduce=lambda value: value + next(other_rank))
-    params = Bunch(tod_processing=Bunch(), experiments=Bunch(EXP=Bunch(bands=Bunch(BAND=Bunch(
-        detectors=Bunch(d0=Bunch(), d1=Bunch()))))))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"BAND": {
+        "detectors": {"d0": {}, "d1": {}}}}}}})
 
     gain = Gain(experiment, params, params.experiments.EXP.bands.BAND, band_comm, chain=1)
 
     assert gain.abs_gain == pytest.approx(11/3)
     np.testing.assert_allclose(gain.rel_gain, [4 - 11/3, 3 - 11/3])
     np.testing.assert_allclose(gain.temporal_gain, [[1 - 4, 0.0]], atol=1e-12)
+
+
+def _start_gains(scan_file_gains: dict, param_gains: dict) -> np.ndarray:
+    """The start gain of each detector of a one-scan band, on one rank: abs + rel gain."""
+    dets = [SimpleNamespace(name=name, det_idx_fullband=idet, init_scalars=gain)
+            for idet, (name, gain) in enumerate(scan_file_gains.items())]
+    experiment = SimpleNamespace(experiment_name="EXP", band_name="BAND", nu=100.0, nscans=1,
+                                 ndet=len(dets), band_unit_factor=1.0,
+                                 iter_detector_scans=lambda: iter([(0, det) for det in dets]))
+    params = params_from_dict({**BASE, "experiments": {"EXP": {**BAND, "bands": {"BAND": {
+        "detectors": {name: {"gain": param_gains.get(name)} for name in scan_file_gains}}}}}})
+    gain = Gain(experiment, params, params.experiments.EXP.bands.BAND,
+                SimpleNamespace(Get_rank=lambda: 0, allreduce=lambda value: value), chain=1)
+    return gain.abs_gain + gain.rel_gain
+
+
+@pytest.mark.parametrize("param_gains, expected", [({"d0": 5.0}, [5.0, 3.0]),
+                                                   ({"d1": 5.0}, [1.0, 5.0])])
+def test_a_gain_in_the_parameter_file_replaces_only_its_own_detectors_start_gain(
+        param_gains: dict, expected: list) -> None:
+    """Each detector starts from its own `gain` if set, else from its scan file, whichever
+    detector comes first."""
+    start = _start_gains({"d0": [1.0], "d1": [3.0]}, param_gains)
+    np.testing.assert_allclose(start, expected)
+
+
+def test_a_detector_without_any_start_gain_is_named() -> None:
+    with pytest.raises(ValueError, match="Detector d1 has no start gain"):
+        _start_gains({"d0": [1.0], "d1": None}, {})
 
 
 @pytest.mark.parametrize("sampler_name", ["sample_absolute", "sample_relative", "sample_temporal"])
@@ -415,7 +448,7 @@ def test_the_temporal_prior_settings_default_to_c3_and_belong_to_the_temporal_te
     cfg = _gain_step({"temporal_gain": {"prior_alpha": -2.5,
                                         "prior_fknee": 1e-4}}).cfg.temporal_gain
     assert (cfg.prior_alpha, cfg.prior_fknee) == (-2.5, 1e-4)
-    with pytest.raises(ValueError, match="Unknown setting"):
+    with pytest.raises(ValueError, match="Unknown parameter.*abs_gain.prior_alpha"):
         _gain_step({"abs_gain": {"prior_alpha": -2.5}})
 
 
@@ -625,7 +658,8 @@ def _make_real_view(monkeypatch, good=None, sidelobe=None):
                           pointing=SimpleNamespace(get_pix_psi=lambda: (pix, psi)),
                           response_I_P=(1.0, 1.0),
                           orbital_velocity_m_per_s=np.array([1.0, 0.0, 0.0], dtype=np.float32),
-                          good_data_mask=np.ones(NTOD, dtype=bool) if good is None else good)
+                          good_data_mask=np.ones(NTOD, dtype=bool) if good is None else good,
+                          proc_masks={})
     experiment_data = SimpleNamespace(scans=[SimpleNamespace(detectors=[det])], nside=1, nu=30.0,
                                       pixel_domain=PixelDomain(MPI.COMM_SELF, 1, "full"))
     tod_samples = SimpleNamespace(jumps=make_step(Jumps, 1, 1), glitches=make_step(Glitches, 1, 1),

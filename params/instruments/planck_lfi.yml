@@ -1,0 +1,94 @@
+# The Planck LFI instrument: file format, flag bits, noise priors, bands and detectors.
+#
+# This file holds facts about the instrument and its data, which are the same in every run.
+# A run file includes it inside an experiment block and adds what belongs to the run:
+#
+#     experiments:
+#       PlanckLFI:
+#         ? !include "../instruments/planck_lfi.yml"
+#         min_unmasked_fraction: 0.75
+#
+# The include works as if this file were pasted at its line. The run file may replace any value
+# given here by writing the key again below the include line (a warning lists it), or delete it
+# with `<key>: !disable`. An included file may not hold `tod_processing`: what the TOD side does
+# is a choice of the run.
+# Keys written at this level, outside `bands`, hold for every band; a band's own value wins. So a
+# key is set either here or on every band, never both, and never on only some bands: a band value
+# would hide the value a run writes on the experiment.
+
+experiment_id: "planck_lfi"   # Selects the TOD reader (file_io/experiments/planck_lfi.py).
+instrument_file: "/mn/stornext/d16/cmbco/AST9240/2022/data/LFI_instrument_v8.h5"  # Sidelobe beams.
+sidelobe_beam_norm: 2.0   # As C3: "Scaling by a factor of 2, by comparison with LevelS. Should be
+                          # understood" (comm_tod_driver_mod.f90).
+
+bad_data_bitmask: 6111232
+
+band_unit: "K_CMB"
+
+# The 1/f noise model, the same for all bands.
+noise_prior_bounds:
+  fknee: [0.01, 0.5]    # [Hz]
+  alpha: [-2.5, -0.25]
+noise_prior:
+  fknee: [0.1, .inf]    # [mean, rms]; an rms of .inf is a flat prior.
+  alpha: [-1.0, .inf]
+psd_fit_nu_min: 0.0  # [Hz]
+psd_fit_nu_max: 2.0
+
+polarization: "IQU"
+
+bands:
+  Planck30GHz:
+    freq: 28.4    # [GHz]
+    fwhm: 32.4    # [arcmin]
+    eval_nside: 512
+    processing_masks:   # The same mask for every step.
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_030_res_v5.fits"
+    filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_30.txt"
+    detectors:
+      27M: {bandpass_shift: 0.28}   # [GHz]
+      27S: {bandpass_shift: 0.47}
+      28M: {bandpass_shift: 0.08}
+      28S: {bandpass_shift: 0.13}
+
+  Planck44GHz:
+    freq: 44.1
+    fwhm: 27.1
+    eval_nside: 512
+    processing_masks:
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_044_res_v5.fits"
+    filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_44.txt"
+    detectors:
+      24M: {bandpass_shift: -0.55}
+      24S: {bandpass_shift: 0.16}
+      25M: {bandpass_shift: 0.28}
+      25S: {bandpass_shift: 0.07}
+      26M: {bandpass_shift: 0.09}
+      26S: {bandpass_shift: -0.05}
+
+  Planck70GHz:
+    freq: 70.1
+    fwhm: 13.3
+    eval_nside: 1024
+    processing_masks:
+      gain: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      ncorr: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+      jump: "/mn/stornext/d5/data/duncanwa/WMAP/data/mask_proc_070_res_v5.fits"
+    filelist: "/mn/stornext/d16/cmbco/bp/mathew/test/filelist_70.txt"
+    detectors:
+      18M: {bandpass_shift: -0.87}
+      18S: {bandpass_shift: 0.14}
+      19M: {bandpass_shift: 0.73}
+      19S: {bandpass_shift: 0.59}
+      20M: {bandpass_shift: -0.27}
+      20S: {bandpass_shift: 0.20}
+      21M: {bandpass_shift: 0.06}
+      21S: {bandpass_shift: -0.71}
+      22M: {bandpass_shift: 0.36}
+      22S: {bandpass_shift: -0.32}
+      23M: {bandpass_shift: 0.13}
+      23S: {bandpass_shift: -0.05}

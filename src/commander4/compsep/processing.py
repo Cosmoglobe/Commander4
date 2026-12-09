@@ -22,7 +22,7 @@ from commander4.compsep.spectral_sampling import MCMCGroup, sample_spectral_para
 from commander4.file_io import paths
 from commander4.file_io.chain_restart import ChainStart
 from commander4.file_io.chain_writer import write_compsep_chain_to_file
-from commander4.parameters.schema import resolve_band_lmax
+from commander4.parameters.bands import band_lmax, band_nside, compsep_band_source
 from commander4.diagnostics.performance import benchmark, bench_summary, bench_reset
 
 logger = logging.getLogger(__name__)
@@ -30,17 +30,14 @@ logger = logging.getLogger(__name__)
 
 def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
         -> tuple[list[AmplitudeGroup], list[MCMCGroup]]:
-    """The enabled amplitude groups and MCMC groups of `compsep`, in the order of the file.
+    """The amplitude groups and MCMC groups of `compsep`, in the order of the file.
 
     The amplitude groups are the CG groups or the per-pixel groups, whichever the run uses. Without
     `mpi_info` the groups are only read and checked (see `AmplitudeGroup` and `MCMCGroup`).
     """
     amplitude_groups = []
     for section in ("cg_sampling_groups", "per_pixel_sampling_groups"):
-        for name in params.compsep[section] if section in params.compsep else ():
-            block = params.compsep[section][name]
-            if "enabled" in block and not block.enabled:
-                continue
+        for name in params.compsep[section]:
             amplitude_groups.append(AmplitudeGroup.init_from_params(params, section, name,
                                                                     mpi_info))
     # CG and per-pixel are two solvers for the same step, and a run uses one of them.
@@ -49,11 +46,7 @@ def read_sampling_groups(params: Bunch, mpi_info: MPIInfo | None = None) \
                          "configure only one method.")
 
     mcmc_groups = []
-    section = "mcmc_sampling_groups"
-    for name in params.compsep[section] if section in params.compsep else ():
-        block = params.compsep[section][name]
-        if "enabled" in block and not block.enabled:
-            continue
+    for name in params.compsep.mcmc_sampling_groups:
         mcmc_groups.append(MCMCGroup.init_from_params(params, name, amplitude_groups, mpi_info))
     return amplitude_groups, mcmc_groups
 
@@ -62,7 +55,7 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     """Report component multipoles that no band can constrain.
 
     `comp2band` truncates a component to the band's lmax, so a component
-    multipole above *every* enabled band's lmax never meets the data. In a constrained realization
+    multipole above *every* band's lmax never meets the data. In a constrained realization
     (`optimize: false`) the CG solver then draws it straight from the C(l) prior, which is usually
     set orders of magnitude above the true signal, so the amplitudes come back dominated by prior
     noise at high l and the chi^2 diagnostic blows up with them.
@@ -74,17 +67,13 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
     at all is an error. Both are logged rather than raised, since the run is still meaningful for
     the multipoles the data do constrain and a hard failure would be unhelpful mid-chain.
 
-    A component without a prior (`Cl_prior_amplitude: null`) is not reported: its unconstrained
+    A component without a prior (`Cl_prior.amplitude: null`) is not reported: its unconstrained
     multipoles stay at zero.
     """
     band_lmaxes = {}
     for band_str in params.compsep.bands:
-        band = params.compsep.bands[band_str]
-        if not band.enabled:
-            continue
-        experiment = None if band.get_from == "file" else band.get_from
-        source = band if experiment is None else params.experiments[experiment].bands[band_str]
-        band_lmaxes[band_str] = resolve_band_lmax(params, band_str, experiment, source.eval_nside)
+        source = compsep_band_source(params, band_str)
+        band_lmaxes[band_str] = band_lmax(source, band_nside(source))
     if not band_lmaxes:
         return
     highest_lmax = max(band_lmaxes.values())
@@ -100,13 +89,13 @@ def _validate_component_lmax(comp_list: CompList, params: Bunch) -> None:
                    f"lmax {highest_lmax} ({highest_band}), so {unseen} is constrained by the C(l) "
                    f"prior alone.")
         if comp.Cl_prior_l_apod <= highest_lmax:
-            logger.warning(f"{context} Only Cl_prior_l_apod = {comp.Cl_prior_l_apod} keeps those "
+            logger.warning(f"{context} Only Cl_prior.l_apod = {comp.Cl_prior_l_apod} keeps those "
                            "modes finite, and the taper barely suppresses the multipoles just "
                            "above the band lmax. Lower the component lmax if you do not need it.")
         else:
             logger.error(f"{context} Nothing suppresses them: set the component lmax to "
                          f"{highest_lmax} or below, raise the bands' lmax, or set "
-                         f"Cl_prior_l_apod <= {highest_lmax} to taper the prior away.")
+                         f"Cl_prior.l_apod <= {highest_lmax} to taper the prior away.")
 
 
 def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)\
@@ -118,7 +107,7 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
     Returns:
         comp_lists_by_chain: Each chain's full component list, with polarized components split
             into separate I and QU components. Identical on all CompSep ranks.
-        amplitude_groups, mcmc_groups: The enabled sampling groups.
+        amplitude_groups, mcmc_groups: The sampling groups.
     """
     logger.debug(f"CompSep rank {mpi_info.compsep.rank} handles band {mpi_info.compsep.band_name}, "
                  f"{mpi_info.compsep.pol}.")
@@ -135,9 +124,9 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
 
     # Read the Gaussian amplitude prior's mean mu (each component's amp_prior_mean_map, else a
     # zero-mean prior) once here; the CG applies S^{-1/2} on every solve. Then give each chain
-    # its own copy of the list and its starting state: a saved sample if the run starts from one,
-    # else each component's init_from (else zeros). Done identically on every CompSep rank so the
-    # lists start globally consistent.
+    # its own copy of the list and its starting state: the saved sample the run starts from, if
+    # it holds the component, else the component's init_from (else zeros). Done identically on
+    # every CompSep rank so the lists start globally consistent.
     with benchmark("fileread-compsep"):
         for comp in comp_list:
             comp.load_amp_prior_mean()
@@ -149,13 +138,9 @@ def init_compsep_processing(mpi_info: MPIInfo, params: Bunch, start: ChainStart)
                                                       start.source_iteration)
                 if not os.path.exists(chain_file):
                     chain_file = None  # The saved run has no sky (`resolve_chain_start` warned).
-            # On `chain_status: append` the saved sky is this chain's own state, which must win
-            # over the initial guesses in `init_from`.
-            apply_init_from = chain_file is None or start.first_iteration == 1
             comp_lists_by_chain[chain] = deepcopy(comp_list)
             for comp in comp_lists_by_chain[chain]:
-                comp.load_initial_state(chain_file, apply_init_from,
-                                        restore_beta=comp.comp_name in sampled_betas)
+                comp.load_initial_state(chain_file, restore_beta=comp.comp_name in sampled_betas)
     return comp_lists_by_chain, amplitude_groups, mcmc_groups
 
 

@@ -1,8 +1,8 @@
 """Replacing TOD read from disk with a simulated sky, in place, at read time.
 
-Enabled by a band's ``replace_tod_with_sim``: the real pointing and flags are kept, but the TOD is
+Enabled by a band's `replace_tod_with_sim`: the real pointing and flags are kept, but the TOD is
 regenerated from PySM3/CAMB skies plus noise. Useful for validating the pipeline against a known
-truth on a real scan strategy. The standalone ``simgen`` package is the more general
+truth on a real scan strategy. The standalone `simgen` package is the more general
 alternative, writing simulated scan files rather than patching them at read time.
 """
 import numpy as np
@@ -106,7 +106,7 @@ def generate_cmb(freq, fwhm, units, nside, lmax, params):
 
 def generate_thermal_dust(freq, fwhm, units, nside, params):
     name = _comp_name(params, "ThermalDust")
-    nu_dust = _scalar_nu_ref(params.components[name].params)
+    nu_dust = _scalar_nu_ref(params.components[name])
 
     #d0 = constant beta 1.54 and T = 20
     dust = pysm3.Sky(nside=min(1024,nside), preset_strings=["d0"], output_unit=units)
@@ -123,7 +123,7 @@ def generate_thermal_dust(freq, fwhm, units, nside, params):
 
 def generate_sync(freq, fwhm, units, nside, params):
     name = _comp_name(params, "Synchrotron")
-    nu_sync = _scalar_nu_ref(params.components[name].params)
+    nu_sync = _scalar_nu_ref(params.components[name])
 
     # s5 = const beta -3.1
     sync = pysm3.Sky(nside=min(1024,nside), preset_strings=["s5"], output_unit=units)
@@ -140,7 +140,7 @@ def generate_sync(freq, fwhm, units, nside, params):
 
 def generate_ff(freq, fwhm, units, nside, params):
     name = _comp_name(params, "FreeFree")
-    nu_ff = _scalar_nu_ref(params.components[name].params)
+    nu_ff = _scalar_nu_ref(params.components[name])
 
     ff = pysm3.Sky(nside=min(1024,nside), preset_strings=["f1"], output_unit=units)
     ff_ref = ff.get_emission(nu_ff*u.GHz)
@@ -212,7 +212,7 @@ def replace_tod_with_sim(band_comm: MPI.Comm, detector_data: DetectorGroupTOD, b
 
     KCMB_to_KRJ = (1.0 * u.K_CMB).to(u.K_RJ, equivalencies=u.cmb_equivalencies(freq * u.GHz)).value
     # Convert per-root-second RMS to per-sample RMS.
-    sigma0_persamp = KCMB_to_KRJ*band_params.sigma0_rts*np.sqrt(band_params.fsamp)
+    sigma0_persamp = KCMB_to_KRJ*band_params.sigma0_rts*np.sqrt(detector_data.fsamp)
 
     comps_sum_smoothed = np.zeros((3, npix), dtype=np.float32)
     with benchmark("sky"):
@@ -248,7 +248,7 @@ def replace_tod_with_sim(band_comm: MPI.Comm, detector_data: DetectorGroupTOD, b
 
                 if sim_params.include_corr_noise:
                     # 1/f power spectrum, without sigma0**2 factor (which is already in the data).
-                    PS_freqs = rfftfreq(ntod, 1.0/band_params.fsamp)
+                    PS_freqs = rfftfreq(ntod, 1.0/detector_data.fsamp)
                     PS_freqs[0] = 0.5*PS_freqs[1]  # Add some DC power while avoiding divide by 0.
                     PS = 1.0 + (PS_freqs/fknee_ncorr)**alpha_ncorr
                     # Morph the shape of the noise power spectrum to be 1/f + white noise.

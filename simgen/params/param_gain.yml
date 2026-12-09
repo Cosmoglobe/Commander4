@@ -41,31 +41,28 @@ components:
   cmb:
     enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      lmax: 191
-      solar_dipole: true     # The static l=1 dipole; the *orbital* dipole comes from the pointing.
+    polarization: "IQU"
+    lmax: 191
+    solar_dipole: true     # The static l=1 dipole; the *orbital* dipole comes from the pointing.
 
   dust:
     enabled: true
     component_class: "ThermalDust"
-    params:
-      polarization: "IQU"
-      beta: 1.54
-      T: 20
-      nu_ref: 353            # GHz; the PySM template is realized here and scaled by the C4 MBB SED.
-      lmax: 191
-      template: {source: "pysm3", preset: "d0"}
+    polarization: "IQU"
+    beta: 1.54
+    T: 20
+    nu_ref: 353            # GHz; the PySM template is realized here and scaled by the C4 MBB SED.
+    lmax: 191
+    template: {source: "pysm3", preset: "d0"}
 
   sync:
     enabled: true
     component_class: "Synchrotron"
-    params:
-      polarization: "IQU"
-      beta: -3.1
-      nu_ref: 30
-      lmax: 191
-      template: {source: "pysm3", preset: "s5"}
+    polarization: "IQU"
+    beta: -3.1
+    nu_ref: 30
+    lmax: 191
+    template: {source: "pysm3", preset: "s5"}
 
 simulation:
   # 2400 x 600 s = 16.7 days. The accelerated 18-day anti-Sun period sweeps 333 deg, while the
@@ -98,7 +95,7 @@ simulation:
     crosstalk: {enabled: false}
 
   transfer_function:
-    enabled: false
+    model: none
 
 experiments:
   SimSat:

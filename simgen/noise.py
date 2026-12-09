@@ -1,13 +1,13 @@
 """Noise models (swappable).
 
-A ``NoiseModel`` realizes a per-detector noise TOD given the detector's white level ``sigma0``:
+A `NoiseModel` realizes a per-detector noise TOD given the detector's white level `sigma0`:
 
     realize(ntod, fsamp, sigma0, rng) -> ndarray
 
-``OofNoise`` produces white + 1/f noise whose PSD is ``sigma0^2 (1 + (f/fknee)^alpha)``, matching
-``commander4.tod.noise.psd.NoisePSDOof`` (the model the TOD processing assumes). The
-realization shapes a white series of RMS ``sigma0`` in Fourier space, exactly as
-``inplace_litebird_sim`` does, so the white floor is preserved at high frequency.
+`OofNoise` produces white + 1/f noise whose PSD is `sigma0^2 (1 + (f/fknee)^alpha)`, matching
+`commander4.tod.noise.psd.NoisePSDOof` (the model the TOD processing assumes). The
+realization shapes a white series of RMS `sigma0` in Fourier space, exactly as
+`inplace_litebird_sim` does, so the white floor is preserved at high frequency.
 """
 import logging
 from abc import ABC, abstractmethod
@@ -59,7 +59,7 @@ class OofNoise(NoiseModel):
 
 
 def make_noise_model(band) -> NoiseModel:
-    """Build the per-detector noise model for a band from its resolved ``noise`` config."""
+    """Build the per-detector noise model for a band from its resolved `noise` config."""
     oof: Bunch | None = band.noise.oof
     if oof is not None and bget(oof, "enabled", False):
         return OofNoise(oof.fknee, oof.alpha, include_white=band.noise.white)

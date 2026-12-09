@@ -75,7 +75,7 @@ def _build_band(pix: np.ndarray, psi: np.ndarray, tod: np.ndarray, pols: str,
         detectors.append(DetectorTOD(
             name=f"d{idet}", det_idx_fullband=idet, tod=det_tod.astype(np.float32),
             pointing=pointing, sampling_rate_hz=1.0, orbital_velocity_m_per_s=orbital_velocity,
-            default_proc_mask=np.ones(_NPIX, bool), specific_proc_masks={}, flag=flag,
+            proc_masks={}, flag=flag,
             bad_data_bitmask=1, response_I_P=response,
         ))
     noise_model = SimpleNamespace(npar=1, params=np.array([np.nan]))

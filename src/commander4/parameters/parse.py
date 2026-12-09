@@ -1,221 +1,234 @@
-"""Loading of Commander4 YAML parameter files."""
+"""Loading of Commander4 YAML parameter files.
 
+The rules for combining files are:
+
+  * `? !include <path>` pastes the keys of that file, a mapping, into the block it stands in, at
+    the place of the line. Written so, the line is valid YAML: a key with a tag and no value. The
+    path is relative to the file that holds the line, and may use `~` or environment variables.
+  * A key written again below an include, or in a block of another file, merges with the
+    earlier one: two blocks merge key by key, and a later value replaces an earlier one. An empty
+    block (its lines commented out) keeps the block it would replace. A warning lists every
+    replaced value. A block whose type key (`model`, `component_class`, `get_from`) changes
+    replaces the earlier block instead.
+  * A key written twice in the same block of one file is an error: as a rule, it is a copied
+    block whose name was not changed.
+  * `key: !disable` deletes the key and everything below it, also when its value came from an
+    included file above it. The result is as if the key had never been written.
+  * A file included in an experiment (an instrument file) may not set `tod_processing`, so that
+    the run's choices are in a run file. A run file may include a shared base run file at its top.
+  * `--set` values are merged last, by the same rules.
+  * Any other YAML tag is an error.
+"""
+
+import logging
 import os
 import re
 
 import yaml
-from pixell.bunch import Bunch
 
-from commander4.parameters.bunch import as_bunch_recursive
+logger = logging.getLogger(__name__)
 
-# A line containing nothing but `!import <path>` (plus an optional trailing comment) is replaced by
-# the text of that file. Paths may be quoted, and may use `~` or environment variables like `$HOME`.
-INCLUDE_PATTERN = re.compile(r"^(\s*)!import\s+(.+?)(?:\s+#.*)?$")
+# The keys that decide which other keys a block may hold (`Switch.on` in the registry). A block
+# that gives one of them a new value replaces the earlier block instead of merging into it.
+TYPE_KEYS = ("model", "component_class", "get_from")
 
 
-class UniqueKeyLoader(yaml.SafeLoader):
-    """PyYAML's safe loader, except that a key given twice in one mapping is an error.
+class _Disabled:
+    """The value of a key marked `!disable`, until `strip_disabled` removes the key.
 
-    Plain PyYAML keeps the last of two equal keys without a message, so a copied block (a
-    component, a band, a sampling group) whose key was not changed would replace the first one.
+    It replaces an included or experiment-level value like any other value.
     """
-    def construct_mapping(self, node, deep=False):
-        keys = set()
-        for key_node, _ in node.value:
-            key = self.construct_object(key_node, deep=deep)
-            if key in keys:
-                raise yaml.constructor.ConstructorError("while reading a mapping", node.start_mark,
-                                                        f"key {key!r} is given twice",
-                                                        key_node.start_mark)
-            keys.add(key)
-        return super().construct_mapping(node, deep=deep)
+    def __deepcopy__(self, memo):  # `apply_levels` copies the tree, and must keep this object.
+        return self
+
+    def __repr__(self) -> str:
+        return "!disable"
 
 
-# TODO: Below is code for finding either the Commander4 PIP version number, or the git hash in case
-# of an editable install. I don't want to introduce this code yet because I'm unsure about having
-# tons of MPI tasks thrashing the file system just to get a git hash. Ideally this should be done
-# only by the master rank.
-
-# from importlib.metadata import version, PackageNotFoundError
-# def get_version_info(package_name, script_location):
-#     """
-#     Retrieves a unique identifier for the current version of the package.
-    
-#     Priority:
-#     1. Current Git Commit Hash (if running from a git repo/editable install).
-#     2. Installed Package Version (if standard pip install).
-#     3. "unknown"
-#     """
-    
-#     # Helper function (without git dependency) which manually parses the `.git` folder to find the
-#     # current git hash of Commander4.
-#     def _get_git_hash(start_path):
-#         # 1. Find the .git directory
-#         root_path = os.path.abspath(start_path)
-#         git_dir = None
-
-#         while True:
-#             possible_git = os.path.join(root_path, ".git")
-#             if os.path.isdir(possible_git):
-#                 git_dir = possible_git
-#                 break
-#             parent = os.path.dirname(root_path)
-#             if parent == root_path: 
-#                 return None
-#             root_path = parent
-
-#         # 2. Read HEAD
-#         head_path = os.path.join(git_dir, "HEAD")
-#         if not os.path.exists(head_path):
-#             return None
-            
-#         with open(head_path, "r") as f:
-#             head_content = f.read().strip()
-
-#         # 3. Handle Detached HEAD (It's already a hash)
-#         if not head_content.startswith("ref:"):
-#             return head_content
-
-#         # 4. Handle Branch Ref (Follow the path)
-#         target_ref = head_content.split(" ", 1)[1] # e.g. "refs/heads/main"
-        
-#         # Check loose file
-#         loose_ref_path = os.path.join(git_dir, target_ref)
-#         if os.path.exists(loose_ref_path):
-#             with open(loose_ref_path, "r") as f:
-#                 return f.read().strip()
-
-#         # Check packed-refs
-#         packed_refs_path = os.path.join(git_dir, "packed-refs")
-#         if os.path.exists(packed_refs_path):
-#             with open(packed_refs_path, "r") as f:
-#                 for line in f:
-#                     if line.startswith("#") or not line.strip(): continue
-#                     parts = line.split()
-#                     if len(parts) >= 2 and parts[1] == target_ref:
-#                         return parts[0]
-                        
-#         return None
-
-#     # 1. Try to get the Git Hash (Editable / Dev Install)
-#     git_hash = _get_git_hash(script_location)
-#     if git_hash:
-#         return f"git-{git_hash}"
-
-#     # 2. Fallback to Pip Version (Standard Install)
-#     try:
-#         # Note: 'package_name' must match the name in pyproject.toml
-#         return f"v{version(package_name)}"
-#     except PackageNotFoundError:
-#         pass
-
-#     return "unknown"
-
-def params_from_dict(params_dict: dict) -> Bunch:
-    """Build the parameter ``Bunch`` used by Commander4 from an already-resolved dictionary."""
-    params = as_bunch_recursive(params_dict)
-    params.parameter_file_as_string = yaml.dump(params_dict, sort_keys=False)
-    return params
+DISABLED = _Disabled()
 
 
-def expand_includes(parameter_file: str,
-                    include_stack: tuple[str, ...] = ()) -> list[tuple[str, str, int]]:
-    """Read one YAML file and splice in the files named by its ``!import`` lines.
+class ParamLoader(yaml.SafeLoader):
+    """PyYAML's safe loader with YAML 1.2 scalars (`1e6`, `off`, `010`).
 
-    The splice is textual: the included file's lines are indented to the column of the ``!import``
-    that pulled them in. An ``!import`` written as the value of a key therefore becomes that key's
-    value, and one written among the entries of a mapping adds its keys to that mapping. Include
-    paths are relative to the directory of the file containing the ``!import`` line, so ``..`` and
-    subdirectories both work. ``~`` and environment variables such as ``$HOME`` are expanded before
-    the path is used.
+    PyYAML follows YAML 1.1, in which a float needs a dot and a sign in the exponent (`1.0e+6`),
+    unquoted `off`/`on`/`yes`/`no` become booleans, and leading-zero integers like `010` become
+    octal. Here only `true`/`false` are booleans, bare leading-zero integers stay strings, `0b`/
+    `0o`/`0x` integers remain integers, and `1e6` / `1.0e4` are floats.
+    """
+
+
+ParamLoader.yaml_implicit_resolvers = {
+    first: [
+        (tag, regexp) for tag, regexp in resolvers
+        if tag not in ("tag:yaml.org,2002:bool", "tag:yaml.org,2002:int")
+    ]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+ParamLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool",
+    re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+    list("tTfF"),
+)
+ParamLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:int",
+    re.compile(r"^(?:[-+]?(?:0|[1-9][0-9_]*)|[-+]?0b[0-1_]+|[-+]?0o[0-7_]+|[-+]?0x[0-9a-fA-F_]+)$"),
+    list("-+0123456789"),
+)
+ParamLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(r"^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][-+]?[0-9]+$"), list("-+0123456789."))
+
+
+def _read_file(parameter_file: str, path: tuple, replaced: list[str],
+               included_by: tuple[str, ...] = ()) -> dict:
+    """Read one parameter file, and the files it includes, into nested dicts.
 
     Args:
-        parameter_file: Path of the file to read.
-        include_stack: Files currently being expanded, used to detect circular includes.
-
-    Returns:
-        One ``(line, source file, line number within that file)`` triple per line of the expanded
-        document. The source information is what lets a YAML error be reported against the file the
-        offending line actually came from, since the expanded document matches no file on disk.
+        parameter_file: The file to read.
+        path: Where its keys go in the full tree, as a tuple of names (`()` for the run file).
+        replaced: Filled with every value that a later one replaces (see `merge`).
+        included_by: The files that included this one, to detect a circular include.
     """
     parameter_file = os.path.abspath(parameter_file)
-    if parameter_file in include_stack:
-        chain = " -> ".join(include_stack + (parameter_file,))
-        raise ValueError(f"Circular !import chain in parameter files: {chain}")
-
-    expanded_lines = []
+    if parameter_file in included_by:
+        chain = " -> ".join(included_by + (parameter_file,))
+        raise ValueError(f"Circular !include chain in parameter files: {chain}")
     with open(parameter_file, encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle.read().splitlines(), start=1):
-            match = INCLUDE_PATTERN.match(line)
-            if match is None:
-                if "!inc " in line and not line.lstrip().startswith("#"):
-                    raise ValueError(f"In {parameter_file}: the include directive '!inc' has been "
-                                     f"renamed to '!import', and must sit alone on its own line. "
-                                     f"Offending line: {line}")
-                if "!import" in line and not line.lstrip().startswith("#"):
-                    raise ValueError(f"In {parameter_file}: an !import must sit alone on its own "
-                                     f"line, written as '!import <path>'. Offending line: {line}")
-                expanded_lines.append((line, parameter_file, line_number))
-                continue
-            indent, include_name = match.group(1), match.group(2).strip("\"'")
-            # Python does not expand `~` or `$HOME` like a shell does, so do it here. An absolute
-            # path makes os.path.join ignore the directory in front of it.
-            include_name = os.path.expanduser(os.path.expandvars(include_name))
-            include_file = os.path.join(os.path.dirname(parameter_file), include_name)
-            if not os.path.isfile(include_file):
-                raise FileNotFoundError(f"Could not find !import file {include_file}, imported "
-                                        f"from {parameter_file} line {line_number}")
-            included = expand_includes(include_file, include_stack + (parameter_file,))
-            for included_line, source_file, source_number in included:
-                # Blank lines are left blank rather than filled with trailing whitespace.
-                indented = indent + included_line if included_line.strip() else ""
-                expanded_lines.append((indented, source_file, source_number))
-    return expanded_lines
+        text = handle.read()
+    loader = ParamLoader(text)
+    # PyYAML's errors name this file (instead of "<unicode string>"); `_build_tree` uses it too.
+    loader.name = parameter_file
+    try:
+        root = loader.get_single_node()
+        if not isinstance(root, yaml.MappingNode):
+            raise ValueError(f"Parameter file {parameter_file} must contain a YAML mapping")
+        return _build_tree(root, path, loader, replaced, included_by + (parameter_file,))
+    except yaml.YAMLError as error:
+        # Without `? `, an include line is not valid YAML, and PyYAML's message does not say why.
+        for number, line in enumerate(text.splitlines(), start=1):
+            code = line.split("#")[0]
+            if "!include" in code and not re.search(r"\?\s+!include", code):
+                raise ValueError(f"{parameter_file}:{number}: write an include as "
+                                 "`? !include <path>`, with `? ` in front.") from error
+        raise
 
 
-def load_params(parameter_file: str) -> tuple[Bunch, dict, str]:
-    """Load one YAML parameter file and resolve its ``!import`` directives.
+def merge(old: dict, new: dict, replaced: list[str] | None = None, path: tuple = (),
+          source: str = "") -> None:
+    """Put the values of `new` into `old`, key by key through nested blocks.
+
+    An empty YAML block (`None`, e.g. a heading whose lines were commented out) leaves an existing
+    nested block untouched rather than wiping it out. A block that gives one of `TYPE_KEYS`
+    another value replaces the old block as a whole.
 
     Args:
-        parameter_file: Path to the main YAML file. Include paths are relative to this file.
+        old, new: The blocks. `old` is changed.
+        replaced: If given, filled with a line "path  (source)" for every value of `old` that a
+            different value of `new` replaces. Deleting a value with `!disable` is not listed.
+        path: The names leading to `old`, for those lines.
+        source: Where `new` was written, for those lines.
+    """
+    for key, value in new.items():
+        if value is None and isinstance(old.get(key), dict):
+            continue
+        if isinstance(value, dict) and isinstance(old.get(key), dict) and all(
+                old[key].get(type_key, value[type_key]) == value[type_key]
+                for type_key in TYPE_KEYS if type_key in value):
+            merge(old[key], value, replaced, path + (key,), source)
+            continue
+        if replaced is not None and old.get(key) not in (None, value) and value is not DISABLED:
+            replaced.append(f"{'.'.join(map(str, path + (key,)))}  ({source})")
+        old[key] = value
+
+
+def _build_tree(node: yaml.Node, path: tuple, loader: ParamLoader, replaced: list[str],
+                included_by: tuple[str, ...]):
+    """Turn one YAML node into Python values. A mapping is read key by key, in written order."""
+    if not isinstance(node, yaml.MappingNode):
+        return loader.construct_object(node, deep=True)  # Rejects unknown tags itself.
+    # A mapping is read here key by key, not by PyYAML, so its tag must be checked here.
+    if node.tag != "tag:yaml.org,2002:map":
+        raise yaml.constructor.ConstructorError(None, None, f"unknown tag {node.tag}",
+                                                node.start_mark)
+    block = {}
+    written = set()  # The keys written in this block itself, not those of an included file.
+    for key_node, value_node in node.value:
+        if key_node.tag == "!include":
+            if value_node.value != "":  # The value of a key would be dropped without a word.
+                raise ValueError(f"{loader.name}:{key_node.start_mark.line + 1}: "
+                                 "`? !include <path>` takes no value.")
+            name = os.path.expanduser(os.path.expandvars(key_node.value))
+            tree = _read_file(os.path.join(os.path.dirname(loader.name), name), path, replaced,
+                              included_by)
+            # A file included in an experiment describes the instrument; the run file chooses
+            # what the TOD side does. The check looks through every block of the file.
+            inner_blocks = [tree] if path[:1] == ("experiments",) else []
+            while inner_blocks:
+                inner = inner_blocks.pop()
+                if "tod_processing" in inner:
+                    raise ValueError(f"{name}: a file included in an experiment may not set "
+                                     "tod_processing. What the TOD side does is a choice of the "
+                                     "run: write it in a run file.")
+                inner_blocks += [value for value in inner.values() if isinstance(value, dict)]
+            merge(block, tree, replaced, path, os.path.basename(name))
+            continue
+        key = loader.construct_object(key_node)
+        # A key written twice in one block is a copied block whose name was not changed, as a rule.
+        if key in written:
+            raise ValueError(f"{loader.name}:{key_node.start_mark.line + 1}: '{key}' is written "
+                             "twice in the same block.")
+        written.add(key)
+        if value_node.tag == "!disable":
+            value = DISABLED
+        else:
+            value = _build_tree(value_node, path + (key,), loader, replaced, included_by)
+        merge(block, {key: value}, replaced, path, os.path.basename(loader.name))
+    return block
+
+
+def strip_disabled(block: dict) -> None:
+    """Remove every key marked `!disable`, at any depth."""
+    for key in [key for key, value in block.items() if value is DISABLED]:
+        del block[key]
+    for value in block.values():
+        if isinstance(value, dict):
+            strip_disabled(value)
+
+
+def load_params(parameter_file: str, overrides: tuple[str, ...] = (),
+                warnings: list[str] | None = None) -> dict:
+    """Read a parameter file, the files it includes, and the `--set` values of the command line.
+
+    Args:
+        parameter_file: Path of the run's parameter file.
+        overrides: Command-line values, each as "dotted.path=value". They win over the files.
+        warnings: If given, the warning that lists every value replaced by a later one is added to
+            it, instead of being logged. A run logs it once its loggers exist.
 
     Returns:
-        The parameter ``Bunch``, resolved dictionary, and resolved YAML text.
+        The parameter tree exactly as written (nested dicts; no defaults). A key marked
+        `!disable` holds `DISABLED`; `resolve_params` removes it, after a band has used it to
+        remove a key of its experiment. Other callers use `strip_disabled`.
     """
-    if not os.path.isfile(parameter_file):
-        raise FileNotFoundError(f"Could not find parameter file {parameter_file}")
+    replaced = []
+    tree = _read_file(parameter_file, (), replaced)
 
-    parameter_file = os.path.abspath(parameter_file)
-    expanded_lines = expand_includes(parameter_file)
-    try:
-        params_dict = yaml.load("\n".join(line for line, _, _ in expanded_lines),
-                                Loader=UniqueKeyLoader)
-    except yaml.MarkedYAMLError as err:
-        # Because of our custom "!import" syntax we need some custom error handling.
-        # By default PyYAML would point to line numbers in a constructed parameter file.
-        # This error handling points to the correct imported file when applicable.
-        if err.problem_mark is None or not 0 <= err.problem_mark.line < len(expanded_lines):
-            raise
-        # Both of PyYAML's positions are reported, because either one can hold the actual mistake:
-        # the context mark is where the construct that failed began, the problem mark is where the
-        # parser gave up on it. Columns are not translated, since an imported line is shifted right
-        # by the indent of the !import that pulled it in.
-        marks = []
-        if err.context_mark is not None:
-            marks.append((err.context or "block starting", err.context_mark))
-        marks.append((err.problem or "parse error", err.problem_mark))
+    for override in overrides:
+        dotted, equals, text = override.partition("=")
+        path = tuple(dotted.split("."))
+        if not equals or "" in path:
+            raise ValueError(f"Invalid --set override {override!r}: expected 'path.to.key=value'.")
+        value = DISABLED if text.strip() == "!disable" else yaml.load(text, Loader=ParamLoader)
+        for name in reversed(path):  # "a.b=1" becomes {"a": {"b": 1}}.
+            value = {name: value}
+        merge(tree, value, replaced, (), "command line")
 
-        message = f"YAML error while reading {parameter_file}:"
-        for description, mark in marks:
-            if 0 <= mark.line < len(expanded_lines):
-                line, source_file, source_number = expanded_lines[mark.line]
-                message += (f"\n  {description}, in {source_file} line {source_number}:"
-                            f"\n    {line.strip()}")
-        raise ValueError(message) from err
-
-    if not isinstance(params_dict, dict):
-        raise ValueError(f"Parameter file {parameter_file} must contain a YAML mapping at its root")
-
-    resolved_yaml = yaml.dump(params_dict, sort_keys=False)
-    params = params_from_dict(params_dict)
-    return params, params_dict, resolved_yaml
+    if replaced:
+        message = ("These values are set more than once; the later value is used:\n  "
+                   + "\n  ".join(replaced))
+        if warnings is None:
+            logger.warning(message)
+        else:
+            warnings.append(message)
+    return tree

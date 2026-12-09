@@ -18,27 +18,27 @@ logger = logging.getLogger(__name__)
 class DetectorGroupTOD:
     """Container for all scan TODs belonging to one detector group (experiment + band).
 
-    Groups together the list of ``ScanTOD`` objects with common metadata such as
+    Groups together the list of `ScanTOD` objects with common metadata such as
     nside, frequency, beam, and polarisation configuration.
 
     Attributes:
         scans (list[ScanTOD]): Scans assigned to this MPI rank.
-        nscans (int): Number of scans in ``scans``.
-        experiment_name (str): Experiment identifier (e.g. ``'PlanckLFI'``).
-        band_name (str): Band identifier (e.g. ``'30GHz'``).
+        nscans (int): Number of scans in `scans`.
+        experiment_name (str): Experiment identifier (e.g. `'PlanckLFI'`).
+        band_name (str): Band identifier (e.g. `'30GHz'`).
         nside (int): HEALPix nside for map evaluation.
-        lmax (int|None): The band lmax (`resolve_band_lmax`), up to which the sky model is
+        lmax (int|None): The band lmax (`band_lmax`), up to which the sky model is
             realized for this band. None means `3*nside - 1`.
         nu (float): Band centre frequency in GHz.
         fwhm_arcmin (float): Beam FWHM in arcminutes.
         ndet (int): Number of detectors per scan.
-        pols (str): Polarisation configuration string (``'I'``, ``'QU'``, or ``'IQU'``).
+        pols (str): Polarisation configuration string (`'I'`, `'QU'`, or `'IQU'`).
         noise_model (NoisePSD): Noise model for this detector group.
         tf (TransferFunction|None): The bolometer transfer function, or None if no TF.
         hfi_demodulation (bool): Whether this band contains alternating Planck HFI half-cycles.
         band_unit (str): The unit the band quotes its gains and maps in, outside C4 (in the
             parameter file and the chain files). C4 works internally in uK_RJ.
-        band_unit_factor (float): D, the value of 1 uK_RJ in ``band_unit``. It converts at the
+        band_unit_factor (float): D, the value of 1 uK_RJ in `band_unit`. It converts at the
             file boundary: brightness maps multiply by D, and the gain, with brightness in its
             denominator, divides by D on writing and multiplies on reading. 1 for uK_RJ. See
             [[unit_conversions]].
@@ -72,20 +72,20 @@ class DetectorGroupTOD:
         self.instrument_filepath = instrument_filepath
 
     def iter_detector_scans(self, accept: NDArray | None = None):
-        """Iterate over present detector-scans, yielding ``(iscan, det)`` pairs.
+        """Iterate over present detector-scans, yielding `(iscan, det)` pairs.
 
-        ``ScanTOD.detectors`` is sparse (each scan lists only the detectors actually present in it),
+        `ScanTOD.detectors` is sparse (each scan lists only the detectors actually present in it),
         so this nested walk is the canonical way to traverse detector-scans. The detector's
-        full-band column ``det.det_idx_fullband`` is the index into the dense ``(nscans, ndet)``
+        full-band column `det.det_idx_fullband` is the index into the dense `(nscans, ndet)`
         per-detector sample arrays (gain, noise params, accept, ...); the per-scan enumerate position
         must never be used for that, and this iterator deliberately never exposes one.
 
         Args:
-            accept: Optional ``(nscans, ndet)`` boolean mask. When given, detector-scans whose entry
+            accept: Optional `(nscans, ndet)` boolean mask. When given, detector-scans whose entry
                 is False are skipped, so callers process only accepted (good-quality) data.
 
         Yields:
-            tuple[int, DetectorTOD]: the local scan index ``iscan`` and the present detector ``det``.
+            tuple[int, DetectorTOD]: the local scan index `iscan` and the present detector `det`.
         """
         for iscan, scan in enumerate(self.scans):
             for det in scan.detectors:

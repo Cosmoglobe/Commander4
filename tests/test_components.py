@@ -6,33 +6,25 @@ import numpy as np
 import pytest
 from pixell.bunch import Bunch
 
+from commander4.parameters.resolve import params_from_dict
 from commander4.sky.comp_list import CompList
 from commander4.sky.diffuse_components import CMB, ThermalDust
 from commander4.sky.point_sources import PointSourcesComponent
 from commander4.math_utils.alm import gaussian_random_alm
 from commander4.math_utils.sht import alm_to_map
+from param_fakes import BASE
 
 
-def _make_compsep(ntask_compsep_qu: int = 1, ntask_compsep_i: int = 1) -> Bunch:
-    """The `compsep` block components read: its nside and float precision."""
-    return Bunch(nside=2, double_precision=False)
+def _make_component_cfg(polarization: str = "IQU", **params) -> dict:
+    """A CMB component block with lmax 1 and no prior; `params` adds or replaces settings."""
+    return {"component_class": "CMB",
+            "lmax": 1, "polarization": polarization, **params}
 
 
-def _make_component_cfg(polarization: str = "IQU") -> Bunch:
-    return Bunch(
-        enabled=True,
-        component_class="CMB",
-        params=Bunch(
-            lmax=1,
-            polarization=polarization,
-            Cl_prior_amplitude=None,  # no prior
-        ),
-    )
-
-
-def _make_params(**components: Bunch) -> Bunch:
-    """A parameter file with the given component blocks, by component name."""
-    return Bunch(components=Bunch(**components), compsep=_make_compsep())
+def _make_params(double_precision: bool = False, **components: dict) -> Bunch:
+    """The resolved parameters with the given component blocks, by component name."""
+    return params_from_dict({**BASE, "components": components,
+                             "compsep": {"double_precision": double_precision}})
 
 
 def _make_comp_list(polarization: str = "IQU") -> CompList:
@@ -109,7 +101,8 @@ def test_complist_dot_counts_each_real_number_of_the_alms_once() -> None:
 
 
 def test_point_sources_component_rejects_non_intensity_pol() -> None:
-    params = _make_params(ps=Bunch(params=Bunch(polarization="I")))
+    params = _make_params(ps={"component_class": "RadioSources",
+        "polarization": "I", "template_path": "sources.txt", "nu_ref": 30.0})
 
     with pytest.raises(ValueError, match="a PointSourcesComponent has no 'QU' view"):
         PointSourcesComponent(params, "ps", "QU")
@@ -127,14 +120,11 @@ def test_complist_split_for_pol_returns_requested_polarization_view() -> None:
 def _make_list(*configs: tuple[str, str], **settings) -> CompList:
     """A component list of CMB-class components, one per (name, polarization), with lmax 1.
 
-    `settings` are further settings for the `params` block of every component.
+    `settings` are further settings of every component.
     """
-    components = Bunch()
-    for name, polarization in configs:
-        components[name] = _make_component_cfg(polarization)
-        for key, value in settings.items():
-            components[name].params[key] = value
-    return CompList.init_from_params(Bunch(components=components, compsep=_make_compsep()))
+    components = {name: _make_component_cfg(polarization, **settings)
+                  for name, polarization in configs}
+    return CompList.init_from_params(_make_params(**components))
 
 
 def _write_chain(path, comp_list: CompList) -> str:
@@ -152,7 +142,7 @@ def test_load_initial_state_reads_and_splits_from_chain(tmp_path) -> None:
 
     comp_list = _make_list(("cmb", "IQU"), ("ff", "I"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
 
     # The chain holds the joined IQU alms; each view gets back exactly its own rows.
     for comp, saved in zip(comp_list, source):
@@ -160,23 +150,27 @@ def test_load_initial_state_reads_and_splits_from_chain(tmp_path) -> None:
         assert np.array_equal(comp.amps, saved.amps)
 
 
-def test_per_component_init_from_wins_only_for_a_new_chain(tmp_path) -> None:
-    """A component's `init_from` is an initial guess: it beats the chain a new run starts from,
-    but not the saved state a chain continues from (`chain_status: append`)."""
+def test_the_start_chain_wins_then_init_from_then_zeros(tmp_path, caplog) -> None:
+    """The chain a run starts from wins over a component's `init_from`, which is used when there
+    is no such chain or the chain lacks the component; with neither, the amplitudes stay zero."""
     source = _make_list(("cmb", "IQU"))
-    global_chain = _write_chain(tmp_path / "global.h5", source)
+    for comp in source:
+        comp.amps[:] = 3.0
+    start_chain = _write_chain(tmp_path / "start.h5", source)
     for comp in source:
         comp.amps[:] = 5.0
-    special_chain = _write_chain(tmp_path / "special.h5", source)
+    init_from_chain = _write_chain(tmp_path / "init_from.h5", source)
+    other_chain = _write_chain(tmp_path / "other.h5", _make_list(("dust", "IQU")))
 
-    comp_list = _make_list(("cmb", "IQU"), init_from=special_chain)
-    for comp in comp_list:
-        comp.load_initial_state(global_chain, apply_init_from=True, restore_beta=False)
-    assert all(np.all(comp.amps == 5.0) for comp in comp_list)
-
-    for comp in comp_list:
-        comp.load_initial_state(global_chain, apply_init_from=False, restore_beta=False)
-    assert all(np.all(comp.amps == 0.0) for comp in comp_list)
+    for chain_file, init_from, expected in ((start_chain, init_from_chain, 3.0),
+                                            (None, init_from_chain, 5.0),
+                                            (other_chain, init_from_chain, 5.0),
+                                            (other_chain, None, 0.0),
+                                            (None, None, 0.0)):
+        for comp in _make_list(("cmb", "IQU"), init_from=init_from):
+            comp.load_initial_state(chain_file, restore_beta=False)
+            assert np.all(comp.amps == expected)
+    assert "'cmb' is not in" in caplog.text
 
 
 def test_load_initial_state_from_fits_map(tmp_path) -> None:
@@ -199,16 +193,13 @@ def test_load_initial_state_from_fits_map(tmp_path) -> None:
     fits_path = tmp_path / "init_map.fits"
     hp.write_map(str(fits_path), iqu_map, overwrite=True, dtype=np.float64)
 
-    compsep = _make_compsep()
-    compsep.double_precision = True  # So component alms keep the map's precision.
-    cmb = _make_component_cfg("IQU")
-    cmb.params.lmax = lmax
-    cmb.params.init_from = str(fits_path)
-    params = Bunch(compsep=compsep, components=Bunch({"cmb": cmb}))
+    # Double precision, so that the component alms keep the map's precision.
+    params = _make_params(double_precision=True, cmb=_make_component_cfg(
+        "IQU", lmax=lmax, init_from=str(fits_path)))
 
     comp_list = CompList.init_from_params(params)
     for comp in comp_list:
-        comp.load_initial_state(None, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(None, restore_beta=False)
 
     views = {(comp.comp_name, comp.pol): comp for comp in comp_list}
     assert np.allclose(views[("cmb", "I")].amps, alms_I, rtol=1e-6, atol=1e-7)
@@ -219,7 +210,7 @@ def test_load_initial_state_rejects_unknown_extension(tmp_path) -> None:
     comp_list = _make_list(("cmb", "IQU"), init_from=str(tmp_path / "init_map.txt"))
     with pytest.raises(ValueError, match="expected a .h5/.hd5 chain or a .fits map"):
         for comp in comp_list:
-            comp.load_initial_state(None, apply_init_from=True, restore_beta=False)
+            comp.load_initial_state(None, restore_beta=False)
 
 
 def test_load_initial_state_partial_source_leaves_missing_pol_zero(tmp_path) -> None:
@@ -231,54 +222,23 @@ def test_load_initial_state_partial_source_leaves_missing_pol_zero(tmp_path) -> 
 
     comp_list = _make_list(("cmb", "IQU"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
 
     views = {(comp.comp_name, comp.pol): comp for comp in comp_list}
     assert np.array_equal(views[("cmb", "I")].amps, source[0].amps)
     assert np.all(views[("cmb", "QU")].amps == 0)
 
 
-def test_load_initial_state_missing_component_logs_error_and_continues(tmp_path, caplog) -> None:
-    source = _make_list(("dust", "IQU"))  # no "cmb" entry
-    chain = _write_chain(tmp_path / "other_components.h5", source)
 
-    comp_list = _make_list(("cmb", "IQU"))
-    with caplog.at_level("ERROR"):
-        for comp in comp_list:
-            # Must not raise.
-            comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
-
-    assert all(np.all(comp.amps == 0) for comp in comp_list)
-    assert "not found" in caplog.text
-
-
-def test_init_from_null_keeps_the_parameter_file_start(tmp_path) -> None:
-    """`init_from: null` opts one component out of the chain a new run starts from."""
-    source = _make_list(("cmb", "IQU"))
-    for comp in source:
-        comp.amps[:] = 5.0
-    chain = _write_chain(tmp_path / "chain.h5", source)
-
-    comp_list = _make_list(("cmb", "IQU"), init_from=None)
-    for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=True, restore_beta=False)
-
-    assert all(np.all(comp.amps == 0) for comp in comp_list)
-
-
-def _dust_params(**overrides) -> Bunch:
-    params = Bunch(polarization="IQU", 
-                   Cl_prior_amplitude=None, lmax=2,
-                   beta=1.5, T=20.0, nu_ref=[857.0, 353.0], units="uK_RJ")
-    for key, value in overrides.items():
-        params[key] = value
-    return params
+def _dust_cfg(**overrides) -> dict:
+    """A thermal dust component block; `overrides` add or replace settings."""
+    return {"component_class": "ThermalDust", "polarization": "IQU", "lmax": 2, "beta": 1.5,
+            "T": 20.0, "nu_ref": [857.0, 353.0], "units": "uK_RJ", **overrides}
 
 
 def _dust(pol: str, **overrides) -> ThermalDust:
-    """One view of a thermal dust component. `overrides` are settings of its `params` block."""
-    params = _make_params(dust=Bunch(params=_dust_params(**overrides)))
-    return ThermalDust(params, "dust", pol)
+    """One view of a thermal dust component. `overrides` add or replace settings."""
+    return ThermalDust(_make_params(dust=_dust_cfg(**overrides)), "dust", pol)
 
 
 def test_diffuse_component_resolves_per_pol_reference_frequency() -> None:
@@ -304,8 +264,7 @@ def test_scalar_reference_frequency_is_shared_by_both_polarizations() -> None:
 def test_P_Cl_prior_flat_Dl_falls_as_ell_squared_in_Cl() -> None:
     # C3 convention (comm_cl_mod.f90): the prior is defined in D_l space, so a flat amplitude
     # "roof" corresponds to C_l = 2*pi*amp/(l(l+1)), with C_0 := D_0 := D_1.
-    comp = _dust("I", lmax=16, Cl_prior_amplitude=100.0, Cl_prior_beta=0.0, Cl_prior_l_pivot=50,
-                 Cl_prior_FWHM=0.0)
+    comp = _dust("I", lmax=16, Cl_prior=dict(amplitude=100.0, beta=0.0, l_pivot=50, FWHM=0.0))
 
     ells = np.arange(1, 17)
     np.testing.assert_allclose(comp.P_Cl_prior[1:], 100.0 * 2 * np.pi / (ells * (ells + 1)))
@@ -313,8 +272,7 @@ def test_P_Cl_prior_flat_Dl_falls_as_ell_squared_in_Cl() -> None:
 
 
 def test_P_Cl_prior_power_law_pivot_and_tilt() -> None:
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=7.0, Cl_prior_beta=-0.5, Cl_prior_l_pivot=10,
-                 Cl_prior_FWHM=0.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=7.0, beta=-0.5, l_pivot=10, FWHM=0.0))
 
     # D_l equals the amplitude at the pivot, and scales as (l/l_pivot)^beta away from it.
     assert np.isclose(comp.P_Cl_prior[10], 7.0 * 2 * np.pi / (10 * 11))
@@ -324,7 +282,7 @@ def test_P_Cl_prior_power_law_pivot_and_tilt() -> None:
 
 def test_P_Cl_prior_gaussian_rolloff_floors_at_1e_minus_10() -> None:
     # 600 arcmin FWHM: at l=100 the exponential is ~1e-24, far below C3's relative 1e-10 floor.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_FWHM=600.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, FWHM=600.0))
 
     sigma = np.deg2rad(10.0) / np.sqrt(8 * np.log(2))
     np.testing.assert_allclose(comp.P_Cl_prior[5], np.exp(-30 * sigma**2) * 2 * np.pi / 30)
@@ -337,8 +295,8 @@ def test_P_Cl_prior_gaussian_rolloff_floors_at_1e_minus_10() -> None:
 def test_P_Cl_prior_resolves_per_pol_lists() -> None:
     # Like nu_ref, every Cl_prior parameter can be an [I, QU] pair resolved per polarization view.
     def make(pol):
-        return _dust(pol, lmax=4, Cl_prior_amplitude=[2.0, 8.0], Cl_prior_beta=[0.0, -0.5],
-                     Cl_prior_FWHM=[0.0, 10.0])
+        return _dust(pol, lmax=4,
+                     Cl_prior=dict(amplitude=[2.0, 8.0], beta=[0.0, -0.5], FWHM=[0.0, 10.0]))
 
     dust_I, dust_QU = make("I"), make("QU")
     assert (dust_I.Cl_prior_amplitude, dust_I.Cl_prior_beta, dust_I.Cl_prior_FWHM) == (2.0, 0.0, 0.0)
@@ -349,7 +307,7 @@ def test_P_Cl_prior_resolves_per_pol_lists() -> None:
 def test_P_Cl_prior_l_apod_defaults_to_no_taper() -> None:
     # C3's own parameter files nearly always set COMP_L_APOD equal to COMP_AMP_LMAX, which makes
     # get_Cl_apod unity everywhere; that is our default too.
-    comp = _dust("I", lmax=32, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=32, Cl_prior=dict(amplitude=1.0))
 
     assert comp.Cl_prior_l_apod == 32
     np.testing.assert_array_equal(comp.Cl_prior_apodization, np.ones(33))
@@ -358,8 +316,8 @@ def test_P_Cl_prior_l_apod_defaults_to_no_taper() -> None:
 def test_P_Cl_prior_l_apod_tapers_to_1e_minus_6_in_power_at_lmax() -> None:
     # get_Cl_apod (comm_cl_mod.f90): unity up to l_apod, then a Gaussian reaching exp(-ln(1000))
     # in amplitude at lmax, i.e. 1e-6 in power. The prior enters as C_l * f^2.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_l_apod=50)
-    unapodized = _dust("I", lmax=100, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, l_apod=50))
+    unapodized = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0))
 
     f = comp.Cl_prior_apodization
     np.testing.assert_array_equal(f[:51], np.ones(51))
@@ -375,8 +333,8 @@ def test_P_Cl_prior_l_apod_tapers_to_1e_minus_6_in_power_at_lmax() -> None:
 def test_P_Cl_prior_l_tighten_shrinks_the_prior_below_it() -> None:
     # get_Cl_apod (comm_cl_mod.f90) with COMP_AMP_PRIOR_LMAX: below that multipole the factor on
     # S^{1/2} is (0.5 (cos(pi (max(l, 1) - l_tighten) / l_tighten) + 1))^2. The prior is C_l * f^2.
-    comp = _dust("I", lmax=100, Cl_prior_amplitude=1.0, Cl_prior_l_tighten=60)
-    untightened = _dust("I", lmax=100, Cl_prior_amplitude=1.0)
+    comp = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0, l_tighten=60))
+    untightened = _dust("I", lmax=100, Cl_prior=dict(amplitude=1.0))
     assert untightened.Cl_prior_l_tighten == 0                # The default: no tightening.
 
     ells = np.arange(101)
@@ -392,7 +350,7 @@ def test_P_Cl_prior_l_tighten_shrinks_the_prior_below_it() -> None:
 
 
 def test_P_Cl_prior_none_amplitude_gives_identity() -> None:
-    # Cl_prior_amplitude=None: no prior (C3's CL_TYPE 'none'). The S^{1/2} scaling of the CG
+    # Cl_prior.amplitude None: no prior (C3's CL_TYPE 'none'). The S^{1/2} scaling of the CG
     # reparameterization then does nothing; the CG solver leaves out the prior terms itself.
     comp = _dust("I", lmax=8)
 
@@ -402,8 +360,8 @@ def test_P_Cl_prior_none_amplitude_gives_identity() -> None:
 
 def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
     """As C3's COMP_UNIT: an amplitude in uK_CMB^2 is converted to uK_RJ^2 at the view's nu_ref."""
-    in_rj = _dust("QU", lmax=8, Cl_prior_amplitude=100.0)
-    in_cmb = _dust("QU", lmax=8, Cl_prior_amplitude=100.0, units="uK_CMB")
+    in_rj = _dust("QU", lmax=8, Cl_prior=dict(amplitude=100.0))
+    in_cmb = _dust("QU", lmax=8, Cl_prior=dict(amplitude=100.0), units="uK_CMB")
 
     # dT_RJ/dT_CMB = x^2 e^x/(e^x - 1)^2, with x = h nu/(k T_CMB), at the QU nu_ref of 353 GHz.
     x = 6.62607015e-34*353.0e9/(1.380649e-23*2.7255)
@@ -411,21 +369,14 @@ def test_P_Cl_prior_amplitude_is_given_in_the_component_units() -> None:
     np.testing.assert_allclose(in_cmb.P_Cl_prior, in_rj.P_Cl_prior*cmb_to_rj**2, rtol=1e-4)
 
 
-def test_old_smoothing_prior_params_are_rejected() -> None:
-    # The old C_l-space 'smoothing_prior_*' parameters changed semantics; fail loudly on stale files.
-    with pytest.raises(ValueError, match="Unknown setting 'components.dust.params.smoothing_prior"):
-        _dust("I", smoothing_prior_amplitude=1.0e7)
-
-
 def test_a_component_setting_that_is_left_out_or_misspelled_fails_at_startup() -> None:
-    """The settings of a component are those in the `DEFAULTS` of its class."""
-    with pytest.raises(ValueError, match="'components.dust.params.T' must be set"):
-        _dust("I", T=None)
-    with pytest.raises(ValueError, match="Unknown setting 'components.dust.params.betta'"):
-        _dust("I", betta=1.6)
-    with pytest.raises(ValueError, match="'components.dust.params.polarization' must be one of"):
-        CompList.init_from_params(_make_params(dust=Bunch(
-            enabled=True, component_class="ThermalDust", params=_dust_params(polarization="P"))))
+    """The settings of a component are those the registry lists for its class."""
+    with pytest.raises(ValueError, match="'components.dust.T' .*needs a value"):
+        _make_params(dust=_dust_cfg(T=None))
+    with pytest.raises(ValueError, match="Unknown parameter 'components.dust.betta"):
+        _make_params(dust=_dust_cfg(betta=1.6))
+    with pytest.raises(ValueError, match="'components.dust.polarization' .*not one of"):
+        _make_params(dust=_dust_cfg(polarization="P"))
 
 
 def test_init_map_to_amplitude_is_noop_when_units_match() -> None:
@@ -451,9 +402,7 @@ def test_init_map_to_amplitude_converts_to_amplitude_unit() -> None:
 def test_cmb_init_map_to_amplitude_converts_uK_CMB_at_nu_ref() -> None:
     import pysm3.units as pysm3u
 
-    cmb_cfg = _make_component_cfg("IQU")
-    cmb_cfg.params.units = "uK_CMB"
-    cmb = CMB(_make_params(cmb=cmb_cfg), "cmb", "I")
+    cmb = CMB(_make_params(cmb=_make_component_cfg("IQU", units="uK_CMB")), "cmb", "I")
 
     # CMB amplitudes are stored in uK_RJ referenced to nu_ref (default 1 GHz), so a uK_CMB disk map
     # is converted to uK_RJ at nu_ref.
@@ -472,10 +421,10 @@ def test_spinning_dust_converts_its_units_at_nu_ref(tmp_path) -> None:
 
     template = tmp_path / "spdust.dat"
     np.savetxt(template, np.column_stack([np.logspace(0, 3, 50), np.ones(50)]))
-    params = Bunch(polarization="I", 
-                   Cl_prior_amplitude=100.0, lmax=4, units="uK_CMB", template_path=str(template),
-                   nu_peak=30.0, nu_ref=22.0)
-    ame = SpinningDust(_make_params(ame=Bunch(params=params)), "ame", "I")
+    params = {"polarization": "I", "Cl_prior": {"amplitude": 100.0}, "lmax": 4, "units": "uK_CMB",
+              "template_path": str(template), "nu_peak": 30.0, "nu_ref": 22.0}
+    ame = SpinningDust(_make_params(ame={"component_class": "SpinningDust", **params}),
+                       "ame", "I")
 
     cmb_to_rj = (1*pysm3u.uK_CMB).to(pysm3u.uK_RJ,
                                      equivalencies=pysm3u.cmb_equivalencies(22.0*pysm3u.GHz)).value
@@ -489,18 +438,17 @@ def test_spinning_dust_rejects_a_reference_frequency_outside_its_template(tmp_pa
 
     template = tmp_path / "spdust.dat"
     np.savetxt(template, np.column_stack([np.logspace(0, 2, 50), np.ones(50)]))  # 1-100 GHz.
-    params = Bunch(polarization="I", lmax=4, template_path=str(template),
-                   nu_peak=30.0, nu_ref=200.0)
+    params = {"polarization": "I", "lmax": 4, "template_path": str(template), "nu_peak": 30.0,
+              "nu_ref": 200.0}
     with pytest.raises(ValueError, match="outside the template range"):
-        SpinningDust(_make_params(ame=Bunch(params=params)), "ame", "I")
+        SpinningDust(_make_params(ame={"component_class": "SpinningDust", **params}),
+                     "ame", "I")
 
 
 def test_cmb_get_sed_is_unity_at_nu_ref_and_ratio_elsewhere() -> None:
     import pysm3.units as pysm3u
 
-    cmb_cfg = _make_component_cfg("IQU")
-    cmb_cfg.params.nu_ref = 100.0
-    cmb = CMB(_make_params(cmb=cmb_cfg), "cmb", "I")
+    cmb = CMB(_make_params(cmb=_make_component_cfg("IQU", nu_ref=100.0)), "cmb", "I")
 
     # The SED is normalized to 1 at the reference frequency and is the ratio of the
     # thermodynamic-to-RJ conversion elsewhere.
@@ -514,20 +462,8 @@ def test_cmb_get_sed_is_unity_at_nu_ref_and_ratio_elsewhere() -> None:
 # SED parameters in the compsep chain (Component.sed_param_names)
 # ===================================================================
 
-def _make_dust_cfg(nu_ref, polarization: str = "IQU") -> Bunch:
-    cfg = Bunch(
-        enabled=True,
-        component_class="ThermalDust",
-        params=Bunch(
-            lmax=1,
-            polarization=polarization,
-            Cl_prior_amplitude=None,
-            beta=1.54,
-            T=20.0,
-            nu_ref=nu_ref,
-        ),
-    )
-    return cfg
+def _make_dust_cfg(nu_ref, polarization: str = "IQU") -> dict:
+    return _dust_cfg(lmax=1, polarization=polarization, beta=1.54, nu_ref=nu_ref, units=None)
 
 
 def test_every_component_class_declares_its_sed_parameters() -> None:
@@ -579,7 +515,7 @@ def test_restarting_from_a_chain_restores_a_sampled_spectral_index(tmp_path):
     comp_list, chain = _saved_dust_chain(tmp_path)
     assert all(comp.beta == 1.54 for comp in comp_list)
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=True)
+        comp.load_initial_state(chain, restore_beta=True)
 
     for comp in comp_list:
         assert comp.beta == pytest.approx(1.5311)   # sampled: taken from the chain
@@ -592,7 +528,7 @@ def test_a_fixed_spectral_index_is_not_restored_from_a_chain(tmp_path):
     override."""
     comp_list, chain = _saved_dust_chain(tmp_path)
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert all(comp.beta == 1.54 for comp in comp_list)
 
 
@@ -605,7 +541,7 @@ def test_the_amplitudes_beam_is_restored_from_a_chain(tmp_path):
 
     comp_list = _make_list(("cmb", "IQU"))
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert all(comp.amp_fwhm_rad == pytest.approx(np.radians(1.0)) for comp in comp_list)
 
 
@@ -622,8 +558,9 @@ def _write_radio_source_table(path, glon=0.0, glat=0.0, flux_mjy=1000.0, alpha=-
 
 def _make_radio_sources(template_path, nu_ref=30.0):
     from commander4.sky import RadioSources
-    cfg = Bunch(polarization="I", nu_ref=nu_ref, template_path=str(template_path))
-    return RadioSources(_make_params(radsources=Bunch(params=cfg)), "radsources", "I")
+    cfg = {"polarization": "I", "nu_ref": nu_ref, "template_path": str(template_path)}
+    return RadioSources(_make_params(radsources={"component_class": "RadioSources",
+                                                 **cfg}), "radsources", "I")
 
 
 def test_radio_source_amplitudes_round_trip_through_a_chain(tmp_path) -> None:
@@ -635,7 +572,7 @@ def test_radio_source_amplitudes_round_trip_through_a_chain(tmp_path) -> None:
 
     comp_list = CompList([_make_radio_sources(template)])
     for comp in comp_list:
-        comp.load_initial_state(chain, apply_init_from=False, restore_beta=False)
+        comp.load_initial_state(chain, restore_beta=False)
     assert np.all(comp_list[0].amps == 1234.0)
 
 

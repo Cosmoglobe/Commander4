@@ -47,59 +47,7 @@ output:
       orbital_dipole_maps: False
       corr_noise_maps: True    # The point of the test.
       sky_model_maps: True
-      ncorr_tods: False        # DEBUG ONLY: full per-sample n_corr TODs (very large).
-
-# ----------------------------------------
-# TOD PROCESSING
-# ----------------------------------------
-tod_processing:
-  cg_mapmaker:
-    max_iter: 10
-    err_tol: 1.0e-10
-
-  abs_gain:
-    enabled: false
-    from_iter: 2
-    downsample_time: 1.0
-
-  rel_gain:
-    enabled: false
-    from_iter: 3
-    downsample_time: 1.0
-
-  temporal_gain:
-    enabled: false
-    from_iter: 4
-    downsample_time: 1.0
-
-  corr_noise:
-    enabled: True
-    # Iteration 1's TOD step runs against the *initial* sky model, which would be zero without an
-    # `init_from` -- and n_corr would happily absorb the whole sky.  The CMB component below starts
-    # from the simulation's own truth map, so the residual is pure noise from the first iteration.
-    from_iter: 1
-    sample_psd_params: True            # Sample fknee and alpha (needs corr_noise.enabled).
-    sample_sigma0: True                  # Re-estimate sigma0 from the n_corr-subtracted residual.
-    nomono: False                        # Try `onlymono: True` to compare against the
-    onlymono: False                      # offset-only correlated-noise model.
-    sigma0_decimation: 1
-    psd_fit_nu_min: 0.0                  # Fit the full band; the injected PSD is valid everywhere.
-    psd_fit_nu_max: 16.0                 # Nyquist is 16.25 Hz at fsamp = 32.5.
-    psd_bin: False                       # Fit every Fourier mode rather than a binned PSD.
-    sigma0_method: pairwise
-    cg:
-      max_iter: 60
-      err_tol: 1.0e-6                   # Tight: the n_corr solve is the object of the test.
-
-  # Data selection is enabled but with catastrophic-only thresholds, so it acts purely as a
-  # diagnostic here: the per-band summary reports the chisq_z quantiles, which are a direct
-  # measure of how well the sampled noise model whitens the residual.  They should sit near
-  # N(0,1) once the PSD parameters have converged.
-  data_selection:
-    enabled: true
-    from_iter: 2          # chisq_z needs the n_corr-subtracted residual, so not before n_corr.
-    chisq_abs_threshold: 1.0e+4
-    min_good_fraction: 0.1
+      ncorr_tods: False
 
 # ----------------------------------------
 # COMPONENT SEPARATION
@@ -109,54 +57,104 @@ compsep:
 
   cg_sampling_groups:
     sample_amps_CG:
-      enabled: true
       comps: [cmb]
       bands: [Band100GHz]
-      optimize: false   # was compsep.sample_amplitudes: true
+      optimize: false
       max_iter: 200
       max_iter_pol: 200
       err_tol: 0.0
       preconditioner: JointPreconditioner
 
-  mcmc_sampling_groups: {}
-
   bands:
     Band100GHz:
-      get_from: SimSat
-      enabled: true
-      polarization: "IQU"
+      get_from: tod
 
 # ----------------------------------------
 # COMPONENTS
 # ----------------------------------------
 components:
   cmb:
-    enabled: true
     component_class: "CMB"
-    params:
-      polarization: "IQU"
-      # Start the chain at the simulated sky, so the very first TOD iteration already has the right
-      # sky model and n_corr never sees an unsubtracted signal.  This is simgen's component truth
-      # map: the input amplitude at nu_ref (1 GHz for the CMB) in uK_RJ, so `units` is the identity.
-      init_from: "../c4_sims/simgen_corrnoise_debug/truth_cmb.fits"
-      units: "uK_RJ"
-      Cl_prior_amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
-      Cl_prior_beta: [0.0, -0.5]
-      Cl_prior_l_pivot: 20
-      lmax: 191
+    polarization: "IQU"
+    # Start the chain at the simulated sky, so the very first TOD iteration already has the right
+    # sky model and n_corr never sees an unsubtracted signal.  This is simgen's component truth
+    # map: the input amplitude at nu_ref (1 GHz for the CMB) in uK_RJ, so `units` is the identity.
+    init_from: "../c4_sims/simgen_corrnoise_debug/truth_cmb.fits"
+    units: "uK_RJ"
+    Cl_prior:
+      amplitude: [1.0e+6, 1.0e+4]  # D_l at l_pivot [I, QU]; a loose roof, not a fit prior.
+      beta: [0.0, -0.5]
+      l_pivot: 20
+    lmax: 191
 
 # ----------------------------------------
 # EXPERIMENTS
 # ----------------------------------------
 experiments:
   SimSat:
-    enabled: true
     experiment_id: "general"
     bad_data_bitmask: 6111232  # Flag bits that mark a sample unusable (simgen's standard).
-    mapmaker: "bin"
+
+    # The 1/f noise model.
+    noise_prior_bounds:
+      fknee: [0.01, 100.0]  # [Hz]
+      alpha: [-4.5, -0.5]
+    noise_prior:
+      fknee: [10.0, .inf]   # [mean, rms]; an rms of .inf is a flat prior.
+      alpha: [-2.7, .inf]
+    psd_fit_nu_min: 0.0                  # Fit the full band; the injected PSD is valid everywhere.
+    psd_fit_nu_max: 16.0                 # Nyquist is 16.25 Hz at fsamp = 32.5.
+
+    tod_processing:
+      mapmaker: "bin"
+      cg_mapmaker:
+        max_iter: 10
+        err_tol: 1.0e-10
+
+      abs_gain:
+        enabled: false
+        from_iter: 2
+        downsample_time: 1.0
+
+      rel_gain:
+        enabled: false
+        from_iter: 3
+        downsample_time: 1.0
+
+      temporal_gain:
+        enabled: false
+        from_iter: 4
+        downsample_time: 1.0
+
+      sigma0:
+        enabled: True
+        method: pairwise
+        decimation: 1
+      corr_noise:
+        enabled: True
+        # Iteration 1's TOD step runs against the *initial* sky model, which would be zero without an
+        # `init_from` -- and n_corr would happily absorb the whole sky.  The CMB component below starts
+        # from the simulation's own truth map, so the residual is pure noise from the first iteration.
+        from_iter: 1
+        sample_psd_params: True
+        monopole: keep  # Try `only` to compare against the offset-only model.
+        psd_bin: False
+        cg:
+          max_iter: 60
+          err_tol: 1.0e-6                   # Tight: the n_corr solve is the object of the test.
+
+      # Data selection is enabled but with catastrophic-only thresholds, so it acts purely as a
+      # diagnostic here: the per-band summary reports the chisq_z quantiles, which are a direct
+      # measure of how well the sampled noise model whitens the residual.  They should sit near
+      # N(0,1) once the PSD parameters have converged.
+      data_selection:
+        enabled: true
+        from_iter: 2          # chisq_z needs the n_corr-subtracted residual, so not before n_corr.
+        chisq_abs_threshold: 1.0e+4
+        min_good_fraction: 0.1
+
     bands:
       Band100GHz:
-        enabled: true
         eval_nside: 64
         fwhm: 50.0
         freq: 100.0

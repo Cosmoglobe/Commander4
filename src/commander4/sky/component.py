@@ -11,20 +11,12 @@ from mpi4py import MPI
 from pixell.bunch import Bunch
 
 from commander4.math_utils import arithmetic
-from commander4.parameters.schema import read_settings, resolve_param
 
 logger = logging.getLogger(__name__)
 
 
 class Component:
     """One polarization view ("I" or "QU") of a sky component, with its amplitudes `amps`."""
-
-    # The settings of the `params` block, with their defaults. A subclass writes its dict as
-    # `{**Parent.DEFAULTS, ...}`, so each class lists every setting it accepts.
-    # A default of None accepts any value. A default pair [I, QU] means one value for both views,
-    # or one value per view.
-    DEFAULTS = {"polarization": None,  # "I", "QU" or "IQU". Must be set.
-                "init_from": None}     # A chain file or a sky map to start from.
 
     # The polarization views this kind of component can have.
     legal_pols: tuple[str, ...] = ("I", "QU")
@@ -52,20 +44,13 @@ class Component:
                              f"{pol!r} view. Its views are {self.legal_pols!r}.")
         self.comp_name = comp_name
         self.pol = pol
-        # The component's `params` block of the parameter file, with the `DEFAULTS` filled in.
-        self.cfg: Bunch = read_settings(params, "params", (f"components.{comp_name}",),
-                                        self.DEFAULTS)
-        # `init_from: null` and a left-out `init_from` mean different things (see
-        # `load_initial_state`), and `self.cfg` holds None for both.
-        self.has_init_from = "init_from" in params.components[comp_name].params
-        self.double_precision = resolve_param(params, "double_precision", ("compsep",),
-                                              default=False, legal_types=bool)
+        # The component's block; its keys depend on the class (`parameters/spec/components.py`).
+        self.cfg: Bunch = params.components[comp_name]
+        self.double_precision = params.compsep.double_precision
         # The SED parameters are attributes, because a sampler can change them. SpinningDust sets
         # its peak frequencies, which have other names in the file, in its own `__init__`.
         for name in self.sed_param_names:
             if name in self.cfg:
-                if self.cfg[name] is None:
-                    raise ValueError(f"'components.{comp_name}.params.{name}' must be set.")
                 setattr(self, name, self._per_pol(self.cfg[name]))
         # Alms of shape (npol, nalm) for a diffuse component, one value per source for point
         # sources. Allocated by the subclass.
@@ -151,38 +136,32 @@ class Component:
             logger.debug(f"Component {self.comp_name!r} ({self.pol}): restored sampled "
                          f"beta = {self.beta}.")
 
-    def load_initial_state(self, chain_file: str | None, apply_init_from: bool,
-                           restore_beta: bool) -> None:
-        """Set the starting state from `init_from`, or else from `chain_file`.
+    def load_initial_state(self, chain_file: str | None, restore_beta: bool) -> None:
+        """Set the starting state: from `chain_file` if it holds this component, else from
+        `init_from`, else keep the parameter-file values and zero amplitudes (as C3 does).
 
-        `init_from` is used if `apply_init_from` is set and the component has one, so
-        `init_from: null` keeps the parameter-file values and zero amplitudes. A `.h5`/`.hd5` file
-        is read as a chain, a `.fits` file as a sky map.
+        A `.h5`/`.hd5` file is read as a CompSep chain, a `.fits` file as a sky map.
 
         Args:
-            chain_file: The CompSep chain file this chain starts from, or None.
-            apply_init_from: False when `chain_file` is this chain's own saved state
-                (`gibbs.chain_status: append`), which must win over `init_from`.
+            chain_file: The CompSep chain file this chain starts from: its own saved state
+                (`gibbs.chain_status: append`), or `gibbs.init_chain`. None for a new chain.
             restore_beta: Also restore `beta` from a chain file (when the run samples it).
         """
-        source = chain_file
-        if apply_init_from and self.has_init_from:
-            source = self.cfg.init_from
-        if not source:
-            return
-        if str(source).lower().endswith(".fits"):
-            self.read_amps_from_map(source)
-        elif str(source).lower().endswith((".h5", ".hd5")):
+        for source in (chain_file, self.cfg.init_from):
+            if source is None:
+                continue
+            if str(source).lower().endswith(".fits"):
+                self.read_amps_from_map(source)
+                return
+            if not str(source).lower().endswith((".h5", ".hd5")):
+                raise ValueError(f"Unsupported init file {source!r} for component "
+                                 f"{self.comp_name!r}: expected a .h5/.hd5 chain or a .fits map.")
             with h5py.File(source, "r") as file:
-                group_path = f"comps/{self.comp_name}"
-                if group_path not in file:
-                    logger.error(f"Component {self.comp_name!r} not found in {source!r}; keeping "
-                                 "its parameter-file initialization.")
+                if f"comps/{self.comp_name}" in file:
+                    self.read_chain(file[f"comps/{self.comp_name}"], restore_beta)
                     return
-                self.read_chain(file[group_path], restore_beta)
-        else:
-            raise ValueError(f"Unsupported init file {source!r} for component "
-                             f"{self.comp_name!r}: expected a .h5/.hd5 chain or a .fits map.")
+            logger.warning(f"Component {self.comp_name!r} is not in {source!r}, so it does not "
+                           "start from there.")
 
     def read_amps_from_map(self, map_file: str) -> None:
         """Set the amplitudes from a FITS sky map. Only diffuse components can do this."""

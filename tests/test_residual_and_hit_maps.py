@@ -26,6 +26,8 @@ import commander4.tod.processing as tod_processing
 import commander4.tod.mapmaking.tod2map as tod2map_module
 from commander4.tod.sky_projection import get_s_orb_tod
 from commander4.tod.view import TODView
+from commander4.parameters.resolve import params_from_dict
+from param_fakes import BAND, BASE
 from tod_step_fakes import fake_tod_samples, mapmaking_params
 
 _BITMASK = 1
@@ -48,7 +50,7 @@ def _build_band(pix, psi, tod, flag=None,
     det = DetectorTOD(
         name="d0", det_idx_fullband=0, tod=tod.astype(np.float32), pointing=pointing,
         sampling_rate_hz=1.0, orbital_velocity_m_per_s=np.zeros(3, dtype=np.float32),
-        default_proc_mask=np.ones(_NPIX, bool), specific_proc_masks={},
+        proc_masks={},
         flag=(np.zeros(ntod) if flag is None else flag).astype(np.int64),
         bad_data_bitmask=_BITMASK,
         response_I_P=response_I_P,
@@ -81,12 +83,12 @@ def _project(sky: np.ndarray, pix: np.ndarray, psi: np.ndarray) -> np.ndarray:
 def test_residual_tod_parameter_controls_collection(enabled: bool | None) -> None:
     """Omitting the new flag keeps full residual storage disabled."""
     band = _build_band(np.zeros(128, dtype=np.int64), np.zeros(128), np.zeros(128))
-    include = Bunch()
-    if enabled is not None:
-        include.residual_tods = enabled
-    my_band = Bunch(band_unit="uK_RJ", detectors=Bunch(d0=Bunch(gain=_GAIN)))
-    params = Bunch(output=Bunch(chains=Bunch(include=include)), gibbs=Bunch(),
-                   experiments=Bunch(EXP=Bunch(bands=Bunch(B=my_band))))
+    include = {} if enabled is None else {"residual_tods": enabled}
+    params = params_from_dict({
+        **BASE, "output": {**BASE["output"], "chains": {"include": include}},
+        "experiments": {"EXP": {**BAND, "bands": {"B": {"band_unit": "uK_RJ",
+                                                        "detectors": {"d0": {"gain": _GAIN}}}}}}})
+    my_band = params.experiments.EXP.bands.B
 
     samples = TODSamples(band, params, my_band, MPI.COMM_SELF, chain=1)
 
