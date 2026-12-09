@@ -90,10 +90,18 @@ def _read_file(parameter_file: str, path: tuple, replaced: list[str],
     loader = ParamLoader(text)
     # PyYAML's errors name this file (instead of "<unicode string>"); `_build_tree` uses it too.
     loader.name = parameter_file
-    root = loader.get_single_node()
-    if not isinstance(root, yaml.MappingNode):
-        raise ValueError(f"Parameter file {parameter_file} must contain a YAML mapping")
-    return _build_tree(root, path, loader, replaced, included_by + (parameter_file,))
+    try:
+        root = loader.get_single_node()
+        if not isinstance(root, yaml.MappingNode):
+            raise ValueError(f"Parameter file {parameter_file} must contain a YAML mapping")
+        return _build_tree(root, path, loader, replaced, included_by + (parameter_file,))
+    except yaml.YAMLError as error:
+        # Without `? `, an include line is not valid YAML, and PyYAML's message does not say why.
+        for number, line in enumerate(text.splitlines(), start=1):
+            if "!include" in line.split("#")[0] and "? !include" not in line:
+                raise ValueError(f"{parameter_file}:{number}: write an include as "
+                                 "`? !include <path>`, with `? ` in front.") from error
+        raise
 
 
 def merge(old: dict, new: dict, replaced: list[str] | None = None, path: tuple = (),

@@ -139,6 +139,22 @@ def test_an_included_file_may_not_set_tod_processing(tmp_path) -> None:
         load_params(str(tmp_path / "params.yml"))
 
 
+@pytest.mark.parametrize("text", [
+    "b: 2\n!include inc.yml\n",               # at the top level
+    "b: 2\nx:\n  !include inc.yml\n",         # alone in a block
+    "b: 2\nx:\n  !include inc.yml\n  c: 3\n", # followed by keys
+    "b: 2\n- !include inc.yml\n",             # as a list item
+    "b: 2\nx: !include inc.yml\n",            # as a value
+])
+def test_an_include_without_its_question_mark_gets_a_hint(tmp_path, text) -> None:
+    """Each common way to forget the `? ` names the line and says how to write it."""
+    (tmp_path / "inc.yml").write_text("a: 1\n", encoding="utf-8")
+    (tmp_path / "params.yml").write_text(text, encoding="utf-8")
+    line = next(i for i, l in enumerate(text.splitlines(), start=1) if "!include" in l)
+    with pytest.raises(ValueError, match=rf"params.yml:{line}: write an include as `\? !include"):
+        load_params(str(tmp_path / "params.yml"))
+
+
 def test_a_run_file_may_include_a_base_run_file(tmp_path) -> None:
     """A base run file included at the top may set tod_processing; the run file's values win."""
     (tmp_path / "base.yml").write_text(
@@ -310,7 +326,6 @@ def test_unknown_tags_are_rejected(tmp_path) -> None:
         "old.yml": ("bands:\n  !import sub.yml\n", yaml.YAMLError, "!import"),
         "scalar.yml": ("nside: !int 512\n", yaml.YAMLError, "!int"),
         "block.yml": ("bands: !band\n  freq: 30.0\n", yaml.YAMLError, "unknown tag !band"),
-        "inline.yml": ("included: !include sub.yml\n", yaml.YAMLError, "!include"),
         "in_list.yml": ("poles:\n  - !disable\n", yaml.YAMLError, "!disable"),
     }
     for name, (text, error, message) in cases.items():
