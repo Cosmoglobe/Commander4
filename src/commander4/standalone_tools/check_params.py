@@ -5,6 +5,7 @@ required values), and the rules between parameters that need no data, such as th
 sampling groups. A few rules are checked only where a run uses the value.
 """
 import argparse
+import logging
 import os
 import sys
 
@@ -84,6 +85,7 @@ def main() -> int:
                         help="Also check that the input files exist. Relative paths are taken "
                              "from the current directory, as in a run.")
     args = parser.parse_args()
+    logging.basicConfig(format="%(levelname)s: %(message)s")  # "WARNING: ..."
 
     try:
         tasks, groups = check_parameter_file(args.parameter_file, tuple(args.set),

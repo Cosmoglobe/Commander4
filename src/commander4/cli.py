@@ -181,8 +181,6 @@ def run_commander4(params: Bunch):
         read_sampling_groups(params)
 
     if mpi_info.world.rank == 0:
-        # Print every parameter value in force to the log.
-        logger.debug("### PARAMETERS ###\n%s", params.resolved_text)
         # Print Commander4 text. Color chosen from hashed username.
         logger.summary(f"\033[{((5+sum(ord(char) for char in getpass.getuser()))%6) + 91}m" + r"""
            ______                                          __             __ __
@@ -241,12 +239,18 @@ def main() -> None:
         from commander4.parameters.resolve import as_bunch_recursive, resolve_params
         args = parse_command_line()
         params_dict, resolved_text, version = None, None, None
+        # The loggers need the parameters, so warnings about them wait in this list until they
+        # exist. They also go at the top of params_resolved.yml.
+        start_warnings = []
         if world_rank == 0:
-            params_dict = resolve_params(load_params(args.parameter_file, tuple(args.set)))
+            params_dict = resolve_params(load_params(args.parameter_file, tuple(args.set),
+                                                     start_warnings), start_warnings)
             check_run(as_bunch_recursive(params_dict))
             version = code_version()
             resolved_text = (f"# Commander4 {version}, run {run_id}\n"
                              f"# Every parameter value in force.\n"
+                             + "".join(f"# {line}\n" for warning in start_warnings
+                                       for line in f"Warning: {warning}".splitlines())
                              + dump_resolved(params_dict))
         params = as_bunch_recursive(world_comm.bcast(params_dict, root=0))
         # The record of the run: written to the output directory below, and to every chain file.
@@ -268,6 +272,10 @@ def main() -> None:
             # SUMMARY is retained in normal production logs and lets users match a Slurm job's
             # output to its fatal report without relying only on directory or job names.
             logger.summary(f"Run ID: {run_id}.")
+            logger.info(f"Parameter file dumped to: "
+                        f"{os.path.join(output_dir, 'params_resolved.yml')}.")
+            for warning in start_warnings:
+                logger.warning(warning)
 
         if params.output.profiling:
             profiler = cProfile.Profile()

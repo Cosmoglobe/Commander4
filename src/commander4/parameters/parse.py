@@ -196,14 +196,15 @@ def strip_disabled(block: dict) -> None:
             strip_disabled(value)
 
 
-def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> dict:
+def load_params(parameter_file: str, overrides: tuple[str, ...] = (),
+                warnings: list[str] | None = None) -> dict:
     """Read a parameter file, the files it includes, and the `--set` values of the command line.
-
-    Logs a warning that lists every value replaced by a later one.
 
     Args:
         parameter_file: Path of the run's parameter file.
         overrides: Command-line values, each as "dotted.path=value". They win over the files.
+        warnings: If given, the warning that lists every value replaced by a later one is added to
+            it, instead of being logged. A run logs it once its loggers exist.
 
     Returns:
         The parameter tree exactly as written (nested dicts; no defaults). A key marked
@@ -224,6 +225,10 @@ def load_params(parameter_file: str, overrides: tuple[str, ...] = ()) -> dict:
         merge(tree, value, replaced, (), "command line")
 
     if replaced:
-        logger.warning("Warning: these values are set more than once; the later value is used:\n  "
-                       + "\n  ".join(replaced))
+        message = ("These values are set more than once; the later value is used:\n  "
+                   + "\n  ".join(replaced))
+        if warnings is None:
+            logger.warning(message)
+        else:
+            warnings.append(message)
     return tree

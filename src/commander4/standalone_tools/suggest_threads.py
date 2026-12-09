@@ -4,6 +4,7 @@ The suggestion shares the threads out in proportion to each rank's spherical-har
 can be pasted into `resources.compsep.num_threads`.
 """
 import argparse
+import logging
 import sys
 
 import yaml
@@ -164,6 +165,7 @@ def main() -> int:
     parser.add_argument("--compsep-nodes", type=int, default=1,
                         help="Nodes dedicated to CompSep (default: 1).")
     args = parser.parse_args()
+    logging.basicConfig(format="%(levelname)s: %(message)s")  # "WARNING: ..."
 
     try:
         params = as_bunch_recursive(resolve_params(load_params(args.parameter_file,

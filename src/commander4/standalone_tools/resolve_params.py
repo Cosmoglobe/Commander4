@@ -3,6 +3,7 @@
 The text is what a run writes to `<output dir>/params_resolved.yml`.
 """
 import argparse
+import logging
 import sys
 
 import yaml
@@ -19,6 +20,7 @@ def main() -> int:
     parser.add_argument("--set", action="append", default=[], metavar="PATH=VALUE",
                         help="Replace a value of the file, as `commander4 --set` does.")
     args = parser.parse_args()
+    logging.basicConfig(format="%(levelname)s: %(message)s")  # "WARNING: ..."
     try:
         tree = resolve_params(load_params(args.parameter_file, tuple(args.set)))
     # A mistake in the file, or a missing included file: the message is enough.

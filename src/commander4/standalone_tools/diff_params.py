@@ -7,6 +7,7 @@ default that one file writes out and the other leaves out is none either.
 """
 
 import argparse
+import logging
 import sys
 
 import h5py
@@ -85,6 +86,7 @@ def main() -> int:
     parser.add_argument("file2", help="Second run: a parameter file or a chain .h5 file.")
     parser.add_argument("--no-color", action="store_true", help="Disable ANSI colour output.")
     args = parser.parse_args()
+    logging.basicConfig(format="%(levelname)s: %(message)s")  # "WARNING: ..."
 
     try:
         d1 = read_resolved(args.file1)

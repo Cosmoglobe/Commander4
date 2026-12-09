@@ -106,12 +106,12 @@ def check_written(block: dict, spec: dict | Switch, path: tuple) -> None:
         check_written(value or {}, entry, path + (key,))
 
 
-def warn_unused_experiment_values(written: dict) -> None:
+def warn_unused_experiment_values(written: dict, warnings: list[str] | None = None) -> None:
     """Warn for a value written on an experiment that every band of it replaces.
 
     Such a value has no effect ("scope beats source"), and does not show in params_resolved.yml.
     It happens when a run sets a value on the experiment that its instrument file sets on every
-    band.
+    band. The warnings are added to `warnings` if it is given, else logged.
     """
     for exp_name, experiment in (written.get("experiments") or {}).items():
         if not isinstance(experiment, dict) or not isinstance(experiment.get("bands"), dict):
@@ -143,9 +143,13 @@ def warn_unused_experiment_values(written: dict) -> None:
                 if reaches_a_band:
                     break
             if bands and not reaches_a_band:
-                logger.warning(f"Warning: 'experiments.{exp_name}.{dotted(path)}' has no effect: "
-                               f"every band of {exp_name} sets its own value. Set it on the "
-                               "bands instead, or remove it.")
+                message = (f"'experiments.{exp_name}.{dotted(path)}' has no effect: every band "
+                           f"of {exp_name} sets its own value. Set it on the bands instead, or "
+                           "remove it.")
+                if warnings is None:
+                    logger.warning(message)
+                else:
+                    warnings.append(message)
 
 
 def apply_levels(written: dict) -> dict:
@@ -211,11 +215,12 @@ def fill_defaults(block: dict, spec: dict | Switch, path: tuple) -> dict:
     return filled
 
 
-def resolve_params(written: dict) -> dict:
+def resolve_params(written: dict, warnings: list[str] | None = None) -> dict:
     """The complete parameter tree (nested dicts, every registry key present), from the tree as
-    written (`parse.load_params`)."""
+    written (`parse.load_params`). Warnings are added to `warnings` if it is given, else logged.
+    """
     check_written(written, WRITTEN, ())
-    warn_unused_experiment_values(written)
+    warn_unused_experiment_values(written, warnings)
     tree = apply_levels(written)
     strip_disabled(tree)
     return fill_defaults(tree, RESOLVED, ())

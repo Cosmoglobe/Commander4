@@ -338,3 +338,17 @@ def test_a_value_on_the_experiment_that_no_band_receives_gives_a_warning(tmp_pat
     assert tree["experiments"]["EXP"]["bands"]["A"]["eval_nside"] == 8
     assert ("'experiments.EXP.eval_nside' has no effect: every band of EXP sets its own value"
             in caplog.text)
+
+
+def test_a_run_collects_the_warnings_instead_of_logging_them(tmp_path, caplog) -> None:
+    """A run logs them once its loggers exist, and writes them into params_resolved.yml."""
+    text = COMPLETE.replace("      A: {freq: 30.0}", "      A: {freq: 30.0, eval_nside: 8}")
+    (tmp_path / "params.yml").write_text(text)
+    warnings = []
+    resolve_params(load_params(str(tmp_path / "params.yml"), ("gibbs.num_iterations=7",),
+                               warnings), warnings)
+
+    assert caplog.text == ""
+    assert warnings[0].startswith("These values are set more than once")
+    assert "gibbs.num_iterations  (command line)" in warnings[0]
+    assert warnings[1].startswith("'experiments.EXP.eval_nside' has no effect")
