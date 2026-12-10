@@ -1,11 +1,68 @@
-# Code Documentation
+# Contributing
+## Git workflow
+1. Make sure you are on main (`git checkout main`) and up to date (`git pull`).
+2. Create a new local branch (`git checkout -b dev-compsep`).
+3. Make commits from small self-contained changes to the code. The individual commits should not break the code, but should otherwise be as limited in scope as possible.
+4. After each commit, push to remote. First such commit must specify upstream (`git push --set-upstream origin dev-compsep`).
+5. Create a pull request from your branch to main whenever you have made a meaningful self-contained change to the code. This could be as small as a single bug fix, or a larger new feature, but it should ideally not be so large that it contains several completely unrelated updates to the code.
+6. If the pull request is small and unlikely to break anything or affect others, simply merge it yourself.
+7. If you are not immediately planning to keep developing the same features on the same branch, it is best to check out to main (`git checkout main`) and delete your local branch (`git branch -d dev-compsep`) (you can always re-branch with the exact same name later). The exception is if you intend to keep working on the same features in the code, that depends on the new changes you made.
+8. If you are the reviewer of a pull request, always delete the merged branch immediately after merging. There will be a prompt for this on GitHub.
+
+## Python style guidelines
+Commander 4 does not strictly adhere to a specific style guideline, and you are encouraged to use common sense. You are generally recommended to follow PEP8 (https://peps.python.org/pep-0008/) style guidelines, with the following clarifications and exceptions:
+
+### Line length
+Commander 4 uses a maximum line length of 100 characters.
+
+### Line breaks
+You are generally encouraged to avoid unnecessary line breaks, unless you feel it strongly adds to the readability of the code.
+```Python
+my_sum = the_first_value + some_other_value + a_third_value  # Better
+my_sum = the_first_value\  # Worse
+       + some_other_value\
+       + a_third_value
+
+result = some_func(arg1, arg2)  # Better
+result = some_func(arg1,  # Worse
+                   arg2)
+```
+
+### Function arguments
+You are generally encouraged not to line-break between every function argument, unless you feel it is necessary.
+```Python
+def my_very_long_function_name(argument1: NDArray, argument2: NDArray, argument3: NDArray,
+                               argument4: float = 10.0, argument5: int = 1):
+    return argument1 + argument2
+```
+
+### Name capitalization
+Classes should use PascalCase capitalization, while functions and files should be lower-case.
+```Python
+class MyClass:
+    ...
+def my_func():
+    ...
+```
+All filenames should be lowercase, e.g. `tod_processing.py` not `TOD_processing.py`.
+### Internal class methods
+Class methods that are only used by other class methods, and never by any external actor, should start with an underscore (_)
+```Python
+class MyClass:
+    def _calculate_something_internal(self):
+        ...
+    def solve(self):
+        self._calculate_something_internal()
+```
+
+## Code documentation
 General documentation rules:
 1. The docstrings and comments should reflect state, not history. Explain what the code does, not how it has evolved: That belongs in commits and PRs.
 2. Never explain self-explanatory code: Assume people understand programming. Documentation should instead explain non-trivial code, expand on the code, or summarize the code.
 3. Focus on *why* not *how*. People are already reading the code, they see what the code says. The comments should explain why the code is doing what it is doing.
 4. Keep it simple and concise, and make every comment count: Every line of a function adds to the visual overhead of reading it.
 
-## Type hints
+### Type hints
 **TLDR; Type hints should be used for all function arguments and return types.**
 
 Use your best judgement on the level of detail: Often an `NDArray` is enough, because the type is either irrelevant or obvious. Other times it is important to specify `NDArray[np.complexfloating]`.
@@ -19,7 +76,7 @@ def project_to_plane(points: NDArray, normal: NDArray, offset: float = 0.0,
 ```
 
 
-## Docstrings
+### Docstrings
 **TLDR; All functions and classes should have a 1-line summary. Add more if necessary.**
 
 - Docstrings exist to tell a user what a function does, and how to use it.
@@ -63,7 +120,7 @@ def project_to_plane(points: NDArray, normal: NDArray, offset: float = 0.0,
     """
 ```
 
-## Comments
+### Comments
 **TLDR; Use the minimum amount of comments that makes the code easy to follow.**
 
 While docstrings are aimed at someone just looking to use a function, comments add details to someone who needs to understand every detail of a function (for example to modify it). 

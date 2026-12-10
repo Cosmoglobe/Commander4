@@ -85,7 +85,7 @@ mpirun -n 12 commander4 -p params/sims/simparam_gain.yml
 Each Commander4 file's header states the injected truth, the deliberately-wrong starting value, and
 what to look at in the chain files and the log. A run puts all of that under its single
 `output.dir`: `logs/`, `chains_bands/`, `chains_compsep/` and `plots/`
-(see the [main README](../../README.md#output)). The simulation's `debug_output_dir` holds per-band
+(see the [main README](../../README.md#22-output)). The simulation's `debug_output_dir` holds per-band
 diagnostic HDF5 files (input sky, hit map, white-noise RMS, and the injected noise realization
 binned with the nominal pointing matrix) to compare the recovered products against.
 
