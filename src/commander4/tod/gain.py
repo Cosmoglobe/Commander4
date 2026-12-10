@@ -499,9 +499,11 @@ class Gain(TODStep):
                          f"Average change = {np.mean(np.abs(prev_rel_gain - delta_g_samples))}")
             non_positive = np.flatnonzero(self.abs_gain + self.rel_gain <= 0)
             if non_positive.size > 0:
-                logger.warning(f"Band {experiment_data.band_name}: detectors "
-                               f"{non_positive.tolist()} have a gain (absolute + relative) that "
-                               "is not positive.")
+                logger.warning(f"Band {experiment_data.band_name}: {non_positive.size} of "
+                               f"{self.rel_gain.size} detectors "
+                               f"({non_positive.size/self.rel_gain.size:.1%}) have a gain "
+                               f"(absolute + relative) that is not positive: "
+                               f"{non_positive.tolist()}.")
 
 
     @benchmark("temp-gain")

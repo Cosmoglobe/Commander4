@@ -122,8 +122,9 @@ BAND = dict(
         alpha=P(REQUIRED, "Limits of the slope.", type=list),
     ),
     noise_prior=dict(
-        _doc="[mean, rms] of the prior on the 1/f parameters. The mean is also the start value. "
-             "An rms of .inf gives a flat prior; an rms <= 0 holds the parameter fixed.",
+        _doc="[mean, rms] of the prior on the 1/f parameters. The mean is the start value only "
+             "when neither initial_noise_params nor the data files give one. An rms of .inf gives "
+             "a flat prior; an rms <= 0 holds the parameter fixed.",
         fknee=P(REQUIRED, "Prior on the knee frequency [Hz]. Its rms is in decades.", type=list),
         alpha=P(REQUIRED, "Prior on the slope.", type=list),
     ),

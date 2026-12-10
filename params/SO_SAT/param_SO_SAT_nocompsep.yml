@@ -2,7 +2,7 @@
 # GIBBS
 # ----------------------------------------
 gibbs:
-  num_iterations: 20
+  num_iterations: 5
 
   seed: 1995
 
@@ -40,13 +40,13 @@ output:
       maps: 1
     maps_nside: "native"
     include:
-      ncorr_tods: False
-      orbital_dipole_maps: False
-      corr_noise_maps: False
-      sky_model_maps: False
-      residual_maps: False
-      compsep_residual_maps: False
-      chisq_map: False
+      ncorr_tods: true
+      orbital_dipole_maps: true
+      corr_noise_maps: true
+      sky_model_maps: true
+      residual_maps: true
+      compsep_residual_maps: true
+      chisq_map: true
 
 
 # ----------------------------------------
@@ -114,13 +114,13 @@ experiments:
 
       abs_gain:
         enabled: true
-        from_iter: 1
+        from_iter: 3
         calibrate_against: sky
         downsample_time: 0.1
 
       rel_gain:
         enabled: true
-        from_iter: 1
+        from_iter: 3
         calibrate_against: sky
         downsample_time: 0.1
 
@@ -138,11 +138,11 @@ experiments:
       corr_noise:
         enabled: true
         from_iter: 1
-        sample_psd_params: false
+        sample_psd_params: true
         monopole: keep
         psd_bin: true
         cg:
-          max_iter: 0
+          max_iter: 9999
           err_tol: 1.0e-5
 
       # A cut on catastrophic chi-squared only. The chi-squared judges the residual after n_corr:

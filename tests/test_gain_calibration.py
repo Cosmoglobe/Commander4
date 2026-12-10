@@ -309,7 +309,7 @@ def test_a_non_positive_detector_gain_is_warned_about(
     with caplog.at_level("WARNING", logger="commander4.tod.gain"):
         gains.sample_relative(samples, None, 1, np.random.default_rng(0))
     np.testing.assert_allclose(gains.rel_gain, [1.0, -1.0], atol=0.05)
-    assert "detectors [1] have a gain" in caplog.text
+    assert "1 of 2 detectors (50.0%) have a gain" in caplog.text and ": [1]." in caplog.text
 
 
 def test_temporal_gain_is_solved_in_time_order(monkeypatch: pytest.MonkeyPatch) -> None:
