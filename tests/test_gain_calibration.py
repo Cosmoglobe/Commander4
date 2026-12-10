@@ -626,6 +626,85 @@ def test_relgain_deterministic_with_seeded_rng():
     np.testing.assert_array_equal(a, b)
 
 
+def test_the_detectors_of_a_gain_group_share_one_relative_gain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Groups (0, 1) and (2, 3) with true gains 1.5 and 0.5. Detector 1 sees almost no
+    calibrator, like an SO SAT polarization stream, and still gets its group's gain."""
+    import commander4.tod.gain as gain
+
+    scans = [_scan_with_gain(0, 1.5, 1.0), _scan_with_gain(1, 1.5, 1.0),
+             _scan_with_gain(2, 0.5, 1.0), _scan_with_gain(3, 0.5, 1.0)]
+    scans[1].s_sky = 1e-3*scans[1].s_sky
+    monkeypatch.setattr(gain, "TODView", lambda *args, **kwargs: SimpleNamespace(
+        iter_focused=lambda **kwargs: iter(scans)))
+    gains = _gain_step({"rel_gain": {"downsample_time": 0.0}})
+    gains.abs_gain, gains.rel_gain = 1.0, np.zeros(4)
+    band = DetectorGroupTOD([ScanTOD([], 0.0, 1)], "EXP", "BAND", 1, 100.0, 0.0, 1.0, 4, "I",
+                            _band(1).noise_model, gain_group=np.array([0, 0, 1, 1]))
+    samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=band, chain=1)
+    gains.sample_relative(samples, None, 1, np.random.default_rng(0))
+    assert gains.rel_gain[0] == gains.rel_gain[1] and gains.rel_gain[2] == gains.rel_gain[3]
+    np.testing.assert_allclose(gains.rel_gain, [0.5, 0.5, -0.5, -0.5], atol=0.05)
+
+
+def test_a_gain_group_member_without_calibrator_copies_the_temporal_gain_of_the_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Detectors 0 and 1 form one gain group, and detector 1 sees no calibrator. Both get the
+    temporal gain that detector 0 alone would get, with the same random draws."""
+    import commander4.tod.gain as gain
+
+    rng = np.random.default_rng(3)
+    nscans = 5
+    s_cal = [rng.normal(size=500) for _ in range(nscans)]
+    tods = [0.02*s + rng.normal(size=500) for s in s_cal]
+    model = NoisePSDOof()
+    model.is_white = True
+
+    def solve(ndet: int) -> Gain:
+        scan_ids = 100 + 10*np.arange(nscans)
+        scans = [ScanTOD([SimpleNamespace(ntod=36000)], 0.0, int(i)) for i in scan_ids]
+        experiment = DetectorGroupTOD(scans, "EXP", "BAND", 1, 100.0, 0.0, 10.0, ndet, "I", model,
+                                      gain_group=np.zeros(ndet, dtype=int))
+        views = []
+        for iscan in range(nscans):
+            views.append(_FakeScan(iscan, tods[iscan], s_sky=s_cal[iscan], fsamp=10.0))
+            if ndet == 2:
+                views.append(_FakeScan(iscan, rng.normal(size=500), fsamp=10.0))
+                views[-1].idet = 1
+        monkeypatch.setattr(gain, "TODView", Mock(return_value=SimpleNamespace(
+            iter_focused=Mock(return_value=iter(views)))))
+        gains = _gain_step()
+        gains.abs_gain, gains.rel_gain = 1.0, np.zeros(ndet)
+        gains.temporal_gain = np.zeros((nscans, ndet))
+        samples = SimpleNamespace(band_comm=MPI.COMM_SELF, experiment_data=experiment, chain=1,
+                                  scan_ids=scan_ids)
+        gains.sample_temporal(samples, None, 1, np.random.default_rng(7))
+        return gains
+
+    alone, grouped = solve(1), solve(2)
+    np.testing.assert_array_equal(grouped.temporal_gain[:, 0], alone.temporal_gain[:, 0])
+    np.testing.assert_array_equal(grouped.temporal_gain[:, 1], alone.temporal_gain[:, 0])
+    np.testing.assert_array_equal(grouped.gain_prior, np.repeat(alone.gain_prior, 2, axis=0))
+
+
+def test_the_so_sat_streams_of_one_detector_form_one_gain_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`<name>_0`, `<name>_1` and `<name>_2` are the three streams of detector `<name>`."""
+    from commander4.file_io.experiments.base_reader import TODReader
+    from commander4.file_io.experiments.SO_SAT import SOSATReader
+
+    # The base reader's setup needs files and MPI; only its detector list matters here.
+    names = ["Mv5_B_0", "Mv5_B_1", "Mv5_B_2", "Mv5_A_0", "Mv5_A_1", "Mv5_A_2"]
+    monkeypatch.setattr(TODReader, "__init__",
+                        lambda self, *args, **kwargs: setattr(self, "det_names", names))
+    reader = SOSATReader(None, "SO_SAT", None)
+    # Groups are numbered by sorted detector name, so B (listed first) is group 1.
+    np.testing.assert_array_equal(reader.gain_group, [1, 1, 1, 0, 0, 0])
+
+
 # --------------------------------------------------------------------------------------
 # Gain routines convert downsample_time [s] to a number of native samples.
 

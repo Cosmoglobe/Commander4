@@ -3,7 +3,9 @@
 The gain has three terms: an absolute gain, a single number per band; a relative gain, one per
 detector under a zero-sum constraint; and a temporal term, one per detector-scan, drawn through a
 Wiener filter. They are sampled in that order once per Gibbs iteration, each against a
-configurable calibrator (orbital dipole, sky, or sky without the dipole). BP7 is BeyondPlanck VII
+configurable calibrator (orbital dipole, sky, or sky without the dipole). The detectors of one
+gain group (`DetectorGroupTOD.gain_group`; usually each detector alone) share their relative and
+temporal gain. BP7 is BeyondPlanck VII
 (Gjerløw et al. 2023). [C3: comm_tod_driver_mod.f90::sample_calibration, comm_tod_gain_smod.f90]
 """
 from __future__ import annotations
@@ -425,7 +427,7 @@ class Gain(TODStep):
     @benchmark("rel-gain")
     def sample_relative(self, tod_samples: TODSamples, det_compsep_map: NDArray,
                         iteration: int, rng: np.random.Generator) -> None:
-        """Draw the relative gain of each detector, under the constraint that they sum to zero
+        """Draw the relative gain of each gain group, under the constraint that they sum to zero
         (BP7 Sec. 3.4; the solve is `_solve_relative_gain_system`).
 
         Args:
@@ -435,7 +437,6 @@ class Gain(TODStep):
             rng: This rank's random generator, for the gap fills and the draw.
         """
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
-        ndet = experiment_data.ndet
         s_N_inv_s, s_N_inv_r = self._calibration_sums(tod_samples, det_compsep_map,
                                                       "rel_gain", rng)
 
@@ -447,22 +448,29 @@ class Gain(TODStep):
             band_comm.Allreduce(MPI.IN_PLACE, det_s_N_inv_s, op=MPI.SUM)
             band_comm.Allreduce(MPI.IN_PLACE, det_s_N_inv_r, op=MPI.SUM)
 
-        # Solve the constrained system (sum of Delta g_i = 0) over the active detectors only;
-        # detectors rejected on every scan or with a vanishing calibrator carry zero weight, are
+        # The detectors of one gain group share one relative gain: their sums are added, and one
+        # gain is drawn per group. The members of a group hold the same current value.
+        group = experiment_data.gain_group
+        group_s_N_inv_s = np.bincount(group, weights=det_s_N_inv_s)
+        group_s_N_inv_r = np.bincount(group, weights=det_s_N_inv_r)
+        group_rel_gain = np.zeros(group_s_N_inv_s.size)
+        group_rel_gain[group] = self.rel_gain
+
+        # Solve the constrained system (sum of Delta g_i = 0) over the active groups only;
+        # groups rejected on every scan or with a vanishing calibrator carry zero weight, are
         # held at their current value, and are excluded so the bordered matrix stays non-singular.
         # Default: leave unchanged.
-        delta_g_samples = np.array(self.rel_gain, dtype=np.float64)
         with benchmark("eqn-solve"):
             if band_comm.Get_rank() == 0:
-                n_active = int(np.count_nonzero(det_s_N_inv_s > 0.0))
-                n_excluded = ndet - n_active
+                n_active = int(np.count_nonzero(group_s_N_inv_s > 0.0))
+                n_excluded = group_s_N_inv_s.size - n_active
                 if n_active == 0:
                     logger.error(f"Band {experiment_data.band_name}: no detectors with "
                                  "calibration weight for relative gain; not updating.")
                 else:
                     try:
-                        delta_g_samples = _solve_relative_gain_system(
-                            det_s_N_inv_s, det_s_N_inv_r, self.rel_gain, rng)
+                        group_rel_gain = _solve_relative_gain_system(
+                            group_s_N_inv_s, group_s_N_inv_r, group_rel_gain, rng)
                         msg = (f"Chain {tod_samples.chain} iter{iteration} "
                                f"{experiment_data.band_name}: solved relative gains for "
                                f"{n_active} active detectors")
@@ -478,7 +486,8 @@ class Gain(TODStep):
         prev_rel_gain = np.array(self.rel_gain)
         with benchmark("rel-gain-barrier"):   # reported across ranks by bench_summary
             band_comm.Barrier()
-        band_comm.Bcast(delta_g_samples, root=0)
+        band_comm.Bcast(group_rel_gain, root=0)
+        delta_g_samples = group_rel_gain[group]
         self.rel_gain[:] = delta_g_samples
         log_memory("rel-gain")
 
@@ -501,7 +510,8 @@ class Gain(TODStep):
         """Draw the temporal gain of each detector-scan, smoothed in time by a Wiener filter
         (BP7 Sec. 3.5; the draw is `_draw_temporal_gain`).
 
-        Each detector is one system over all its scans, which lie on several ranks of the band.
+        Each gain group (=almost always just a single detector) is one system over all its scans,
+        which lie on several ranks of the band.
 
         Args:
             tod_samples: The band's sampled state, which the TOD views read.
@@ -512,7 +522,6 @@ class Gain(TODStep):
         band_comm, experiment_data = tod_samples.band_comm, tod_samples.experiment_data
         band_rank = band_comm.Get_rank()
         band_size = band_comm.Get_size()
-        ndet = experiment_data.ndet
         nscans_local = len(experiment_data.scans)
         # Rejected detector-scans have zero weight; the Wiener prior then fills their temporal
         # gain from their neighbours.
@@ -540,30 +549,38 @@ class Gain(TODStep):
         time_order = np.argsort(np.concatenate(all_scan_ids))
         A_all = np.concatenate(band_comm.allgather(s_N_inv_s))[time_order]
         b_all = np.concatenate(band_comm.allgather(s_N_inv_r))[time_order]
+        # The detectors of one gain group share one temporal gain: their sums are added per scan,
+        # giving (all scans, ngroups) arrays.
+        group = experiment_data.gain_group
+        ngroups = int(group.max()) + 1
+        A_group = np.zeros((A_all.shape[0], ngroups))
+        b_group = np.zeros((A_all.shape[0], ngroups))
+        np.add.at(A_group.T, group, A_all.T)
+        np.add.at(b_group.T, group, b_all.T)
 
-        # Each rank draws every band_size-th detector and leaves the other columns at zero, so a
+        # Each rank draws every band_size-th group and leaves the other columns at zero, so a
         # sum over the ranks gives every rank all draws. gain_prior holds (sigma0, fknee, alpha)
-        # of each detector's Wiener prior, for the chain file.
-        delta_g = np.zeros_like(A_all)
-        gain_prior = np.zeros((ndet, 3), dtype=np.float64)
-        for idet in range(band_rank, ndet, band_size):
-            # A detector without accepted data has nothing to fit.
-            if len(A_all) > 1 and np.max(A_all[:, idet]) > 0:
-                delta_g[:, idet], sigma0_gain, cg_residual = _draw_temporal_gain(
-                    A_all[:, idet], b_all[:, idet], alpha_gain, fknee_gain, scan_duration,
-                    self.band_unit_factor, rng)
-                gain_prior[idet] = (sigma0_gain, fknee_gain, alpha_gain)
+        # of each group's Wiener prior, for the chain file.
+        delta_g = np.zeros_like(A_group)
+        gain_prior = np.zeros((ngroups, 3), dtype=np.float64)
+        for igroup in range(band_rank, ngroups, band_size):
+            # A group without accepted data has nothing to fit.
+            if len(A_group) > 1 and np.max(A_group[:, igroup]) > 0:
+                delta_g[:, igroup], sigma0_gain, cg_residual = _draw_temporal_gain(
+                    A_group[:, igroup], b_group[:, igroup], alpha_gain, fknee_gain,
+                    scan_duration, self.band_unit_factor, rng)
+                gain_prior[igroup] = (sigma0_gain, fknee_gain, alpha_gain)
                 if cg_residual >= 1e-6:
-                    logger.warning(f"Band {experiment_data.band_name} detector {idet}: the "
+                    logger.warning(f"Band {experiment_data.band_name} gain group {igroup}: the "
                                    f"temporal-gain CG stopped after 200 steps with relative "
                                    f"residual {cg_residual:.1e}, above its target of 1e-6.")
         band_comm.Allreduce(MPI.IN_PLACE, delta_g, op=MPI.SUM)
         band_comm.Allreduce(MPI.IN_PLACE, gain_prior, op=MPI.SUM)
         log_memory("temporal-gain")
-        # Back from time order to rank order, then keep this rank's own scans.
+        # Back from groups to detectors, and from time order to rank order; keep this rank's scans.
         first = sum(len(ids) for ids in all_scan_ids[:band_rank])
-        self.temporal_gain[:] = delta_g[np.argsort(time_order)][first:first + nscans_local]
-        self.gain_prior = gain_prior
+        self.temporal_gain[:] = delta_g[:, group][np.argsort(time_order)][first:first + nscans_local]
+        self.gain_prior = gain_prior[group]
 
         # Summary over the band's present detector-scans, gathered on the band master.
         if logger.isEnabledFor(logging.INFO):

@@ -84,6 +84,9 @@ class TODReader:
         self.experiment_name = experiment_name
         self.band = band
         self.det_names = list(band.detectors)
+        # Define "gain groups", which are sets of detectors that should share a gain.
+        # Defaults to groups of only 1 detector each, but can be overwritten (SO-SAT does this)
+        self.gain_group = np.arange(len(self.det_names))
         self.lmax = band_lmax(band, band.eval_nside)
         # The unit the band quotes its gains and maps in (see `DetectorGroupTOD.band_unit`).
         self.band_unit = band.band_unit
@@ -162,7 +165,7 @@ class TODReader:
                                 tf=make_transfer_function(self.band.transfer_function),
                                 instrument_filepath=self.band.instrument_file,
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
-                                lmax=self.lmax)
+                                lmax=self.lmax, gain_group=self.gain_group)
 
 
     def read_scan_header(self, f: h5py.File, scan_id: int) -> Bunch | None:

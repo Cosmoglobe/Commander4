@@ -3,6 +3,7 @@
 Owns the scan list, the per-detector metadata, and the noise model. "Static" means it holds the
 data as read from disk; everything the Gibbs chain samples lives in `TODSamples` instead.
 """
+import numpy as np
 from numpy.typing import NDArray
 
 from commander4.data_models.pixel_domain import PixelDomain
@@ -32,6 +33,9 @@ class DetectorGroupTOD:
         nu (float): Band centre frequency in GHz.
         fwhm_arcmin (float): Beam FWHM in arcminutes.
         ndet (int): Number of detectors per scan.
+        gain_group (NDArray): (ndet,) The gain group of each detector, numbered 0, 1, .... The
+            detectors of one group share their relative and temporal gain, such as the three
+            HWP-demodulated streams of one SO SAT detector. Usually every detector is its own group.
         pols (str): Polarisation configuration string (`'I'`, `'QU'`, or `'IQU'`).
         noise_model (NoisePSD): Noise model for this detector group.
         tf (TransferFunction|None): The bolometer transfer function, or None if no TF.
@@ -47,7 +51,8 @@ class DetectorGroupTOD:
                  nu: float, fwhm_arcmin: float, fsamp: float, ndet: int, pols: str,
                  noise_model: NoisePSD,
                  tf: TransferFunction|None = None, instrument_filepath: str|None = None,
-                 hfi_demodulation: bool = False, band_unit: str = "uK_RJ", lmax: int | None = None):
+                 hfi_demodulation: bool = False, band_unit: str = "uK_RJ", lmax: int | None = None,
+                 gain_group: NDArray | None = None):
         self.scans = scans
         self.nscans = len(scans)
         self.experiment_name = experiment_name
@@ -60,6 +65,7 @@ class DetectorGroupTOD:
         self.fwhm_arcmin = fwhm_arcmin
         self.fsamp = fsamp
         self.ndet = ndet
+        self.gain_group = np.arange(ndet) if gain_group is None else np.asarray(gain_group)
         self.pols = pols
         self.tf = tf
         # Whether the TOD needs demodulation to be read (Planck HFI stores alternating
