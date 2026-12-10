@@ -43,6 +43,8 @@ class ScanBoresightPointing:
     then obtained by rotating that common boresight with per-detector xi/eta
     offsets and polarization angles, which avoids recomputing the expensive
     time-dependent coordinate transform for every detector.
+
+    `detoffs` is (ndet, 2), each row (eta, xi) in radians, as the SO SAT files store it.
     """
 
     def __init__(self,
@@ -108,8 +110,9 @@ class ScanBoresightPointing:
         detoff = self.detoffs[idet:idet+1]
         polang = self.polangs[idet:idet+1]
         # Apply the detector's focal-plane offset and polarization rotation on
-        # top of the shared boresight quaternion.
-        qdet = coordsys.rotation_xieta(detoff[:, 0], detoff[:, 1], polang)
+        # top of the shared boresight quaternion. The rows are (eta, xi). Checked on the SO SAT
+        # data: only this order puts the intensity streams on the Planck CMB.
+        qdet = coordsys.rotation_xieta(detoff[:, 1], detoff[:, 0], polang)
         ocoord = self.bore_point * qdet[:, None]
         # TODO: The lines below are absurdly slow, taking 95% of the runtime of this function,
         # being almost as time-consuming as a full hp.ang2pix call. I tried replacing the call with

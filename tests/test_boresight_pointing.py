@@ -30,6 +30,21 @@ def test_boresight_pointing_is_galactic() -> None:
     assert np.degrees(distance).max()*60 < 1.0  # arcmin; equatorial would be tens of degrees off
 
 
+def test_detector_offsets_are_read_as_eta_xi() -> None:
+    """A row of `detoffs` is (eta, xi), as the SO SAT files store it; pixell takes (xi, eta)."""
+    ntod, eta, xi, polang = 50, 0.01, -0.03, 0.2
+    bore = np.array([np.linspace(1.9, 2.6, ntod), np.full(ntod, 1.046), np.zeros(ntod)])
+    pointing = ScanBoresightPointing(60537.18, 60537.22, ntod, SITE, bore, np.array([[eta, xi]]),
+                                     np.array([polang]), nside=512)
+    lat, lon, psi = pointing.get_det_point(0)
+
+    expected = pointing.bore_point * coordsys.rotation_xieta(np.array([xi]), np.array([eta]),
+                                                             np.array([polang]))[:, None]
+    np.testing.assert_allclose(lat, expected.lat[0])
+    np.testing.assert_allclose(lon, expected.lon[0])
+    np.testing.assert_allclose(psi, expected.psi[0])
+
+
 def test_reader_refuses_a_boresight_that_is_not_horizontal(tmp_path) -> None:
     """A boresight file must state common/sys = 'hor'."""
     path = tmp_path / "scan.h5"
