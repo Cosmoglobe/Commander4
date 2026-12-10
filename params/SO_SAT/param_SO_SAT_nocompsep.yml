@@ -22,7 +22,7 @@ resources:
 output:
   # All output goes here, in the subdirectories logs/, chains_bands/,
   # chains_compsep/ and plots/.
-  dir: "../c4_chains/SO_SAT/sat3_nside1024_f090+f150_nocompsep_noncorr-fallback-test/"
+  dir: "../c4_chains/SO_SAT/sat3_nside1024_f090+f150_nocompsep_ncorr+absgain+relgain/"
 
   logging:
     console:
@@ -146,20 +146,20 @@ experiments:
         enabled: false
 
       abs_gain:
-        enabled: false
-        from_iter: 3
+        enabled: true
+        from_iter: 1
         calibrate_against: sky
         downsample_time: 0.1
 
       rel_gain:
-        enabled: false
-        from_iter: 3
+        enabled: true
+        from_iter: 1
         calibrate_against: sky
         downsample_time: 0.1
 
       temporal_gain:
         enabled: false
-        from_iter: 3
+        from_iter: 1
         calibrate_against: sky
         downsample_time: 0.1
 
@@ -167,10 +167,11 @@ experiments:
         enabled: True
         method: pairwise
         decimation: 1
+
       corr_noise:
-        enabled: False
+        enabled: true
         from_iter: 1
-        sample_psd_params: False
+        sample_psd_params: false
         monopole: keep
         psd_bin: true
         cg:
@@ -186,7 +187,7 @@ experiments:
       # good_fraction before the noise sampler ever sees them removes the problem at the source.
       # Measured on ws4_f090: 9 of 7545 detector-scans had sigma0 = inf at good_fraction ~ 0.005.
       data_selection:
-        enabled: true
+        enabled: false
         from_iter: 1
         chisq_abs_threshold: 1.0e+4   # catastrophic-only; the real cut here is min_good_fraction
         min_good_fraction: 0.1

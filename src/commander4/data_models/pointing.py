@@ -3,6 +3,9 @@
 `ScanBoresightPointing` holds the shared boresight for one scan, `DetectorBoresightPointing` adds a
 detector's focal-plane and polarization-angle offsets, and `PixelPointing` is the resulting
 (pix, psi) pair the mapmakers consume.
+
+All pixels and angles are in galactic coordinates, the frame of every map in C4. Files that store
+pixels must store them in galactic coordinates; a boresight path is converted from horizontal.
 """
 import numpy as np
 from numpy.typing import NDArray
@@ -35,7 +38,7 @@ def remap_pix_nside(pix: NDArray[np.integer], nside_from: int, nside_to: int,
 class ScanBoresightPointing:
     """Evaluate one scan's boresight once and reuse it for all detectors.
 
-    The scan boresight is propagated for the full original TOD length in sky
+    The scan boresight is propagated for the full original TOD length in galactic
     coordinates and kept as a shared object. Individual detector pointings are
     then obtained by rotating that common boresight with per-detector xi/eta
     offsets and polarization angles, which avoids recomputing the expensive
@@ -86,19 +89,19 @@ class ScanBoresightPointing:
         self,
         ctime: NDArray[np.floating],
         bore: NDArray,
-        sys: str = "cel",
         site=None,
         weather: str = "typical",
     ):
-        """Transform boresight az/el/roll samples into the requested sky frame."""
+        """Transform boresight az/el/roll samples (horizontal) into galactic coordinates."""
         icoord = coordsys.Coords(az=bore[0], el=bore[1], roll=bore[2])
-        return coordsys.transform("hor", sys, icoord, ctime=ctime, site=site, weather=weather)
+        return coordsys.transform("hor", "gal", icoord, ctime=ctime, site=site, weather=weather)
 
 
     def get_det_point(
         self,
         idet: int,
     ) -> tuple[NDArray[np.floating], NDArray[np.floating], NDArray[np.floating]]:
+        """Return one detector's galactic latitude, longitude and polarization angle [rad]."""
         if not 0 <= idet < self.ndet:
             raise IndexError(f"Detector index {idet} out of range.")
         # By slicing instead of indexing we keep the 1-sized detector dimension.
@@ -111,10 +114,10 @@ class ScanBoresightPointing:
         # TODO: The lines below are absurdly slow, taking 95% of the runtime of this function,
         # being almost as time-consuming as a full hp.ang2pix call. I tried replacing the call with
         # a Numba function, but couldn't achieve a speedup. Should be looked into.
-        dec = np.asarray(ocoord.dec[0, :self.ntod])
-        ra = np.asarray(ocoord.ra[0, :self.ntod])
+        lat = np.asarray(ocoord.lat[0, :self.ntod])
+        lon = np.asarray(ocoord.lon[0, :self.ntod])
         psi = np.asarray(ocoord.psi[0, :self.ntod])
-        return dec, ra, psi
+        return lat, lon, psi
 
 
     @benchmark("pointing")
@@ -124,12 +127,12 @@ class ScanBoresightPointing:
         nside: int | None = None,
     ) -> tuple[NDArray[np.integer], NDArray[np.floating]]:
         target_nside = self.nside if nside is None else nside
-        dec, ra, psi = self.get_det_point(idet)
+        lat, lon, psi = self.get_det_point(idet)
         # ducc0 takes the two angles as one (n, 2) array of (co-latitude, longitude), and unlike
         # healpy's ang2pix it threads over the samples.
-        ptg = np.empty((dec.size, 2), dtype=np.float64)
-        ptg[:, 0] = np.pi/2.0 - dec
-        ptg[:, 1] = ra
+        ptg = np.empty((lat.size, 2), dtype=np.float64)
+        ptg[:, 0] = np.pi/2.0 - lat
+        ptg[:, 1] = lon
         nthreads = int(os.environ.get("OMP_NUM_THREADS", 1))
         geom = ducc0.healpix.Healpix_Base(target_nside, "RING")
         pix = geom.ang2pix(ptg, nthreads=nthreads)

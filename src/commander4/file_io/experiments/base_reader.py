@@ -16,7 +16,7 @@ file, never from the code. The functions below the class are the reader's helper
 
 The file layout, one file per scan (also what `simgen` writes)::
 
-    common/{fsamp, nside, npsi, det, polang, ...}            once per file
+    common/{fsamp, nside, npsi, det, polang, sys, ...}       once per file
     <pid>/common/{ntod, hufftree, huffsymb, vsun, time, ...}  once per scan
     <pid>/<detector>/{tod or ztod, pix, psi, flag, scalars}   once per detector-scan
 
@@ -224,6 +224,10 @@ class TODReader:
             header.response_I_P[:, 1] = self.pol_eff
 
         if self.boresight_pointing:
+            # The boresight is (az, el, roll), so the file must state horizontal coordinates.
+            if common["sys"][()].decode() != "hor":
+                raise ValueError(f"{f.filename}: common/sys is {common['sys'][()].decode()!r}, but "
+                                 "a boresight path must be in horizontal coordinates ('hor').")
             # One boresight path for the whole scan, rotated per detector by its focal-plane
             # offset and polarization angle (both listed in the file's detector order).
             header.scan_pointing = ScanBoresightPointing(
