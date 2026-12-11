@@ -157,6 +157,7 @@ components:
     # The Planck SMICA map (with the solar dipole, 14' beam); the header says K_CMB, but the
     # values are in uK_CMB.
     init_from: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
+    init_from_fwhm: 14.0  # [arcmin]
     units: "uK_CMB"
     # BP8.1 CMB prior: a flat D_l of 1e6 uK^2 in T, far above the real CMB, so that it only holds
     # back the multipoles that no data constrain. The QU amplitude, 10x BP's 1e3, comes from the

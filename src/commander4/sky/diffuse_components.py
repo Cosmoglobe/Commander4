@@ -194,13 +194,15 @@ class DiffuseComponent(Component):
                         f"{source_path!r}.")
 
     def read_amps_from_map(self, map_file: str) -> None:
-        """Set this view's alms from a FITS sky map, given in the component's `units`.
+        """Set this view's alms from a FITS sky map, given in the component's `units` and smoothed
+        by `init_from_fwhm`.
 
         If the map lacks this view's polarization, the alms keep their current value.
         """
         view_alms = _read_view_alms_from_fits(self, map_file)
         if view_alms is not None:
             self.amps = view_alms.astype(self.amps.dtype, copy=False)
+            self.amp_fwhm_rad = np.radians(self.cfg.init_from_fwhm/60.0)
 
     def write_chain(self, group: h5py.Group, band_frequencies: dict[str, float]) -> None:
         """As `Component.write_chain`, plus the alms, their power spectrum and the prior

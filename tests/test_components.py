@@ -206,6 +206,31 @@ def test_load_initial_state_from_fits_map(tmp_path) -> None:
     assert np.allclose(views[("cmb", "QU")].amps, alms_QU, rtol=1e-6, atol=1e-7)
 
 
+def test_an_init_map_smoothed_by_init_from_fwhm_gets_only_the_rest_of_a_band_beam(tmp_path) -> None:
+    """A map that carries 10 deg, realized at 20 deg, equals the unsmoothed map at sqrt(20²-10²)."""
+    nside, lmax = 16, 16
+    rng = np.random.default_rng(1)
+    alms_I = gaussian_random_alm(lmax, lmax, 0, 1, rng).astype(np.complex128)
+    alms_QU = gaussian_random_alm(lmax, lmax, 2, 2, rng).astype(np.complex128)
+    fits_path = tmp_path / "init_map.fits"
+    hp.write_map(str(fits_path), np.vstack([alm_to_map(alms_I, nside, lmax, spin=0),
+                                            alm_to_map(alms_QU, nside, lmax, spin=2)]),
+                 overwrite=True, dtype=np.float64)
+
+    def sky(init_from_fwhm: float, band_fwhm_deg: float) -> np.ndarray:
+        cmb = _make_component_cfg("IQU", lmax=lmax, init_from=str(fits_path),
+                                  init_from_fwhm=init_from_fwhm)
+        comp_list = CompList.init_from_params(_make_params(double_precision=True, cmb=cmb))
+        for comp in comp_list:
+            comp.load_initial_state(None, restore_beta=False)
+            assert comp.amp_fwhm_rad == pytest.approx(np.radians(init_from_fwhm/60))
+        return comp_list.get_sky_at_nu(100.0, nside, "IQU", fwhm_rad=np.radians(band_fwhm_deg),
+                                       lmax=lmax, dtype=np.float64)
+
+    np.testing.assert_allclose(sky(600.0, 20.0), sky(0.0, np.sqrt(20.0**2 - 10.0**2)),
+                               rtol=1e-10, atol=1e-12)
+
+
 def test_load_initial_state_rejects_unknown_extension(tmp_path) -> None:
     comp_list = _make_list(("cmb", "IQU"), init_from=str(tmp_path / "init_map.txt"))
     with pytest.raises(ValueError, match="expected a .h5/.hd5 chain or a .fits map"):

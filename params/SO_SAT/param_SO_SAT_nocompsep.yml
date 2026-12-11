@@ -22,7 +22,7 @@ resources:
 output:
   # All output goes here, in the subdirectories logs/, chains_bands/,
   # chains_compsep/ and plots/.
-  dir: "../c4_chains/SO_SAT/sat3_nside1024_f090+f150_nocompsep_ncorr+absgain+relgain/"
+  dir: "../c4_chains/SO_SAT/sat3_nside1024_f090+f150_nocompsep_ncorr+absgain+relgain_commonmode/"
 
   logging:
     console:
@@ -65,6 +65,7 @@ components:
     component_class: "CMB"
     polarization: "IQU"
     init_from: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
+    init_from_fwhm: 14.0  # [arcmin]
     units: "uK_CMB"
     lmax: 1500
 

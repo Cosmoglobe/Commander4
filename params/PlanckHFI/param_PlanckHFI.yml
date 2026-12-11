@@ -133,6 +133,7 @@ components:
     component_class: "CMB"
     polarization: "IQU"
     init_from: "/mn/stornext/d5/data/duncanwa/WMAP/data/COM_CMB_IQU-smica_2048_R3.00_full_uK_14amin_dip.fits"
+    init_from_fwhm: 14.0  # [arcmin]
     lmax: 1024
 
   dust:

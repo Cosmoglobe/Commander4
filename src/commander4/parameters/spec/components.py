@@ -20,6 +20,10 @@ DIFFUSE = dict(
     polarization=P(REQUIRED, "The Stokes parameters the component is defined in.",
                    choices=POLARIZATIONS),
     init_from=P(None, INIT_FROM_DOC, type=str, path=True),
+    init_from_fwhm=P(0.0, "The beam the init_from map is already smoothed with [arcmin]. A band "
+                     "then applies only the rest of its own beam, and a sharper band sees the map "
+                     "at this beam. Only for a FITS map; a chain file records its own. 0: "
+                     "unsmoothed.", type=float),
     lmax=P(REQUIRED, "Band limit of the amplitudes. Keep it at or below the highest band lmax, or "
            "the multipoles above are set by the prior alone.", type=int),
     Cl_prior=dict(

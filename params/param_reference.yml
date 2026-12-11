@@ -257,6 +257,10 @@ components:
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
     # Not set: zero amplitudes.
     init_from: null
+    # The beam the init_from map is already smoothed with [arcmin]. A band then applies only the
+    # rest of its own beam, and a sharper band sees the map at this beam. Only for a FITS map; a
+    # chain file records its own. 0: unsmoothed.
+    init_from_fwhm: 0.0
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
     lmax: REQUIRED
@@ -301,6 +305,10 @@ components:
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
     # Not set: zero amplitudes.
     init_from: null
+    # The beam the init_from map is already smoothed with [arcmin]. A band then applies only the
+    # rest of its own beam, and a sharper band sees the map at this beam. Only for a FITS map; a
+    # chain file records its own. 0: unsmoothed.
+    init_from_fwhm: 0.0
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
     lmax: REQUIRED
@@ -348,6 +356,10 @@ components:
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
     # Not set: zero amplitudes.
     init_from: null
+    # The beam the init_from map is already smoothed with [arcmin]. A band then applies only the
+    # rest of its own beam, and a sharper band sees the map at this beam. Only for a FITS map; a
+    # chain file records its own. 0: unsmoothed.
+    init_from_fwhm: 0.0
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
     lmax: REQUIRED
@@ -393,6 +405,10 @@ components:
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
     # Not set: zero amplitudes.
     init_from: null
+    # The beam the init_from map is already smoothed with [arcmin]. A band then applies only the
+    # rest of its own beam, and a sharper band sees the map at this beam. Only for a FITS map; a
+    # chain file records its own. 0: unsmoothed.
+    init_from_fwhm: 0.0
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
     lmax: REQUIRED
@@ -438,6 +454,10 @@ components:
     # from (gibbs.init_chain, or its own with chain_status: append) does not hold this component.
     # Not set: zero amplitudes.
     init_from: null
+    # The beam the init_from map is already smoothed with [arcmin]. A band then applies only the
+    # rest of its own beam, and a sharper band sees the map at this beam. Only for a FITS map; a
+    # chain file records its own. 0: unsmoothed.
+    init_from_fwhm: 0.0
     # Band limit of the amplitudes. Keep it at or below the highest band lmax, or the multipoles
     # above are set by the prior alone.
     lmax: REQUIRED
@@ -570,8 +590,9 @@ experiments:
           # Limits of the slope.
           alpha: REQUIRED
 
-        # [mean, rms] of the prior on the 1/f parameters. The mean is also the start value. An rms
-        # of .inf gives a flat prior; an rms <= 0 holds the parameter fixed.
+        # [mean, rms] of the prior on the 1/f parameters. The mean is the start value only when
+        # neither initial_noise_params nor the data files give one. An rms of .inf gives a flat
+        # prior; an rms <= 0 holds the parameter fixed.
         noise_prior:
           # Prior on the knee frequency [Hz]. Its rms is in decades.
           fknee: REQUIRED
