@@ -740,6 +740,7 @@ def _make_real_view(monkeypatch, good=None, sidelobe=None):
                           good_data_mask=np.ones(NTOD, dtype=bool) if good is None else good,
                           proc_masks={})
     experiment_data = SimpleNamespace(scans=[SimpleNamespace(detectors=[det])], nside=1, nu=30.0,
+                                      sky_interpolation="nearest",
                                       pixel_domain=PixelDomain(MPI.COMM_SELF, 1, "full"))
     tod_samples = SimpleNamespace(jumps=make_step(Jumps, 1, 1), glitches=make_step(Glitches, 1, 1),
                                   gain=SimpleNamespace(abs_gain=2.0, rel_gain=np.array([0.5]),

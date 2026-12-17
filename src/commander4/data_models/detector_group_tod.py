@@ -28,6 +28,8 @@ class DetectorGroupTOD:
         experiment_name (str): Experiment identifier (e.g. `'PlanckLFI'`).
         band_name (str): Band identifier (e.g. `'30GHz'`).
         nside (int): HEALPix nside for map evaluation.
+        sky_interpolation (str): How the sky model is read along the pointing: "nearest" (the
+            pixel each sample falls in) or "bilinear" (between the four nearest pixel centres).
         lmax (int|None): The band lmax (`band_lmax`), up to which the sky model is
             realized for this band. None means `3*nside - 1`.
         nu (float): Band centre frequency in GHz.
@@ -52,12 +54,13 @@ class DetectorGroupTOD:
                  noise_model: NoisePSD,
                  tf: TransferFunction|None = None, instrument_filepath: str|None = None,
                  hfi_demodulation: bool = False, band_unit: str = "uK_RJ", lmax: int | None = None,
-                 gain_group: NDArray | None = None):
+                 gain_group: NDArray | None = None, sky_interpolation: str = "nearest"):
         self.scans = scans
         self.nscans = len(scans)
         self.experiment_name = experiment_name
         self.band_name = band_name
         self.nside = nside
+        self.sky_interpolation = sky_interpolation
         self.lmax = lmax
         self.nu = nu
         self.band_unit = band_unit

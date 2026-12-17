@@ -30,18 +30,27 @@ uK_CMB_to_uK_RJ_dict = {}
 
 def project_sky_to_tod(det_compsep_map: NDArray[np.floating], pix: NDArray[np.integer],
                        psi: NDArray[np.floating] | None = None,
-                       response_I_P: tuple[float, float] = (1.0, 1.0)) -> NDArray[np.floating]:
+                       response_I_P: tuple[float, float] = (1.0, 1.0),
+                       interp_weights: NDArray[np.floating] | None = None) -> NDArray[np.floating]:
     """Project the current sky model into one detector's pointing.
 
     Args:
         det_compsep_map: The current sky model as seen by this detector.
-        pix: The healpix pixel indices of the TOD.
+        pix: Either: 1. The healpix pixel indices of the TOD, (ntod,), or
+                     2. With `interp_weights`, the four pixels around each sample, (4, ntod).
         psi: The polarization angles of the TOD.
         response_I_P: How sensitive the detector is to intensity and polarization, as
             `DetectorTOD.response_I_P` returns it. Almost always the [1, 1] default.
+        interp_weights: The interpolation weights of the four pixels, (4, ntod), as
+            `healpy.get_interp_weights` gives them. None reads each sample's own pixel.
     Returns:
         A TOD of the sky projected onto the pointing of the detector.
     """
+    if interp_weights is not None:
+        # Interpolate each Stokes map to the samples first, (npol, ntod). The kernels below then
+        # read sample i at "pixel" i.
+        det_compsep_map = np.sum(interp_weights * det_compsep_map[:, pix], axis=1)
+        pix = np.arange(det_compsep_map.shape[1])
     resp_I, resp_P = response_I_P
     # An I-only band's sky map has a single component, and psi is irrelevant to it. TODView always
     # passes psi (it does not know the band's polarization), so the component count, not psi, is

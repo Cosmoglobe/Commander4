@@ -105,6 +105,7 @@ class TODView:
         self._pix = None
         self._pix_local = None
         self._psi = None
+        self._interp = None
         self._flag = None
         self._ds_indices = None
         self._ds_good = None
@@ -295,6 +296,16 @@ class TODView:
         return self._pix
 
     @property
+    def interp_pix_weights(self) -> tuple[NDArray[np.integer], NDArray[np.floating]] | None:
+        """For a band with `sky_interpolation: bilinear`: the four pixels around each sample that
+        the sky model is interpolated from, and their weights, each (4, ntod) at full rate. None
+        for `nearest`."""
+        if self._interp is None and self.experiment_data.sky_interpolation == "bilinear":
+            theta, phi = self.detector.pointing.get_ang()
+            self._interp = hp.get_interp_weights(self.detector.nside, theta, phi)
+        return self._interp
+
+    @property
     def _fullres_pix_local(self) -> NDArray[np.integer]:
         """Full-rate pointing as local pixel indices, i.e. indices into this rank's map buffers.
 
@@ -468,7 +479,8 @@ class TODView:
         The model is evaluated at the full sampling rate and then block-averaged onto the active
         resolution, integrating the model over the scan path within each block rather than sampling
         it at the block-center pixel. Model and data thereby see the same downsampling transfer
-        function, which keeps e.g. gain estimates unbiased.
+        function, which keeps e.g. gain estimates unbiased. Each sample reads the pixel it falls
+        in, or with `sky_interpolation: bilinear` the map interpolated to its direction.
         """
         if self._sky is not None:
             return self._sky
@@ -481,9 +493,13 @@ class TODView:
         if sky_model.shape[-1] != self.experiment_data.pixel_domain.n_local:
             raise ValueError(f"Sky model has {sky_model.shape[-1]} pixels, but this rank's pixel "
                              f"domain holds {self.experiment_data.pixel_domain.n_local}.")
-        self._sky = self._downsample_mean(project_sky_to_tod(sky_model, self._fullres_pix_local,
-                                                             psi=self._fullres_psi,
-                                                             response_I_P=self.response_I_P))
+        pix, weights = self._fullres_pix_local, None
+        if self.interp_pix_weights is not None:
+            pix, weights = self.interp_pix_weights
+            pix = self.experiment_data.pixel_domain.to_local(pix.ravel()).reshape(pix.shape)
+        self._sky = self._downsample_mean(project_sky_to_tod(sky_model, pix, psi=self._fullres_psi,
+                                                             response_I_P=self.response_I_P,
+                                                             interp_weights=weights))
         return self._sky
 
 

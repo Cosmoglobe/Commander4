@@ -165,7 +165,8 @@ class TODReader:
                                 tf=make_transfer_function(self.band.transfer_function),
                                 instrument_filepath=self.band.instrument_file,
                                 hfi_demodulation=self.hfi_demodulation, band_unit=self.band_unit,
-                                lmax=self.lmax, gain_group=self.gain_group)
+                                lmax=self.lmax, gain_group=self.gain_group,
+                                sky_interpolation=self.band.sky_interpolation)
 
 
     def read_scan_header(self, f: h5py.File, scan_id: int) -> Bunch | None:

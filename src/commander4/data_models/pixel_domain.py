@@ -113,7 +113,9 @@ class PixelDomain:
         ignored on purpose), so the domain is a static superset of both the masked and the unmasked
         pointing used by every downstream mapmaker and does not change if `accept` toggles between
         Gibbs iterations. Pointing is accessed through the `TODView` (`view.pix`), never decoded
-        directly. `"full"` mode skips the pass entirely.
+        directly. `"full"` mode skips the pass entirely. With `sky_interpolation: bilinear` the
+        domain also holds the pixels the sky model is interpolated from (`view.interp_pix_weights`),
+        some of which no sample falls in.
 
         The pixels are numbered in visit order: the order in which the detector-scans, taken in
         processing order, first reach them. Successive samples of a scan then mostly land next to
@@ -128,7 +130,10 @@ class PixelDomain:
         # empty array gives a rank without detector-scans an empty domain.
         visits = [np.zeros(0, dtype=np.int64)]
         for view in scan_view.iter_focused():
-            pix, first = np.unique(view.pix, return_index=True)
+            pixels = view.pix
+            if view.interp_pix_weights is not None:
+                pixels = np.concatenate((view.pix, view.interp_pix_weights[0].ravel()))
+            pix, first = np.unique(pixels, return_index=True)
             visits.append(pix[np.argsort(first)])
         pix, first = np.unique(np.concatenate(visits), return_index=True)
         local_pix = pix[np.argsort(first)]

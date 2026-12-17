@@ -10,6 +10,7 @@ pixels must store them in galactic coordinates; a boresight path is converted fr
 import numpy as np
 from numpy.typing import NDArray
 import ducc0
+import healpy as hp
 import os
 from pixell.bunch import Bunch
 from pixell import coordsys
@@ -179,6 +180,12 @@ class DetectorBoresightPointing:
     def get_pix_psi(self, nside: int | None = None) -> tuple[NDArray[np.integer], NDArray[np.floating]]:
         return self.scan_pointing.get_pix_psi(self.idet, nside)
 
+    @benchmark("pointing")
+    def get_ang(self) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
+        """The colatitude and longitude of each sample [rad]."""
+        lat, lon, _ = self.scan_pointing.get_det_point(self.idet)
+        return np.pi/2.0 - lat, lon
+
 
 
 class PixelPointing:
@@ -238,3 +245,9 @@ class PixelPointing:
     @benchmark("pointing")
     def get_pix_psi(self, nside: int | None = None) -> tuple[NDArray, NDArray]:
         return self.get_pix(nside), self.get_psi(nside)
+
+    @benchmark("pointing")
+    def get_ang(self) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
+        """The colatitude and longitude of each sample [rad]: the centre of its stored pixel, at
+        `data_nside`, the finest position the file gives."""
+        return hp.pix2ang(self.data_nside, self.get_pix(self.data_nside))

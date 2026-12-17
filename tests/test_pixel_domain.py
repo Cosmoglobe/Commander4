@@ -50,9 +50,11 @@ def test_to_local_rejects_pixels_outside_the_domain():
 class _FakeView:
     def __init__(self, pix):
         self.pix = pix
+        self.interp_pix_weights = None
 
 class _FakeScanView:
-    """Minimal stand-in exposing the only thing PixelDomain.from_view touches: view.pix."""
+    """Minimal stand-in exposing the only things PixelDomain.from_view touches: view.pix and
+    view.interp_pix_weights (None: a nearest-pixel band)."""
     def __init__(self, pix_arrays):
         self._pix_arrays = pix_arrays
     def iter_focused(self, *, accepted_only=False):

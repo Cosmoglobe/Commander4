@@ -71,6 +71,15 @@ BAND = dict(
     fwhm=P(REQUIRED, "Gaussian beam [arcmin].", type=float),
     polarization=P(REQUIRED, "The Stokes parameters the band map holds.", choices=POLARIZATIONS),
     eval_nside=P(REQUIRED, "Resolution of the band map.", type=int),
+    sky_interpolation=P(
+        "nearest",
+        "How the sky model is read along the pointing. nearest: the value of the pixel each "
+        "sample falls in, as C3. The model TOD then has small steps at the pixel edges, which the "
+        "data lack; they bias the gain low when its weights sit at scales below the beam (the SO "
+        "SAT intensity streams). bilinear: interpolated between the four nearest pixel centres, "
+        "which removes the steps. Only has an effect where the sample directions are finer than "
+        "eval_nside: boresight pointing, or stored pixels at a higher nside.",
+        choices=("nearest", "bilinear")),
     lmax=P(None, "The highest multipole at which components are compared with this band. Not "
            "set: 3*eval_nside - 1.", type=int),
     band_unit=P(REQUIRED, "The unit of the gains (the detector `gain` entries and the scan files' "
