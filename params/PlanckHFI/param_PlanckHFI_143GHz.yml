@@ -6,7 +6,7 @@
 # GIBBS
 # ----------------------------------------
 gibbs:
-  num_iterations: 20
+  num_iterations: 2
 
   seed: 1995
 
@@ -196,8 +196,8 @@ experiments:
     instrument_file: "/mn/stornext/d23/cmbco/globe/planck/rimo/HFI_instrument_v6.h5"
     # Scans 51-23938 (OD 92-879), the range Commander3's HFI runs use. It also leaves out ODs
     # 880-882, whose tod_v2 files hold no data.
-    scan_id_start: 51
-    scan_id_stop: 23939
+    scan_id_start: 9378 # 51 ## 14750
+    scan_id_stop: 9380 # 23939 ## 14752
     planets_bitmask: 1024
     bad_data_bitmask: 767  # 767 stolen from C3. Previously used flag 515:
                            # Chunk-boundary filler (bit 0) + DPC glitches (bit 1, 100/143 GHz
@@ -218,8 +218,8 @@ experiments:
         # The filelist Commander3's HFI runs use (hke's param_hfi_multi_v3).
         filelist: "/mn/stornext/u3/leoab/HFI/planets_filelist_from_comm_v3.txt" #"/mn/stornext/u3/hke/data_hfi/filelist_143.txt"
         planet_beams:
-          planets: ["jupiter"]
-          scanlist_path: "/mn/stornext/u3/leoab/HFI/planets_filelist_v4.txt"
+          planets: ["saturn"] #["jupiter", "saturn", "mars"]
+          scanlist_path: "/mn/stornext/u3/leoab/HFI/test_filelist_saturn_close.txt" #"/mn/stornext/u3/leoab/HFI/planets_filelist_v4.txt"
           stepsize: 1.0
           npixels: 60
           start: 0.0
